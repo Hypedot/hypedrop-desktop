@@ -46,6 +46,14 @@ import CommunityFeed from "./components/CommunityFeed";
 import ClipTrimmer from "./components/ClipTrimmer";
 import logoSvg from "./assets/logo.svg";
 import { supabase } from "./lib/supabase";
+import { ensureUsername } from "./lib/username";
+import { createLiveMixer, requestMicrophone } from "./lib/liveAudio";
+import UsernameEditor from "./components/UsernameEditor";
+import { useFollow, watchGoLiveAlerts } from "./lib/follows";
+import { createHealthMonitor, type BroadcastHealth } from "./lib/broadcastHealth";
+import VolumeControl from "./components/VolumeControl";
+import FollowControl from "./components/FollowControl";
+import CreatorProfile from "./components/CreatorProfile";
 import { playCaptureChime } from "./utils/sound";
 
 
@@ -152,6 +160,15 @@ const RTC_CONFIG: RTCConfiguration = {
     { urls: 'stun:stun.cloudflare.com:3478' }
   ]
 };
+
+// Drops guest and malformed messages. Broadcast channels are public, so this is not proof of identity.
+function isChatMessage(message: any) {
+  return !!message
+    && typeof message.user_id === 'string' && /^[0-9a-f-]{36}$/i.test(message.user_id)
+    && typeof message.username === 'string' && !!message.username.trim() && message.username.length <= 40
+    && message.username.toLowerCase() !== 'guest'
+    && typeof message.text === 'string' && !!message.text.trim() && message.text.length <= 240;
+}
 
 function ClipThumbnail({ filePath }: { filePath: string }) {
   const [thumbnail, setThumbnail] = useState<string | null>(null);
@@ -360,7 +377,7 @@ function TopBar({ isRecording, replayEnabled, replayDurationSec, session, isMode
         ) : (
           <div className="flex items-center gap-2 bg-[#1A1C23] border border-[#2D3039] px-2.5 py-1 rounded-lg">
             <div className="w-2 h-2 bg-emerald-500 rounded-full" />
-            <span className="text-xs text-white font-medium truncate max-w-[120px]">{session.user.user_metadata?.full_name || session.user.email || 'User'}</span>
+            <span className="text-xs text-white font-medium truncate max-w-[120px]">{session.user.user_metadata?.username || session.user.email || 'User'}</span>
             {isPro ? (
               <span className="px-1.5 py-0.5 rounded text-[10px] font-extrabold tracking-wider text-black bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 shadow-[0_0_10px_rgba(251,191,36,0.35)]">PRO</span>
             ) : (
@@ -424,7 +441,7 @@ function LibrarySidebar({ libraryFilter, setLibraryFilter, handleImport, library
 }
 
 export default function App() {
-  const [activeView, setActiveView] = useState<'capture' | 'live' | 'discover' | 'library' | 'games' | 'challenges' | 'profile' | 'help' | 'settings'>('capture');
+  const [activeView, setActiveView] = useState<'capture' | 'live' | 'discover' | 'library' | 'games' | 'challenges' | 'profile' | 'help' | 'settings' | 'creator'>('capture');
   const [session, setSession] = useState<any>(null);
   const [isModerator, setIsModerator] = useState(false);
   const [sources, setSources] = useState<any[]>([]);
@@ -481,7 +498,17 @@ export default function App() {
   const [hostChatMessages, setHostChatMessages] = useState<any[]>([]);
   const [liveChatInput, setLiveChatInput] = useState('');
   const [liveElapsed, setLiveElapsed] = useState(0);
-  const [liveMuted, setLiveMuted] = useState(true);
+  const [streamMuted, setStreamMuted] = useState(false);
+  const [micMuted, setMicMuted] = useState(false);
+  const [hasMic, setHasMic] = useState(false);
+  const [watchedStreamMuted, setWatchedStreamMuted] = useState(false);
+  const [creatorProfile, setCreatorProfile] = useState<{ username: string; userId: string } | null>(null);
+  const [liveAlert, setLiveAlert] = useState<any>(null);
+  const [broadcastHealth, setBroadcastHealth] = useState<BroadcastHealth | null>(null);
+  const followTarget = activeView === 'creator'
+    ? creatorProfile
+    : watchingStream && { username: watchingStream.username, userId: watchingStream.user_id };
+  const follow = useFollow(followTarget?.username, session?.user?.id);
 
   // Replay Buffer state & refs
   const [replayEnabled, setReplayEnabled] = useState(false);
@@ -515,6 +542,9 @@ export default function App() {
   const isRecordingRef = useRef(false);
   const isStartingRecordingRef = useRef(false);
   const liveStreamRef = useRef<MediaStream | null>(null);
+  const liveMixerRef = useRef<ReturnType<typeof createLiveMixer> | null>(null);
+  const streamMutedRef = useRef(false);
+  const healthCheckRef = useRef<(() => void) | null>(null);
   const livePreviewRef = useRef<HTMLVideoElement | null>(null);
   const liveWatchVideoRef = useRef<HTMLVideoElement | null>(null);
   const liveBroadcastChannelRef = useRef<any>(null);
@@ -558,7 +588,8 @@ export default function App() {
       setSession(prev => {
         if (
           prev?.access_token === sess?.access_token &&
-          prev?.user?.id === sess?.user?.id
+          prev?.user?.id === sess?.user?.id &&
+          prev?.user?.updated_at === sess?.user?.updated_at
         ) {
           return prev;
         }
@@ -690,6 +721,37 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (!session?.user) return;
+    ensureUsername(session.user).catch(err => console.error('Failed to assign a default username:', err));
+  }, [session?.user?.id]);
+
+  useEffect(() => {
+    if (!session?.user) return;
+    return watchGoLiveAlerts(session.user.id, setLiveAlert);
+  }, [session?.user?.id]);
+
+  useEffect(() => {
+    if (!isBroadcasting) {
+      setBroadcastHealth(null);
+      return;
+    }
+    const check = createHealthMonitor();
+    let cancelled = false;
+    const run = async () => {
+      const result = await check([...livePeersRef.current.values()], liveStreamRef.current?.getVideoTracks()[0]);
+      if (!cancelled) setBroadcastHealth(result);
+    };
+    healthCheckRef.current = () => void run();
+    void run();
+    const interval = window.setInterval(run, 2000);
+    return () => {
+      cancelled = true;
+      healthCheckRef.current = null;
+      window.clearInterval(interval);
+    };
+  }, [isBroadcasting]);
+
+  useEffect(() => {
     if (!isBroadcasting) return;
     const interval = window.setInterval(() => {
       if (liveStartedAtRef.current) {
@@ -700,16 +762,17 @@ export default function App() {
   }, [isBroadcasting]);
 
   useEffect(() => {
-    if (livePreviewRef.current && liveStreamRef.current) {
+    // Reassigning the same stream would restart playback, so only attach to a new element or stream.
+    if (livePreviewRef.current && liveStreamRef.current && livePreviewRef.current.srcObject !== liveStreamRef.current) {
       livePreviewRef.current.srcObject = liveStreamRef.current;
     }
-  }, [isBroadcasting, liveTab, activeView]);
+  }, [isBroadcasting, liveTab, activeView, showWelcome]);
 
   useEffect(() => {
-    if (liveWatchVideoRef.current && liveRemoteStream) {
+    if (liveWatchVideoRef.current && liveRemoteStream && liveWatchVideoRef.current.srcObject !== liveRemoteStream) {
       liveWatchVideoRef.current.srcObject = liveRemoteStream;
     }
-  }, [liveRemoteStream, liveTab, activeView]);
+  }, [liveRemoteStream, liveTab, activeView, showWelcome]);
 
   useEffect(() => {
     void loadActiveStreams();
@@ -810,6 +873,8 @@ export default function App() {
   }
 
   async function handleSignOut() {
+    // Never leave the mic and screen streaming behind the sign-in screen.
+    if (isBroadcasting) await endBroadcast();
     try {
       await supabase.auth.signOut();
     } catch (err) {
@@ -865,6 +930,7 @@ export default function App() {
     setErrorBanner(null);
 
     try {
+      const username = await ensureUsername(session.user);
       const source = await resolveCaptureSource();
       if (!source) throw new Error('No capture source available');
       const dimensions = streamQuality === '1440p'
@@ -889,8 +955,15 @@ export default function App() {
       });
 
       liveStreamRef.current = stream;
-      if (livePreviewRef.current) livePreviewRef.current.srcObject = stream;
-      const username = session.user.user_metadata?.full_name || session.user.email?.split('@')[0] || 'Creator';
+      const mic = await requestMicrophone();
+      const mixer = createLiveMixer(stream, mic);
+      liveMixerRef.current = mixer;
+      liveStreamRef.current = mixer.stream;
+      streamMutedRef.current = false;
+      setStreamMuted(false);
+      setMicMuted(false);
+      setHasMic(!!mic);
+      if (livePreviewRef.current) livePreviewRef.current.srcObject = mixer.stream;
       const startedAt = new Date().toISOString();
       try {
         const { error } = await supabase.from('live_streams').upsert({
@@ -919,10 +992,26 @@ export default function App() {
         .on('broadcast', { event: 'signal' }, async ({ payload }: any) => {
           if (!payload || payload.to !== session.user.id || !liveStreamRef.current) return;
           let peer = livePeersRef.current.get(payload.from);
+          if (payload.type === 'bye') {
+            peer?.close();
+            livePeersRef.current.delete(payload.from);
+            return;
+          }
           // A new offer means the viewer rejoined with a fresh connection, so the old peer is dead.
           if (!peer || payload.type === 'offer') {
             peer?.close();
             peer = new RTCPeerConnection(RTC_CONFIG);
+            const viewerPeer = peer;
+            viewerPeer.oniceconnectionstatechange = () => {
+              healthCheckRef.current?.();
+              if (viewerPeer.iceConnectionState !== 'failed') return;
+              // Report the failure for a while, then forget the connection; it cannot recover.
+              window.setTimeout(() => {
+                if (livePeersRef.current.get(payload.from) !== viewerPeer) return;
+                viewerPeer.close();
+                livePeersRef.current.delete(payload.from);
+              }, 10000);
+            };
             liveStreamRef.current.getTracks().forEach(track => peer?.addTrack(track, liveStreamRef.current!));
             peer.onicecandidate = event => {
               if (event.candidate) sendLiveSignal(roomChannel, {
@@ -942,7 +1031,8 @@ export default function App() {
               from: session.user.id,
               to: payload.from,
               type: 'answer',
-              data: answer
+              data: answer,
+              streamMuted: streamMutedRef.current
             });
           } else if (payload.type === 'ice') {
             await peer.addIceCandidate(new RTCIceCandidate(payload.data));
@@ -954,14 +1044,13 @@ export default function App() {
       const chatChannel = supabase
         .channel(`live-chat-${session.user.id}`)
         .on('broadcast', { event: 'chat' }, ({ payload }: any) => {
-          setHostChatMessages(messages => [...messages.slice(-49), payload]);
+          if (isChatMessage(payload)) setHostChatMessages(messages => [...messages.slice(-49), payload]);
         })
         .subscribe();
       liveHostChatChannelRef.current = chatChannel;
       setSuccessBanner('HypeDrop Live is ON AIR.');
     } catch (err: any) {
-      liveStreamRef.current?.getTracks().forEach(track => track.stop());
-      liveStreamRef.current = null;
+      releaseLiveMedia();
       setIsBroadcasting(false);
       setErrorBanner(truncateError(err));
     } finally {
@@ -969,9 +1058,32 @@ export default function App() {
     }
   }
 
-  async function endBroadcast() {
+  function releaseLiveMedia() {
     liveStreamRef.current?.getTracks().forEach(track => track.stop());
     liveStreamRef.current = null;
+    liveMixerRef.current?.close();
+    liveMixerRef.current = null;
+  }
+
+  function toggleStreamMute() {
+    const muted = !streamMutedRef.current;
+    streamMutedRef.current = muted;
+    liveMixerRef.current?.setStreamMuted(muted);
+    setStreamMuted(muted);
+    void liveBroadcastChannelRef.current?.send({
+      type: 'broadcast',
+      event: 'audio-state',
+      payload: { from: session?.user?.id, streamMuted: muted }
+    });
+  }
+
+  function toggleMicMute() {
+    liveMixerRef.current?.setMicMuted(!micMuted);
+    setMicMuted(!micMuted);
+  }
+
+  async function endBroadcast() {
+    releaseLiveMedia();
     livePeersRef.current.forEach(peer => peer.close());
     livePeersRef.current.clear();
     if (liveBroadcastChannelRef.current) {
@@ -996,7 +1108,8 @@ export default function App() {
       setLiveTab('broadcast');
       return;
     }
-    if (watchingStream?.user_id === stream.user_id) return;
+    // A new start time means the streamer restarted, so the old connection is dead.
+    if (watchingStream?.user_id === stream.user_id && watchingStream?.started_at === stream.started_at) return;
     await stopWatching();
     setWatchingStream(stream);
     setLiveChatMessages([]);
@@ -1006,10 +1119,14 @@ export default function App() {
       .on('broadcast', { event: 'signal' }, async ({ payload }: any) => {
         if (!payload || payload.to !== liveViewerIdRef.current) return;
         if (payload.type === 'answer') {
+          setWatchedStreamMuted(!!payload.streamMuted);
           await livePeerRef.current?.setRemoteDescription(new RTCSessionDescription(payload.data));
         } else if (payload.type === 'ice') {
           await livePeerRef.current?.addIceCandidate(new RTCIceCandidate(payload.data));
         }
+      })
+      .on('broadcast', { event: 'audio-state' }, ({ payload }: any) => {
+        if (payload?.from === stream.user_id) setWatchedStreamMuted(!!payload.streamMuted);
       })
       .subscribe(status => {
         if (status !== 'SUBSCRIBED') return;
@@ -1042,7 +1159,7 @@ export default function App() {
     const chatChannel = supabase
       .channel(`live-chat-${stream.user_id}`)
       .on('broadcast', { event: 'chat' }, ({ payload }: any) => {
-        setLiveChatMessages(messages => [...messages.slice(-49), payload]);
+        if (isChatMessage(payload)) setLiveChatMessages(messages => [...messages.slice(-49), payload]);
       })
       .subscribe();
     liveChatChannelRef.current = chatChannel;
@@ -1050,6 +1167,12 @@ export default function App() {
 
   async function stopWatching() {
     if (liveViewerChannelRef.current) {
+      // Lets the broadcaster drop this connection instead of reporting it as lost.
+      if (watchingStream) await liveViewerChannelRef.current.send({
+        type: 'broadcast',
+        event: 'signal',
+        payload: { from: liveViewerIdRef.current, to: watchingStream.user_id, type: 'bye' }
+      });
       await supabase.removeChannel(liveViewerChannelRef.current);
       liveViewerChannelRef.current = null;
     }
@@ -1060,24 +1183,31 @@ export default function App() {
     livePeerRef.current?.close();
     livePeerRef.current = null;
     setLiveRemoteStream(null);
+    setWatchedStreamMuted(false);
     setWatchingStream(null);
   }
 
-  function sendLiveChat(channel: any, setMessages: typeof setLiveChatMessages) {
+  async function sendLiveChat(channel: any, setMessages: typeof setLiveChatMessages) {
     const text = liveChatInput.trim();
-    if (!text || !channel) return;
-    const username = session?.user?.user_metadata?.full_name || session?.user?.email?.split('@')[0] || 'Guest';
-    const payload = { username, text, timestamp: Date.now() };
-    void channel.send({ type: 'broadcast', event: 'chat', payload });
-    setMessages(messages => [...messages.slice(-49), payload]);
+    const user = session?.user;
+    if (!user || !text || !channel) return;
     setLiveChatInput('');
+    try {
+      const username = await ensureUsername(user);
+      const payload = { user_id: user.id, username, text, timestamp: Date.now() };
+      void channel.send({ type: 'broadcast', event: 'chat', payload });
+      setMessages(messages => [...messages.slice(-49), payload]);
+    } catch (err: any) {
+      setLiveChatInput(text);
+      setErrorBanner(`Message not sent: ${truncateError(err)}`);
+    }
   }
 
-  function renderSquadChat(messages: any[], send: () => void, sizeClass: string) {
+  function renderLiveChat(messages: any[], send: () => void, sizeClass: string) {
     return (
       <div className={`${sizeClass} bg-[#1A1C23] border border-[#2D3039] rounded-2xl flex flex-col`}>
         <div className="p-4 border-b border-[#2D3039]">
-          <h3 className="text-sm font-semibold">Live Squad Chat</h3>
+          <h3 className="text-sm font-semibold">Live Chat</h3>
           <p className="text-[10px] text-[#5E626F]">Realtime room broadcast</p>
         </div>
         {/* column-reverse keeps the newest message in view without scroll bookkeeping */}
@@ -1090,14 +1220,23 @@ export default function App() {
           )).reverse()}
         </div>
         <div className="p-3 border-t border-[#2D3039] flex gap-2">
-          <input
-            value={liveChatInput}
-            onChange={e => setLiveChatInput(e.target.value)}
-            onKeyDown={e => { if (e.key === 'Enter') send(); }}
-            placeholder="Say something..."
-            className="flex-1 min-w-0 bg-[#0D0E12] border border-[#2D3039] rounded-lg px-3 py-2 text-xs"
-          />
-          <button onClick={send} className="px-3 rounded-lg bg-cyan-600"><Share2 size={14} /></button>
+          {session?.user ? (
+            <>
+              <input
+                value={liveChatInput}
+                onChange={e => setLiveChatInput(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter') send(); }}
+                maxLength={240}
+                placeholder="Say something..."
+                className="flex-1 min-w-0 bg-[#0D0E12] border border-[#2D3039] rounded-lg px-3 py-2 text-xs"
+              />
+              <button onClick={send} className="px-3 rounded-lg bg-cyan-600"><Share2 size={14} /></button>
+            </>
+          ) : (
+            <button onClick={openSignIn} className="w-full py-2 rounded-lg bg-[#FF4655] hover:bg-[#FF4655]/80 text-xs font-bold">
+              Sign in to comment in Live Chat
+            </button>
+          )}
         </div>
       </div>
     );
@@ -1555,9 +1694,7 @@ export default function App() {
     return true;
   }).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
-  const liveUsername = session?.user?.user_metadata?.full_name ||
-    session?.user?.email?.split('@')[0] ||
-    'Creator';
+  const liveUsername = session?.user?.user_metadata?.username || '';
 
   const libraryVisibleClips = libraryData.clips
     .filter(clip => {
@@ -1702,7 +1839,7 @@ export default function App() {
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex-1 min-w-[180px]">
               <p className="text-sm font-semibold text-white">
-                {session?.user?.user_metadata?.full_name || session?.user?.email || (isGuest ? 'Guest' : 'Not signed in')}
+                {liveUsername || session?.user?.email || (isGuest ? 'Guest' : 'Not signed in')}
               </p>
               <p className="text-xs text-[#5E626F]">{session?.user?.email || 'Sign in to sync your account'}</p>
             </div>
@@ -1720,6 +1857,7 @@ export default function App() {
             >
               {session ? 'Sign Out' : 'Sign In'}
             </button>
+            {session?.user && <UsernameEditor userId={session.user.id} username={liveUsername} />}
           </div>
         );
       case 'integrations':
@@ -1988,6 +2126,12 @@ export default function App() {
           localStorage.setItem('hd_guest', '1');
           setShowWelcome(false);
         }} 
+        onSignedIn={() => {
+          localStorage.setItem('hypedrop_seen_welcome', 'true');
+          localStorage.removeItem('hd_guest');
+          setIsGuest(false);
+          setShowWelcome(false);
+        }}
       />
     );
   }
@@ -2364,7 +2508,7 @@ export default function App() {
                   </div>
                   <div className="flex-1">
                     <div className="flex items-center gap-2">
-                      <h2 className="text-xl font-bold">{session?.user?.user_metadata?.full_name || session?.user?.email || 'Guest Creator'}</h2>
+                      <h2 className="text-xl font-bold">{liveUsername || session?.user?.email || 'Guest Creator'}</h2>
                       {isPro && <span className="px-2 py-0.5 rounded bg-gradient-to-r from-amber-400 to-amber-500 text-black text-[9px] font-black">PRO</span>}
                       {isModerator && <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[9px] font-bold">MOD</span>}
                     </div>
@@ -2462,8 +2606,9 @@ export default function App() {
         />
       )}
 
-          {activeView === 'live' && (
-            <div className="max-w-6xl mx-auto space-y-5">
+          {(activeView === 'live' || (activeView === 'creator' && watchingStream)) && (
+            // Kept mounted behind the Creator Profile so the stream keeps playing.
+            <div className={activeView === 'live' ? 'max-w-6xl mx-auto space-y-5' : 'hidden'}>
               {errorBanner && <div className="bg-red-900/80 text-white p-3 rounded-lg">{errorBanner}</div>}
               {successBanner && <div className="bg-emerald-900/80 text-white p-3 rounded-lg">{successBanner}</div>}
               <div className="flex items-center justify-between">
@@ -2557,7 +2702,7 @@ export default function App() {
 
                     <div className="aspect-video bg-black rounded-2xl border border-[#2D3039] overflow-hidden relative">
                       {isBroadcasting ? (
-                        <video ref={livePreviewRef} autoPlay muted playsInline className="w-full h-full object-cover" />
+                        <video ref={livePreviewRef} autoPlay muted={true} playsInline className="w-full h-full object-cover" />
                       ) : (
                         <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-[#0D0E12] to-[#1A1C23]">
                           <Radio size={42} className="text-[#5E626F]" />
@@ -2568,6 +2713,20 @@ export default function App() {
                       {isBroadcasting && (
                         <div className="absolute top-4 left-4 flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#FF4655] text-white text-[10px] font-black shadow-[0_0_16px_rgba(255,70,85,0.45)]">
                           <span className="w-2 h-2 rounded-full bg-white animate-pulse" /> ON AIR
+                        </div>
+                      )}
+                      {isBroadcasting && broadcastHealth && (
+                        <div
+                          role="status"
+                          className={`absolute top-4 right-4 px-3 py-1.5 rounded-xl border text-right backdrop-blur-sm ${
+                            broadcastHealth.level === 'smooth' ? 'bg-emerald-950/80 border-emerald-500/60 text-emerald-300'
+                              : broadcastHealth.level === 'waiting' ? 'bg-cyan-950/80 border-cyan-500/50 text-cyan-300'
+                              : broadcastHealth.level === 'lagging' ? 'bg-amber-950/85 border-amber-500 text-amber-300'
+                              : 'bg-red-950/90 border-red-500 text-red-300 animate-pulse'
+                          }`}
+                        >
+                          <p className="text-[11px] font-black">{broadcastHealth.label}</p>
+                          <p className="text-[9px] opacity-80">{broadcastHealth.detail}</p>
                         </div>
                       )}
                     </div>
@@ -2586,6 +2745,24 @@ export default function App() {
                           <span className="text-[#A1A4B0]">Viewers</span>
                           <span className="font-bold text-cyan-300">{activeLiveStreams.find(s => s.user_id === session?.user?.id)?.viewer_count || 0}</span>
                         </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            onClick={toggleStreamMute}
+                            className={`py-2.5 rounded-lg text-xs font-bold ${streamMuted ? 'bg-amber-500/20 border border-amber-500/50 text-amber-300' : 'bg-[#252832] hover:bg-[#2D3039]'}`}
+                          >
+                            {streamMuted ? 'Unmute Stream' : 'Mute Stream'}
+                          </button>
+                          <button
+                            onClick={toggleMicMute}
+                            disabled={!hasMic}
+                            className={`py-2.5 rounded-lg text-xs font-bold disabled:opacity-50 ${micMuted ? 'bg-amber-500/20 border border-amber-500/50 text-amber-300' : 'bg-[#252832] hover:bg-[#2D3039]'}`}
+                          >
+                            {micMuted ? 'Unmute Mic' : 'Mute Mic'}
+                          </button>
+                        </div>
+                        {!hasMic && (
+                          <p className="text-[10px] text-amber-300">Microphone unavailable. Viewers hear game audio only.</p>
+                        )}
                         <button
                           onClick={() => {
                             const link = `https://hyped-rob-run-tracker.pages.dev/live/?user=${encodeURIComponent(liveUsername)}`;
@@ -2610,7 +2787,7 @@ export default function App() {
                       </div>
                     )}
                   </div>
-                  {isBroadcasting && renderSquadChat(
+                  {isBroadcasting && renderLiveChat(
                     hostChatMessages,
                     () => sendLiveChat(liveHostChatChannelRef.current, setHostChatMessages),
                     'h-[420px]'
@@ -2623,12 +2800,27 @@ export default function App() {
                     <div className="grid grid-cols-1 xl:grid-cols-[1fr_300px] gap-5">
                       <div className="space-y-3">
                         <div className="aspect-video bg-black rounded-2xl border border-[#2D3039] overflow-hidden relative">
-                          <video ref={liveWatchVideoRef} autoPlay muted={liveMuted} playsInline className="w-full h-full object-contain" />
-                          <div className="absolute top-4 left-4 px-3 py-1 rounded-full bg-[#FF4655] text-[10px] font-black">LIVE</div>
-                          <div className="absolute bottom-4 right-4 flex gap-2">
-                            <button onClick={() => setLiveMuted(m => !m)} className="p-2 rounded-lg bg-black/60 text-xs">
-                              {liveMuted ? 'Unmute' : 'Mute'}
+                          <video ref={liveWatchVideoRef} autoPlay playsInline className="w-full h-full object-contain" />
+                          <div className="absolute top-4 left-4 flex items-center gap-2">
+                            <button
+                              onClick={() => {
+                                setCreatorProfile({ username: watchingStream.username, userId: watchingStream.user_id });
+                                setActiveView('creator');
+                              }}
+                              title="Open Creator Profile"
+                              className="max-w-[220px] truncate px-3 py-1 rounded-full bg-black/70 hover:bg-cyan-600 border border-white/20 text-[11px] font-bold"
+                            >
+                              @{watchingStream.username}
                             </button>
+                            <span className="px-3 py-1 rounded-full bg-[#FF4655] text-[10px] font-black">LIVE</span>
+                          </div>
+                          {watchedStreamMuted && (
+                            <div className="absolute bottom-4 left-4 px-3 py-1 rounded-full bg-black/70 text-[10px] font-bold text-amber-300">
+                              Stream audio muted by streamer
+                            </div>
+                          )}
+                          <div className="absolute bottom-4 right-4 flex gap-2">
+                            <VolumeControl videoRef={liveWatchVideoRef} />
                             <button
                               onClick={() => liveWatchVideoRef.current?.requestFullscreen?.()}
                               className="p-2 rounded-lg bg-black/60 text-xs"
@@ -2642,10 +2834,17 @@ export default function App() {
                             <h3 className="text-sm font-semibold">{watchingStream.title}</h3>
                             <p className="text-xs text-[#5E626F]">{watchingStream.username} · {watchingStream.game}</p>
                           </div>
+                          <FollowControl
+                            key={watchingStream.user_id}
+                            follow={follow}
+                            signedIn={!!session?.user}
+                            isOwn={watchingStream.user_id === session?.user?.id}
+                            onSignIn={openSignIn}
+                          />
                           <button onClick={stopWatching} className="px-3 py-1.5 rounded-lg bg-[#252832] text-xs">Close Player</button>
                         </div>
                       </div>
-                      {renderSquadChat(
+                      {renderLiveChat(
                         liveChatMessages,
                         () => sendLiveChat(liveChatChannelRef.current, setLiveChatMessages),
                         'w-[300px] h-[520px]'
@@ -2687,6 +2886,18 @@ export default function App() {
                 </div>
               )}
             </div>
+          )}
+
+          {activeView === 'creator' && creatorProfile && (
+            <CreatorProfile
+              username={creatorProfile.username}
+              userId={creatorProfile.userId}
+              follow={follow}
+              signedIn={!!session?.user}
+              isOwn={creatorProfile.userId === session?.user?.id}
+              onBack={() => { setActiveView('live'); setLiveTab('watch'); }}
+              onSignIn={openSignIn}
+            />
           )}
 
           {activeView === 'settings' && (
@@ -2749,6 +2960,31 @@ export default function App() {
             </div>
           )}
         </div>
+        {liveAlert && (
+          <div role="status" className="fixed bottom-6 right-6 z-[90] w-80 p-4 rounded-2xl bg-[#1A1C23] border border-amber-500/50 shadow-2xl">
+            <div className="flex items-start gap-3">
+              <span className="text-lg">🔔</span>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-bold truncate">@{liveAlert.username} is live</p>
+                <p className="text-xs text-[#A1A4B0] truncate">{liveAlert.title} · {liveAlert.game}</p>
+              </div>
+              <button onClick={() => setLiveAlert(null)} className="text-[#8B909D] hover:text-white" aria-label="Dismiss">
+                <X size={14} />
+              </button>
+            </div>
+            <button
+              onClick={() => {
+                setLiveAlert(null);
+                setActiveView('live');
+                setLiveTab('watch');
+                void watchStream(liveAlert);
+              }}
+              className="mt-3 w-full py-2 rounded-lg bg-[#FF4655] hover:bg-[#FF4655]/80 text-xs font-bold"
+            >
+              Watch Now
+            </button>
+          </div>
+        )}
         {showProModal && (
           <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-md p-6" onClick={() => setShowProModal(false)}>
             <div

@@ -1,19 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Video, Sparkles, ArrowRight, MessageSquare, Mail, Globe } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import EmailAuthForm from './EmailAuthForm';
 
-export default function WelcomeScreen({ onGetStarted }: { onGetStarted: () => void }) {
-  const handleOAuth = async (provider: 'discord' | 'google' | 'email') => {
-    if (provider === 'email') {
-      const authUrl = `https://tleofeyinfkwdlcfwhtx.supabase.co/auth/v1/authorize?provider=email`;
-      if (window.electronAPI?.openExternal) {
-        window.electronAPI.openExternal(authUrl);
-      } else {
-        window.open(authUrl, '_blank');
-      }
-      return;
-    }
-
+export default function WelcomeScreen({ onGetStarted, onSignedIn }: { onGetStarted: () => void; onSignedIn: () => void }) {
+  const [showEmail, setShowEmail] = useState(false);
+  const handleOAuth = async (provider: 'discord' | 'google') => {
     try {
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider,
@@ -56,6 +48,9 @@ export default function WelcomeScreen({ onGetStarted }: { onGetStarted: () => vo
           Capture your greatest gaming moments, clip highlights instantly with replay buffer, and share them with the world.
         </p>
 
+        {showEmail ? (
+          <EmailAuthForm onSignedIn={onSignedIn} onBack={() => setShowEmail(false)} />
+        ) : (
         <div className="w-full space-y-3">
           <button
             onClick={onGetStarted}
@@ -82,13 +77,14 @@ export default function WelcomeScreen({ onGetStarted }: { onGetStarted: () => vo
           </button>
 
           <button
-            onClick={() => handleOAuth('email')}
+            onClick={() => setShowEmail(true)}
             className="w-full py-3 bg-[#1A1C23] hover:bg-[#252832] border border-[#2D3039] text-white font-semibold rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer text-sm"
           >
             <Mail className="w-4 h-4 text-[#FF4655]" />
             <span>Continue with Email</span>
           </button>
         </div>
+        )}
       </div>
     </div>
   );
