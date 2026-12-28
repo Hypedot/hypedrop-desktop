@@ -2,6 +2,7 @@ export type BroadcastHealth = {
   level: 'smooth' | 'waiting' | 'lagging' | 'stuck';
   label: string;
   detail: string;
+  viewers: number;
 };
 
 const STALL_MS = 3000;
@@ -18,9 +19,10 @@ type Sample = {
   dropped: boolean;
 };
 
-const health = (level: BroadcastHealth['level'], detail: string): BroadcastHealth => ({
+const health = (level: BroadcastHealth['level'], detail: string, viewers = 0): BroadcastHealth => ({
   level,
   detail,
+  viewers,
   label: level === 'smooth' ? 'LIVE • Broadcasting Smoothly'
     : level === 'waiting' ? 'LIVE • Waiting for Viewers'
     : level === 'lagging' ? 'Stream Lagging'
@@ -63,12 +65,13 @@ export function createHealthMonitor() {
   }
 
   return async function check(peers: RTCPeerConnection[], track: MediaStreamTrack | undefined) {
-    if (!track || track.readyState === 'ended') return health('stuck', 'The capture source closed.');
-    if (track.muted) return health('stuck', 'The capture source stopped producing frames.');
+    const connected = peers.filter(peer => ['connected', 'completed'].includes(peer.iceConnectionState));
+    const viewers = connected.length;
+    if (!track || track.readyState === 'ended') return health('stuck', 'The capture source closed.', viewers);
+    if (track.muted) return health('stuck', 'The capture source stopped producing frames.', viewers);
 
     const failed = peers.filter(peer => peer.iceConnectionState === 'failed').length;
     const lost = failed + peers.filter(peer => peer.iceConnectionState === 'disconnected').length;
-    const connected = peers.filter(peer => ['connected', 'completed'].includes(peer.iceConnectionState));
     const lostDetail = `${lost} of ${peers.length} viewer connection${peers.length === 1 ? '' : 's'} ${failed ? 'failed' : 'interrupted'}.`;
 
     if (!connected.length) {
@@ -82,9 +85,9 @@ export function createHealthMonitor() {
       .filter((entry): entry is Sample => !!entry)
       .sort((a, b) => b.fps - a.fps)[0];
     const stalledFor = best ? performance.now() - best.advancedAt : 0;
-    if (stalledFor > STALL_MS) return health('stuck', `No new video frames for ${Math.round(stalledFor / 1000)}s.`);
-    if (best?.dropped) return health('lagging', `Down to ${Math.round(best.fps)} fps (a completely still screen can also cause this).`);
-    if (lost) return health('lagging', lostDetail);
-    return health('smooth', best && best.count > 0 ? `${Math.round(best.fps)} fps · ${Math.round(best.kbps)} kbps` : 'Measuring…');
+    if (stalledFor > STALL_MS) return health('stuck', `No new video frames for ${Math.round(stalledFor / 1000)}s.`, viewers);
+    if (best?.dropped) return health('lagging', `Down to ${Math.round(best.fps)} fps (a completely still screen can also cause this).`, viewers);
+    if (lost) return health('lagging', lostDetail, viewers);
+    return health('smooth', best && best.count > 0 ? `${Math.round(best.fps)} fps · ${Math.round(best.kbps)} kbps` : 'Measuring…', viewers);
   };
 }

@@ -397,13 +397,14 @@ function createWindow() {
 
   ipcMain.handle('updater:check', () => autoUpdater.checkForUpdates().catch(() => null));
   ipcMain.handle('updater:download', () => autoUpdater.downloadUpdate().catch(() => null));
+  // Not silent, so Windows shows the installer's progress window; it relaunches HypeDrop when done.
   ipcMain.on('updater:install', () => {
     prepareForQuit();
-    setTimeout(() => autoUpdater.quitAndInstall(true, true), 250);
+    setTimeout(() => autoUpdater.quitAndInstall(false, true), 250);
   });
   ipcMain.on('update:install-now', () => {
     prepareForQuit();
-    setTimeout(() => autoUpdater.quitAndInstall(true, true), 250);
+    setTimeout(() => autoUpdater.quitAndInstall(false, true), 250);
   });
 
   ipcMain.on('shell:open-external', (_e, url: string) => {

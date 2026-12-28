@@ -52,6 +52,8 @@ import UsernameEditor from "./components/UsernameEditor";
 import { useFollow, watchGoLiveAlerts } from "./lib/follows";
 import { createHealthMonitor, type BroadcastHealth } from "./lib/broadcastHealth";
 import VolumeControl from "./components/VolumeControl";
+import FullscreenButton from "./components/FullscreenButton";
+import ViewerContextMenu from "./components/ViewerContextMenu";
 import FollowControl from "./components/FollowControl";
 import CreatorProfile from "./components/CreatorProfile";
 import { playCaptureChime } from "./utils/sound";
@@ -1048,7 +1050,6 @@ export default function App() {
         })
         .subscribe();
       liveHostChatChannelRef.current = chatChannel;
-      setSuccessBanner('HypeDrop Live is ON AIR.');
     } catch (err: any) {
       releaseLiveMedia();
       setIsBroadcasting(false);
@@ -1100,6 +1101,13 @@ export default function App() {
     if (session?.user?.id) {
       await supabase.from('live_streams').update({ is_live: false }).eq('user_id', session.user.id);
     }
+  }
+
+  function openCreatorProfile(stream: any) {
+    // The profile would otherwise open behind the fullscreen player.
+    if (document.fullscreenElement) void document.exitFullscreen();
+    setCreatorProfile({ username: stream.username, userId: stream.user_id });
+    setActiveView('creator');
   }
 
   async function watchStream(stream: any) {
@@ -1203,7 +1211,9 @@ export default function App() {
     }
   }
 
-  function renderLiveChat(messages: any[], send: () => void, sizeClass: string) {
+  function renderLiveChat(messages: any[], send: () => void, sizeClass: string, streamerId?: string, streamerName?: string) {
+    const fromStreamer = (message: any) =>
+      message.user_id === streamerId || (!!streamerName && message.username.toLowerCase() === streamerName.toLowerCase());
     return (
       <div className={`${sizeClass} bg-[#1A1C23] border border-[#2D3039] rounded-2xl flex flex-col`}>
         <div className="p-4 border-b border-[#2D3039]">
@@ -1215,6 +1225,9 @@ export default function App() {
           {messages.map((message, index) => (
             <div key={`${message.timestamp}-${index}`} className="text-xs break-words">
               <span className="font-semibold text-cyan-300">{message.username}</span>
+              {fromStreamer(message) && (
+                <span className="ml-1.5 px-1.5 py-px rounded bg-[#FF4655]/15 text-[9px] font-bold text-[#FF4655]">(Streamer)</span>
+              )}
               <p className="text-[#A1A4B0] mt-0.5">{message.text}</p>
             </div>
           )).reverse()}
@@ -2611,7 +2624,7 @@ export default function App() {
             <div className={activeView === 'live' ? 'max-w-6xl mx-auto space-y-5' : 'hidden'}>
               {errorBanner && <div className="bg-red-900/80 text-white p-3 rounded-lg">{errorBanner}</div>}
               {successBanner && <div className="bg-emerald-900/80 text-white p-3 rounded-lg">{successBanner}</div>}
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <div className="flex items-center gap-3">
                     <Radio size={22} className="text-[#FF4655]" />
@@ -2622,6 +2635,31 @@ export default function App() {
                   </div>
                   <p className="text-xs text-[#5E626F] mt-1">Watch local creators or broadcast your gameplay in-app.</p>
                 </div>
+                {isBroadcasting && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#FF4655] text-white text-[10px] font-black">
+                      <span className="w-2 h-2 rounded-full bg-white animate-pulse" /> ON AIR
+                    </span>
+                    <span className="px-3 py-1.5 rounded-full bg-[#1A1C23] border border-[#2D3039] text-[10px] font-bold text-cyan-300">
+                      {broadcastHealth?.viewers ?? 0} {broadcastHealth?.viewers === 1 ? 'viewer' : 'viewers'}
+                    </span>
+                    {broadcastHealth && (
+                      <span
+                        role="status"
+                        title={broadcastHealth.detail}
+                        className={`px-3 py-1.5 rounded-full border text-[10px] font-bold ${
+                          broadcastHealth.level === 'smooth' ? 'bg-emerald-950/80 border-emerald-500/60 text-emerald-300'
+                            : broadcastHealth.level === 'waiting' ? 'bg-cyan-950/80 border-cyan-500/50 text-cyan-300'
+                            : broadcastHealth.level === 'lagging' ? 'bg-amber-950/85 border-amber-500 text-amber-300'
+                            : 'bg-red-950/90 border-red-500 text-red-300 animate-pulse'
+                        }`}
+                      >
+                        {broadcastHealth.label}
+                        <span className="font-normal opacity-80"> · {broadcastHealth.detail}</span>
+                      </span>
+                    )}
+                  </div>
+                )}
                 <div className="flex p-1 rounded-xl bg-[#060709] border border-[#2D3039]">
                   <button
                     onClick={() => setLiveTab('watch')}
@@ -2700,9 +2738,9 @@ export default function App() {
                       </div>
                     </div>
 
-                    <div className="aspect-video bg-black rounded-2xl border border-[#2D3039] overflow-hidden relative">
+                    <div data-player className="aspect-video bg-black rounded-2xl border border-[#2D3039] overflow-hidden relative [&:fullscreen]:rounded-none [&:fullscreen]:border-0">
                       {isBroadcasting ? (
-                        <video ref={livePreviewRef} autoPlay muted={true} playsInline className="w-full h-full object-cover" />
+                        <video ref={livePreviewRef} autoPlay muted={true} playsInline className="w-full h-full object-cover [:fullscreen>&]:object-contain" />
                       ) : (
                         <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-[#0D0E12] to-[#1A1C23]">
                           <Radio size={42} className="text-[#5E626F]" />
@@ -2711,22 +2749,8 @@ export default function App() {
                         </div>
                       )}
                       {isBroadcasting && (
-                        <div className="absolute top-4 left-4 flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#FF4655] text-white text-[10px] font-black shadow-[0_0_16px_rgba(255,70,85,0.45)]">
-                          <span className="w-2 h-2 rounded-full bg-white animate-pulse" /> ON AIR
-                        </div>
-                      )}
-                      {isBroadcasting && broadcastHealth && (
-                        <div
-                          role="status"
-                          className={`absolute top-4 right-4 px-3 py-1.5 rounded-xl border text-right backdrop-blur-sm ${
-                            broadcastHealth.level === 'smooth' ? 'bg-emerald-950/80 border-emerald-500/60 text-emerald-300'
-                              : broadcastHealth.level === 'waiting' ? 'bg-cyan-950/80 border-cyan-500/50 text-cyan-300'
-                              : broadcastHealth.level === 'lagging' ? 'bg-amber-950/85 border-amber-500 text-amber-300'
-                              : 'bg-red-950/90 border-red-500 text-red-300 animate-pulse'
-                          }`}
-                        >
-                          <p className="text-[11px] font-black">{broadcastHealth.label}</p>
-                          <p className="text-[9px] opacity-80">{broadcastHealth.detail}</p>
+                        <div className="absolute bottom-4 right-4">
+                          <FullscreenButton />
                         </div>
                       )}
                     </div>
@@ -2740,10 +2764,6 @@ export default function App() {
                         <div className="text-center p-4 bg-[#0D0E12] rounded-xl">
                           <p className="text-3xl font-mono font-black text-[#FF4655]">{formatLiveElapsed(liveElapsed)}</p>
                           <p className="text-[10px] text-[#5E626F] mt-1">LIVE TIMER</p>
-                        </div>
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="text-[#A1A4B0]">Viewers</span>
-                          <span className="font-bold text-cyan-300">{activeLiveStreams.find(s => s.user_id === session?.user?.id)?.viewer_count || 0}</span>
                         </div>
                         <div className="grid grid-cols-2 gap-2">
                           <button
@@ -2790,7 +2810,9 @@ export default function App() {
                   {isBroadcasting && renderLiveChat(
                     hostChatMessages,
                     () => sendLiveChat(liveHostChatChannelRef.current, setHostChatMessages),
-                    'h-[420px]'
+                    'h-[420px]',
+                    session?.user?.id,
+                    liveUsername
                   )}
                   </div>
                 </div>
@@ -2799,14 +2821,11 @@ export default function App() {
                   {watchingStream ? (
                     <div className="grid grid-cols-1 xl:grid-cols-[1fr_300px] gap-5">
                       <div className="space-y-3">
-                        <div className="aspect-video bg-black rounded-2xl border border-[#2D3039] overflow-hidden relative">
+                        <div data-player className="aspect-video bg-black rounded-2xl border border-[#2D3039] overflow-hidden relative [&:fullscreen]:rounded-none [&:fullscreen]:border-0">
                           <video ref={liveWatchVideoRef} autoPlay playsInline className="w-full h-full object-contain" />
                           <div className="absolute top-4 left-4 flex items-center gap-2">
                             <button
-                              onClick={() => {
-                                setCreatorProfile({ username: watchingStream.username, userId: watchingStream.user_id });
-                                setActiveView('creator');
-                              }}
+                              onClick={() => openCreatorProfile(watchingStream)}
                               title="Open Creator Profile"
                               className="max-w-[220px] truncate px-3 py-1 rounded-full bg-black/70 hover:bg-cyan-600 border border-white/20 text-[11px] font-bold"
                             >
@@ -2821,13 +2840,15 @@ export default function App() {
                           )}
                           <div className="absolute bottom-4 right-4 flex gap-2">
                             <VolumeControl videoRef={liveWatchVideoRef} />
-                            <button
-                              onClick={() => liveWatchVideoRef.current?.requestFullscreen?.()}
-                              className="p-2 rounded-lg bg-black/60 text-xs"
-                            >
-                              Fullscreen
-                            </button>
+                            <FullscreenButton />
                           </div>
+                          <ViewerContextMenu
+                            key={watchingStream.user_id}
+                            username={watchingStream.username}
+                            videoRef={liveWatchVideoRef}
+                            peerRef={livePeerRef}
+                            onViewProfile={() => openCreatorProfile(watchingStream)}
+                          />
                         </div>
                         <div className="flex items-center justify-between">
                           <div>
@@ -2847,7 +2868,9 @@ export default function App() {
                       {renderLiveChat(
                         liveChatMessages,
                         () => sendLiveChat(liveChatChannelRef.current, setLiveChatMessages),
-                        'w-[300px] h-[520px]'
+                        'w-[300px] h-[520px]',
+                        watchingStream.user_id,
+                        watchingStream.username
                       )}
                     </div>
                   ) : (
