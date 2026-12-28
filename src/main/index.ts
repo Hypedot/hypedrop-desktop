@@ -391,19 +391,53 @@ function createWindow() {
     try {
       const { execFile } = require('child_process');
       return new Promise((resolve) => {
-        execFile('tasklist', ['/FI', 'IMAGENAME eq RobloxPlayerBeta.exe', '/FO', 'CSV', '/NH'], { windowsHide: true, timeout: 2500 }, (err: any, stdout: string) => {
+        execFile('tasklist', ['/FO', 'CSV', '/NH'], { windowsHide: true, timeout: 3000 }, (err: any, stdout: string) => {
           if (err || !stdout) {
-            resolve({ detected: false, game: 'Desktop' });
+            resolve({ detected: false, game: 'Desktop', keywords: [] });
             return;
           }
-          const lower = stdout.toLowerCase();
-          resolve(lower.includes('robloxplayerbeta.exe')
-            ? { detected: true, game: 'ROB RUN' }
-            : { detected: false, game: 'Desktop' });
+          const games: Record<string, { game: string; keywords: string[] }> = {
+            'robloxplayerbeta.exe': { game: 'Roblox', keywords: ['robloxplayerbeta.exe', 'roblox'] },
+            'valorant-win64-shipping.exe': { game: 'VALORANT', keywords: ['valorant-win64-shipping.exe', 'valorant'] },
+            'fortniteclient-win64-shipping.exe': { game: 'Fortnite', keywords: ['fortniteclient-win64-shipping.exe', 'fortnite'] },
+            'cs2.exe': { game: 'Counter-Strike 2', keywords: ['cs2.exe', 'counter-strike'] },
+            'minecraft.windows.exe': { game: 'Minecraft', keywords: ['minecraft.windows.exe', 'minecraft'] },
+            'javaw.exe': { game: 'Minecraft', keywords: ['javaw.exe', 'minecraft'] },
+            'r5apex.exe': { game: 'Apex Legends', keywords: ['r5apex.exe', 'apex'] },
+            'rocketleague.exe': { game: 'Rocket League', keywords: ['rocketleague.exe', 'rocket league'] },
+            'overwatch.exe': { game: 'Overwatch 2', keywords: ['overwatch.exe', 'overwatch'] },
+            'league of legends.exe': { game: 'League of Legends', keywords: ['league of legends.exe', 'league'] },
+            'gta5.exe': { game: 'GTA V / FiveM', keywords: ['gta5.exe', 'gta'] },
+            'fivem.exe': { game: 'GTA V / FiveM', keywords: ['fivem.exe', 'fivem'] },
+            'rustclient.exe': { game: 'Rust', keywords: ['rustclient.exe', 'rust'] },
+            'deadbydaylight-win64-shipping.exe': { game: 'Dead by Daylight', keywords: ['deadbydaylight-win64-shipping.exe', 'dead by daylight'] },
+            'tslgame.exe': { game: 'PUBG', keywords: ['tslgame.exe', 'pubg'] },
+            'cod.exe': { game: 'Call of Duty', keywords: ['cod.exe', 'call of duty'] },
+            'osu!.exe': { game: 'osu!', keywords: ['osu!.exe', 'osu'] },
+            'geometrydash.exe': { game: 'Geometry Dash', keywords: ['geometrydash.exe', 'geometry dash'] }
+          };
+
+          const processNames = stdout
+            .split(/\r?\n/)
+            .map(line => line.match(/^"([^"]+)"/)?.[1]?.toLowerCase())
+            .filter((name): name is string => !!name);
+
+          for (const processName of processNames) {
+            const known = games[processName];
+            if (known) {
+              resolve({ detected: true, game: known.game, keywords: known.keywords });
+              return;
+            }
+            if (processName.endsWith('-win64-shipping.exe')) {
+              resolve({ detected: true, game: 'Unreal Engine Game', keywords: [processName, 'unreal'] });
+              return;
+            }
+          }
+          resolve({ detected: false, game: 'Desktop', keywords: [] });
         });
       });
     } catch (e) {
-      return { detected: false, game: 'Desktop' };
+      return { detected: false, game: 'Desktop', keywords: [] };
     }
   });
 
@@ -600,10 +634,12 @@ function createWindow() {
     });
 
     ipcMain.on('recording:started', () => {
+      isRecording = true;
       if (!overlayWindow || overlayWindow.isDestroyed()) createOverlayWindow();
     });
     
     ipcMain.on('recording:stopped', () => {
+      isRecording = false;
       closeOverlayWindow();
     });
   });
@@ -621,10 +657,17 @@ ipcMain.handle('get-sources', async () => {
 });
 
 ipcMain.handle('save-video', async (_, { buffer, fileName, duration }) => {
+  const buf = Buffer.from(buffer);
+  const hasWebMHeader = buf.length >= 4
+    && buf[0] === 0x1a
+    && buf[1] === 0x45
+    && buf[2] === 0xdf
+    && buf[3] === 0xa3;
+  if (buf.length < 10240 || !hasWebMHeader) {
+    throw new Error('Capture was too short or interrupted — please record for at least 2 seconds.');
+  }
   const filePath = join(os.tmpdir(), 'raw_' + Date.now() + '.webm');
-  fs.writeFileSync(filePath, Buffer.from(buffer));
-  const stats = fs.statSync(filePath);
-  if (stats.size < 10240) throw new Error('File save failed: File size too small (' + stats.size + ' bytes)');
+  fs.writeFileSync(filePath, buf);
   return { filePath, duration };
 });
 

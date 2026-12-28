@@ -317,6 +317,9 @@ export default function App() {
   const [isPro, setIsPro] = useState(false);
   const [showProModal, setShowProModal] = useState(false);
   const [captureQuality, setCaptureQuality] = useState<'1080p' | '1440p' | '4k'>('1080p');
+  const [autoGameCapture, setAutoGameCapture] = useState<boolean>(() => {
+    return localStorage.getItem('hd_auto_game_capture') !== 'false';
+  });
 
   // Replay Buffer state & refs
   const [replayEnabled, setReplayEnabled] = useState(false);
@@ -348,6 +351,7 @@ export default function App() {
   const replayEnabledRef = useRef(false);
   const replayDurationSecRef = useRef<number>(30);
   const isRecordingRef = useRef(false);
+  const isStartingRecordingRef = useRef(false);
 
   const [formData, setFormData] = useState({
     title: "",
@@ -609,9 +613,58 @@ export default function App() {
     setLibraryData(data);
   }
 
+  async function resolveCaptureSource() {
+    try {
+      const latestSources = await window.electronAPI.getSources();
+      setSources(latestSources);
+      if (autoGameCapture && detectedGame?.keywords?.length) {
+        const gameWindow = latestSources.find(source =>
+          source.id.startsWith('window:') &&
+          detectedGame.keywords.some((keyword: string) =>
+            source.name?.toLowerCase().includes(keyword.toLowerCase())
+          )
+        );
+        if (gameWindow) {
+          selectedSourceRef.current = gameWindow;
+          setSelectedSource(gameWindow);
+          return gameWindow;
+        }
+      }
+
+      if (!autoGameCapture && selectedSourceRef.current) {
+        const current = latestSources.find(source => source.id === selectedSourceRef.current.id);
+        if (current) return current;
+      }
+
+      const primaryScreen = latestSources.find(source => source.id.startsWith('screen:'));
+      const fallback = primaryScreen || latestSources[0] || null;
+      if (fallback) {
+        selectedSourceRef.current = fallback;
+        setSelectedSource(fallback);
+      }
+      return fallback;
+    } catch (err) {
+      console.error('Failed to resolve capture source:', err);
+      return selectedSourceRef.current;
+    }
+  }
+
+  function captureAudioConstraint(source: any) {
+    const mandatory: any = { chromeMediaSource: 'desktop' };
+    if (!source.id.startsWith('window:')) {
+      mandatory.chromeMediaSourceId = source.id;
+    }
+    return { mandatory };
+  }
+
+  function truncateError(err: any) {
+    const message = err?.message || String(err);
+    return message.length > 220 ? `${message.slice(0, 217)}...` : message;
+  }
+
   async function startReplayBuffer() {
     stopReplayBuffer();
-    const source = selectedSourceRef.current;
+    const source = await resolveCaptureSource();
     if (!source) return;
 
     try {
@@ -621,7 +674,7 @@ export default function App() {
           ? { width: 2560, height: 1440 }
           : { width: 1920, height: 1080 };
       const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { mandatory: { chromeMediaSource: "desktop", chromeMediaSourceId: source.id } } as any,
+        audio: captureAudioConstraint(source) as any,
         video: {
           mandatory: {
             chromeMediaSource: "desktop",
@@ -664,27 +717,30 @@ export default function App() {
 
       const hasAudio = stream.getAudioTracks().length > 0;
       const candidates = hasAudio
-        ? ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp9', 'video/webm;codecs=h264', 'video/webm']
-        : ['video/webm;codecs=vp9', 'video/webm;codecs=h264', 'video/webm'];
+        ? ['video/webm;codecs=vp8,opus', 'video/webm;codecs=h264,opus', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8', 'video/webm;codecs=h264', 'video/webm;codecs=vp9', 'video/webm']
+        : ['video/webm;codecs=vp8', 'video/webm;codecs=h264', 'video/webm;codecs=vp9', 'video/webm'];
       const mimeType = candidates.find((t) => MediaRecorder.isTypeSupported(t)) || '';
       const videoBitsPerSecond = captureQuality === '4k' ? 24_000_000 : captureQuality === '1440p' ? 16_000_000 : 8_000_000;
       const recorder = mimeType ? new MediaRecorder(stream, { mimeType, videoBitsPerSecond }) : new MediaRecorder(stream, { videoBitsPerSecond });
       replayRecorderRef.current = recorder;
 
-      recorder.ondataavailable = (e) => {
-        if (e.data && e.data.size > 0) {
-          if (!headerChunkRef.current) {
-            headerChunkRef.current = e.data;
-          } else {
-            rollingChunksRef.current.push(e.data);
-            const maxChunks = replayDurationSecRef.current;
-            while (rollingChunksRef.current.length > maxChunks) {
-              rollingChunksRef.current.shift();
-            }
+      recorder.ondataavailable = async (e) => {
+        if (!e.data || e.data.size === 0) return;
+        const bytes = new Uint8Array(await e.data.slice(0, 4).arrayBuffer());
+        const hasHeader = bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3;
+        if (!headerChunkRef.current) {
+          if (!hasHeader) {
+            setErrorBanner('Replay buffer header not ready yet — keep recording for a moment.');
+            return;
           }
-          const buffered = Math.min(rollingChunksRef.current.length, replayDurationSecRef.current);
-          setReplayBufferedSec(buffered);
+          headerChunkRef.current = e.data;
+        } else {
+          rollingChunksRef.current.push(e.data);
+          const maxChunks = replayDurationSecRef.current;
+          while (rollingChunksRef.current.length > maxChunks) rollingChunksRef.current.shift();
         }
+        const buffered = Math.min(rollingChunksRef.current.length, replayDurationSecRef.current);
+        setReplayBufferedSec(buffered);
       };
 
       recorder.start(1000);
@@ -716,6 +772,11 @@ export default function App() {
     }
 
     try {
+      const headerBytes = new Uint8Array(await headerChunkRef.current.slice(0, 4).arrayBuffer());
+      if (!(headerBytes[0] === 0x1a && headerBytes[1] === 0x45 && headerBytes[2] === 0xdf && headerBytes[3] === 0xa3)) {
+        setErrorBanner('Replay buffer header not ready yet — keep recording for a moment.');
+        return;
+      }
       playCaptureChime('start');
       const mimeType = replayRecorderRef.current?.mimeType || 'video/webm';
       const blob = new Blob([headerChunkRef.current, ...rollingChunksRef.current], { type: mimeType });
@@ -758,7 +819,7 @@ export default function App() {
       refreshLibrary();
       setActiveView('studio');
     } catch (err: any) {
-      setErrorBanner("Error saving replay: " + (err?.message || String(err)));
+      setErrorBanner("Error saving replay: " + truncateError(err));
       setStatusMessage("");
     }
   }
@@ -769,24 +830,27 @@ export default function App() {
 
 
   async function startRecording() {
-    playCaptureChime('start');
-    window.electronAPI.sendRecordingStarted();
-    setErrorBanner(null);
-    setStatusMessage("RECORDING...");
-    startTimeRef.current = Date.now();
-    const source = selectedSourceRef.current;
-    if (!source) {
-      setErrorBanner("No source selected");
-      return;
-    }
+    if (isStartingRecordingRef.current) return;
+    isStartingRecordingRef.current = true;
     try {
+      playCaptureChime('start');
+      setErrorBanner(null);
+      setStatusMessage("RECORDING...");
+      startTimeRef.current = Date.now();
+      const source = await resolveCaptureSource();
+      if (!source) {
+        setErrorBanner("No source selected");
+        window.electronAPI.sendRecordingStopped();
+        return;
+      }
+      window.electronAPI.sendRecordingStarted();
       const dimensions = captureQuality === '4k'
         ? { width: 3840, height: 2160 }
         : captureQuality === '1440p'
           ? { width: 2560, height: 1440 }
           : { width: 1920, height: 1080 };
       const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { mandatory: { chromeMediaSource: "desktop", chromeMediaSourceId: source.id } } as any,
+        audio: captureAudioConstraint(source) as any,
         video: {
           mandatory: {
             chromeMediaSource: "desktop",
@@ -820,6 +884,7 @@ export default function App() {
       if (stream.getVideoTracks().length === 0) {
         setErrorBanner("No video track found");
         stream.getTracks().forEach(t => t.stop());
+        window.electronAPI.sendRecordingStopped();
         return;
       }
       
@@ -827,8 +892,8 @@ export default function App() {
       chunksRef.current = [];
       const hasAudio = stream.getAudioTracks().length > 0;
       const candidates = hasAudio
-        ? ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp9', 'video/webm;codecs=h264', 'video/webm']
-        : ['video/webm;codecs=vp9', 'video/webm;codecs=h264', 'video/webm'];
+        ? ['video/webm;codecs=vp8,opus', 'video/webm;codecs=h264,opus', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8', 'video/webm;codecs=h264', 'video/webm;codecs=vp9', 'video/webm']
+        : ['video/webm;codecs=vp8', 'video/webm;codecs=h264', 'video/webm;codecs=vp9', 'video/webm'];
       const mimeType = candidates.find((t) => MediaRecorder.isTypeSupported(t)) || '';
       const videoBitsPerSecond = captureQuality === '4k' ? 24_000_000 : captureQuality === '1440p' ? 16_000_000 : 8_000_000;
       const recorder = mimeType ? new MediaRecorder(stream, { mimeType, videoBitsPerSecond }) : new MediaRecorder(stream, { videoBitsPerSecond });
@@ -875,7 +940,7 @@ export default function App() {
               refreshLibrary();
               setActiveView('studio');
             } catch (err: any) {
-              setErrorBanner("Error: " + (err?.message || String(err)));
+              setErrorBanner("Error: " + truncateError(err));
               setStatusMessage("");
             }
           } else {
@@ -889,9 +954,12 @@ export default function App() {
       isRecordingRef.current = true;
       setIsRecording(true);
     } catch (err: any) {
-      setErrorBanner("Failed to start recording: " + err.message);
+      window.electronAPI.sendRecordingStopped();
+      setErrorBanner("Failed to start recording: " + truncateError(err));
       isRecordingRef.current = false;
       setIsRecording(false);
+    } finally {
+      isStartingRecordingRef.current = false;
     }
   }
 
@@ -916,6 +984,9 @@ export default function App() {
     if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
       playCaptureChime('stop');
       window.electronAPI.sendRecordingStopped();
+      try {
+        mediaRecorderRef.current.requestData();
+      } catch {}
       mediaRecorderRef.current.stop();
       isRecordingRef.current = false;
       setIsRecording(false);
@@ -1237,6 +1308,24 @@ export default function App() {
                 <div>
                   <h3 className="font-semibold text-sm mb-1">Discord Handle</h3>
                   <input type="text" value={formData.discordHandle} onChange={e => { setFormData({...formData, discordHandle: e.target.value}); localStorage.setItem("discordHandle", e.target.value); }} className="w-full bg-[#0D0E12] border border-[#2D3039] rounded-lg p-2 text-sm text-white" />
+                </div>
+                <div className="p-4 bg-[#1A1C23] rounded-xl border border-[#2D3039] flex items-center justify-between">
+                  <div>
+                    <h3 className="font-semibold text-sm mb-1">Automatic Game Capture</h3>
+                    <p className="text-xs text-[#5E626F]">Capture the detected game window automatically.</p>
+                  </div>
+                  <label className="relative inline-flex items-center cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={autoGameCapture}
+                      onChange={e => {
+                        setAutoGameCapture(e.target.checked);
+                        localStorage.setItem('hd_auto_game_capture', String(e.target.checked));
+                      }}
+                      className="sr-only peer"
+                    />
+                    <div className="w-11 h-6 bg-gray-700 rounded-full peer peer-checked:bg-cyan-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full"></div>
+                  </label>
                 </div>
                 <div>
                   <h3 className="font-semibold text-sm mb-1">Webhook URL</h3>
