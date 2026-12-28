@@ -1125,7 +1125,7 @@ export default function App() {
                 {errorBanner && <div className="bg-red-900 text-white p-2 rounded mb-3">{errorBanner}</div>}
                 <div className="grid grid-cols-3 gap-4">
                   {filteredClips.map(clip => (
-                    <div key={clip.id} className="h-full bg-[#1A1C23] border border-[#2D3039] rounded-xl overflow-hidden p-3 flex flex-col gap-2">
+                    <div key={clip.id} className="h-full min-w-0 bg-[#1A1C23] border border-[#2D3039] rounded-xl overflow-hidden p-3 flex flex-col gap-2">
                       <div className="aspect-video bg-black rounded-lg overflow-hidden relative group">
                         <ClipThumbnail filePath={clip.filePath} />
                         <div className="absolute inset-0 flex items-center justify-center pointer-events-none bg-black/10">

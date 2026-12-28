@@ -147,6 +147,19 @@ function closeOverlayWindow() {
   }
 }
 
+function prepareForQuit() {
+  isQuitting = true;
+  globalShortcut.unregisterAll();
+  if (tray) {
+    tray.destroy();
+    tray = null;
+  }
+  closeOverlayWindow();
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.destroy();
+  }
+}
+
 function restoreMainWindow() {
   try {
     if (!mainWindow || mainWindow.isDestroyed()) return;
@@ -356,14 +369,12 @@ function createWindow() {
   ipcMain.handle('updater:check', () => autoUpdater.checkForUpdates().catch(() => null));
   ipcMain.handle('updater:download', () => autoUpdater.downloadUpdate().catch(() => null));
   ipcMain.on('updater:install', () => {
-    isQuitting = true;
-    globalShortcut.unregisterAll();
-    app.removeAllListeners('window-all-closed');
-    if (tray) {
-      tray.destroy();
-      tray = null;
-    }
-    autoUpdater.quitAndInstall(true, true);
+    prepareForQuit();
+    setImmediate(() => autoUpdater.quitAndInstall(false, true));
+  });
+  ipcMain.on('update:install-now', () => {
+    prepareForQuit();
+    setImmediate(() => autoUpdater.quitAndInstall(false, true));
   });
 
   ipcMain.on('shell:open-external', (_e, url: string) => {
@@ -400,6 +411,7 @@ function createWindow() {
 
   ipcMain.handle('clip:thumbnail', async (_e, filePath: string) => {
     try {
+      filePath = filePath.replace(/^file:\/\//i, '');
       if (!filePath || !fs.existsSync(filePath)) return null;
       const stat = fs.statSync(filePath);
       const cacheDir = join(app.getPath('userData'), 'thumbnails');
@@ -416,7 +428,6 @@ function createWindow() {
         const ffmpegBinary = ffmpegPath ? ffmpegPath.replace('app.asar', 'app.asar.unpacked') : undefined;
         if (ffmpegBinary) command.setFfmpegPath(ffmpegBinary);
         command
-          .seekInput(0.5)
           .frames(1)
           .outputOptions(['-vf', 'scale=480:-1', '-q:v', '4'])
           .output(thumbnailPath)
@@ -592,7 +603,7 @@ function createWindow() {
   });
 
 app.on('will-quit', () => { globalShortcut.unregisterAll(); });
-  app.on('before-quit', () => { isQuitting = true; });
+  app.on('before-quit', prepareForQuit);
   app.on('child-process-gone', (_event, details) => {
     console.error('[Main] Child process gone:', details);
   });
