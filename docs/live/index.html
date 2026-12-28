@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HypeDrop Live</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            obsidian: '#060709',
+            surface: '#0D0E12',
+            panel: '#1A1C23',
+            cyan: '#06B6D4',
+            crimson: '#FF4655',
+            gold: '#FBBF24'
+          },
+          fontFamily: {
+            outfit: ['Outfit', 'sans-serif'],
+            jakarta: ['Plus Jakarta Sans', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Outfit:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    body {
+      background:
+        radial-gradient(circle at 15% 0%, rgba(6,182,212,.10), transparent 32%),
+        radial-gradient(circle at 85% 100%, rgba(251,191,36,.07), transparent 30%),
+        #060709;
+    }
+    .glass { background: rgba(26,28,35,.72); backdrop-filter: blur(18px); }
+    .live-pulse { animation: livePulse 1.4s ease-in-out infinite; }
+    @keyframes livePulse { 0%,100% { opacity:1; box-shadow:0 0 0 0 rgba(255,70,85,.55); } 50% { opacity:.72; box-shadow:0 0 0 8px rgba(255,70,85,0); } }
+    .scrollbar::-webkit-scrollbar { width: 6px; }
+    .scrollbar::-webkit-scrollbar-thumb { background:#2D3039; border-radius:999px; }
+  </style>
+</head>
+<body class="min-h-screen text-white font-jakarta selection:bg-cyan/30">
+  <header class="sticky top-0 z-50 border-b border-white/10 bg-obsidian/90 backdrop-blur-xl">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <a href="../" class="font-outfit font-bold tracking-wide text-sm sm:text-base">
+        <span class="text-cyan">HYPED // </span><span>HypeDrop Live</span>
+      </a>
+      <nav class="hidden sm:flex items-center gap-5 text-xs text-gray-400">
+        <a href="../clips/" class="hover:text-cyan transition">Clip Hub</a>
+        <a href="../" class="hover:text-cyan transition">Server Tracker</a>
+      </nav>
+      <a href="https://github.com/Hypedot/hypedrop-desktop/releases/latest" target="_blank" rel="noreferrer"
+         class="px-3 sm:px-4 py-2 rounded-lg bg-gradient-to-r from-cyan to-gold text-obsidian font-outfit font-bold text-xs shadow-[0_0_18px_rgba(6,182,212,.25)]">
+        Download HypeDrop Desktop
+      </a>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-10">
+    <div id="status" class="hidden mb-5 p-3 rounded-lg border border-cyan/30 bg-cyan/10 text-cyan text-sm"></div>
+    <section id="directory" class="hidden">
+      <div class="mb-7">
+        <p class="font-mono text-[10px] tracking-[0.24em] text-cyan uppercase">HypeDrop Live Directory</p>
+        <h1 class="font-outfit text-3xl sm:text-4xl font-bold mt-2">Live Now on HypeDrop</h1>
+        <p class="text-sm text-gray-400 mt-2">Watch active desktop streams from the HypeDrop community.</p>
+      </div>
+      <div id="directoryGrid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+      <div id="directoryEmpty" class="hidden p-10 rounded-2xl border border-white/10 bg-panel text-center">
+        <div class="w-14 h-14 mx-auto rounded-full bg-crimson/10 flex items-center justify-center text-crimson text-2xl">●</div>
+        <h2 class="font-outfit text-xl font-semibold mt-4">No streams are live yet</h2>
+        <p class="text-sm text-gray-400 mt-2">Be the first creator to go live from HypeDrop Desktop.</p>
+        <a href="https://github.com/Hypedot/hypedrop-desktop/releases/latest" target="_blank" rel="noreferrer"
+           class="inline-block mt-5 px-5 py-2.5 rounded-lg bg-gradient-to-r from-cyan to-gold text-obsidian font-bold text-sm">
+          Download HypeDrop Desktop
+        </a>
+      </div>
+    </section>
+
+    <section id="theatre" class="hidden">
+      <div class="flex flex-col lg:flex-row gap-5">
+        <div class="flex-1 min-w-0">
+          <div class="relative aspect-video bg-black rounded-2xl overflow-hidden border border-white/10 shadow-[0_0_40px_rgba(6,182,212,.10)]">
+            <video id="streamVideo" autoplay playsinline muted class="w-full h-full object-contain"></video>
+            <div id="videoPlaceholder" class="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-panel to-surface">
+              <div class="text-center">
+                <div class="w-16 h-16 mx-auto rounded-full border border-crimson/40 bg-crimson/10 flex items-center justify-center text-crimson live-pulse">●</div>
+                <p class="mt-4 text-sm text-gray-300">Connecting to live stream...</p>
+              </div>
+            </div>
+            <div class="absolute top-4 left-4 flex items-center gap-2 px-3 py-1.5 rounded-full bg-crimson text-white text-[10px] font-mono font-bold live-pulse">
+              <span class="w-2 h-2 rounded-full bg-white"></span> LIVE
+            </div>
+            <div class="absolute bottom-4 right-4 flex gap-2">
+              <button id="muteButton" class="px-3 py-2 rounded-lg bg-black/70 text-xs hover:bg-black/90">Unmute</button>
+              <button id="fullscreenButton" class="px-3 py-2 rounded-lg bg-black/70 text-xs hover:bg-black/90">Fullscreen</button>
+            </div>
+          </div>
+          <div class="mt-4 p-5 rounded-2xl border border-white/10 glass">
+            <div class="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <h1 id="streamTitle" class="font-outfit text-xl sm:text-2xl font-bold"></h1>
+                <div class="mt-2 flex items-center gap-2 text-sm text-gray-400">
+                  <span id="streamUsername"></span>
+                  <span id="proBadge" class="hidden px-2 py-0.5 rounded-full bg-gradient-to-r from-gold to-amber-400 text-obsidian text-[9px] font-bold">PRO</span>
+                </div>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <span id="gameBadge" class="px-3 py-1.5 rounded-full bg-cyan/10 border border-cyan/30 text-cyan text-xs"></span>
+                <span id="qualityBadge" class="px-3 py-1.5 rounded-full bg-gold/10 border border-gold/30 text-gold text-xs"></span>
+                <span id="viewerBadge" class="px-3 py-1.5 rounded-full bg-white/5 border border-white/10 text-gray-300 text-xs">0 viewers</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <aside class="w-full lg:w-[340px] h-[520px] lg:h-auto rounded-2xl border border-white/10 bg-panel flex flex-col overflow-hidden">
+          <div class="p-4 border-b border-white/10">
+            <h2 class="font-outfit font-semibold">Live Squad Chat</h2>
+            <p class="text-[10px] text-gray-500 mt-1">Chat with desktop viewers in real time</p>
+          </div>
+          <div id="chatMessages" class="scrollbar flex-1 overflow-y-auto p-4 space-y-3"></div>
+          <div class="p-3 border-t border-white/10 flex gap-2">
+            <input id="chatInput" maxlength="240" placeholder="Say something..." class="flex-1 bg-surface border border-white/10 rounded-lg px-3 py-2 text-xs outline-none focus:border-cyan" />
+            <button id="chatSend" class="px-3 rounded-lg bg-cyan text-obsidian font-bold">Send</button>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section id="offline" class="hidden max-w-xl mx-auto mt-16 p-8 rounded-2xl border border-white/10 bg-panel text-center">
+      <div class="w-16 h-16 mx-auto rounded-full bg-crimson/10 flex items-center justify-center text-crimson text-2xl">●</div>
+      <h1 id="offlineTitle" class="font-outfit text-2xl font-bold mt-5">@username is currently offline</h1>
+      <p class="text-sm text-gray-400 mt-2">The streamer may be starting a new broadcast or has ended their session.</p>
+      <div class="flex flex-col sm:flex-row justify-center gap-3 mt-6">
+        <button id="browseButton" class="px-5 py-2.5 rounded-lg bg-cyan text-obsidian font-bold text-sm">Browse Active Streams</button>
+        <a href="https://github.com/Hypedot/hypedrop-desktop/releases/latest" target="_blank" rel="noreferrer"
+           class="px-5 py-2.5 rounded-lg border border-gold/40 bg-gold/10 text-gold font-bold text-sm">
+          Download HypeDrop Desktop
+        </a>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const SUPABASE_URL = 'https://tleofeyinfkwdlcfwhtx.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_U66zt7rDIpTYrnWuFZN7LA_KIt1ZyO_';
+    const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    const directory = document.getElementById('directory');
+    const directoryGrid = document.getElementById('directoryGrid');
+    const directoryEmpty = document.getElementById('directoryEmpty');
+    const theatre = document.getElementById('theatre');
+    const offline = document.getElementById('offline');
+    const status = document.getElementById('status');
+    const streamVideo = document.getElementById('streamVideo');
+    const videoPlaceholder = document.getElementById('videoPlaceholder');
+
+    let requestedUsername = '';
+    let activeStream = null;
+    let directoryChannel = null;
+    let streamChannel = null;
+    let chatChannel = null;
+    let desktopChatChannel = null;
+    let streamUpdateChannel = null;
+    let peer = null;
+    let remoteStream = null;
+    const viewerId = `viewer-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+    function parseUsername() {
+      const params = new URLSearchParams(window.location.search);
+      const queryUser = params.get('user');
+      if (queryUser) return queryUser.replace(/^@/, '').trim();
+      const path = window.location.pathname;
+      const match = path.match(/\/live\/([^/]+)/i);
+      return match ? decodeURIComponent(match[1]).replace(/^@/, '').trim() : '';
+    }
+
+    function showStatus(message) {
+      status.textContent = message;
+      status.classList.remove('hidden');
+      setTimeout(() => status.classList.add('hidden'), 3500);
+    }
+
+    function escapeHtml(value) {
+      const node = document.createElement('div');
+      node.textContent = value || '';
+      return node.innerHTML;
+    }
+
+    function streamCard(stream) {
+      const card = document.createElement('button');
+      card.className = 'text-left rounded-2xl border border-white/10 bg-panel overflow-hidden hover:border-cyan/50 transition';
+      card.innerHTML = `
+        <div class="aspect-video bg-gradient-to-br from-cyan/15 to-surface relative flex items-center justify-center">
+          <span class="text-crimson text-3xl live-pulse">●</span>
+          <span class="absolute top-3 left-3 px-2 py-1 rounded-full bg-crimson text-[9px] font-mono font-bold">LIVE</span>
+          <span class="absolute top-3 right-3 px-2 py-1 rounded-full bg-obsidian/80 text-gold text-[9px]">${escapeHtml(stream.quality || '720p 60fps')}</span>
+        </div>
+        <div class="p-4">
+          <h3 class="font-outfit font-semibold truncate">${escapeHtml(stream.title || 'Live Gameplay')}</h3>
+          <p class="text-xs text-gray-400 mt-1">@${escapeHtml(stream.username)} · ${escapeHtml(stream.game || 'Gaming')}</p>
+          <p class="text-[10px] text-cyan mt-2">${Number(stream.viewer_count || 0)} viewers</p>
+        </div>`;
+      card.onclick = () => {
+        const url = new URL(window.location.href);
+        url.pathname = `/live/@${encodeURIComponent(stream.username)}`;
+        url.search = '';
+        history.pushState({}, '', url);
+        requestedUsername = stream.username;
+        loadRequestedStream();
+      };
+      return card;
+    }
+
+    async function loadDirectory() {
+      directory.classList.remove('hidden');
+      theatre.classList.add('hidden');
+      offline.classList.add('hidden');
+      const { data, error } = await supabase
+        .from('live_streams')
+        .select('*')
+        .eq('is_live', true)
+        .order('started_at', { ascending: false });
+      if (error) {
+        showStatus(`Unable to load live streams: ${error.message}`);
+        return;
+      }
+      renderDirectory(data || []);
+    }
+
+    function renderDirectory(streams) {
+      directoryGrid.innerHTML = '';
+      streams.forEach(stream => directoryGrid.appendChild(streamCard(stream)));
+      directoryEmpty.classList.toggle('hidden', streams.length > 0);
+    }
+
+    async function loadRequestedStream() {
+      directory.classList.add('hidden');
+      theatre.classList.add('hidden');
+      offline.classList.add('hidden');
+      cleanupStream();
+
+      const { data, error } = await supabase
+        .from('live_streams')
+        .select('*')
+        .ilike('username', requestedUsername)
+        .maybeSingle();
+
+      if (error) {
+        showStatus(`Unable to load stream: ${error.message}`);
+      }
+      if (!data || data.is_live !== true) {
+        offline.classList.remove('hidden');
+        document.getElementById('offlineTitle').textContent = `@${requestedUsername} is currently offline`;
+        return;
+      }
+
+      activeStream = data;
+      theatre.classList.remove('hidden');
+      document.getElementById('streamTitle').textContent = data.title || 'Live Gameplay';
+      document.getElementById('streamUsername').textContent = `@${data.username}`;
+      document.getElementById('gameBadge').textContent = data.game || 'Gaming';
+      document.getElementById('qualityBadge').textContent = data.quality || '720p 60fps';
+      document.getElementById('viewerBadge').textContent = `${Number(data.viewer_count || 0)} viewers`;
+      document.getElementById('proBadge').classList.toggle('hidden', !data.is_pro);
+      connectToStream(data);
+      subscribeStreamUpdates(data);
+      connectChat(data);
+    }
+
+    function connectToStream(stream) {
+      peer = new RTCPeerConnection();
+      peer.ontrack = event => {
+        remoteStream = event.streams[0] || null;
+        streamVideo.srcObject = remoteStream;
+        videoPlaceholder.classList.add('hidden');
+      };
+
+      streamChannel = supabase.channel(`live-room-${stream.user_id}`)
+        .on('broadcast', { event: 'signal' }, async ({ payload }) => {
+          if (!payload || payload.to !== viewerId) return;
+          if (payload.type === 'answer') {
+            await peer.setRemoteDescription(new RTCSessionDescription(payload.data));
+          } else if (payload.type === 'ice') {
+            await peer.addIceCandidate(new RTCIceCandidate(payload.data));
+          }
+        })
+        .subscribe(statusName => {
+          if (statusName !== 'SUBSCRIBED') return;
+          peer.onicecandidate = event => {
+            if (event.candidate) sendSignal(streamChannel, {
+              from: viewerId,
+              to: stream.user_id,
+              type: 'ice',
+              data: event.candidate
+            });
+          };
+          peer.createOffer().then(async offer => {
+            await peer.setLocalDescription(offer);
+            sendSignal(streamChannel, {
+              from: viewerId,
+              to: stream.user_id,
+              type: 'offer',
+              data: offer
+            });
+          });
+        });
+    }
+
+    function sendSignal(channel, payload) {
+      channel.send({ type: 'broadcast', event: 'signal', payload });
+    }
+
+    function subscribeStreamUpdates(stream) {
+      streamUpdateChannel = supabase.channel(`live-stream-${stream.user_id}`)
+        .on('postgres_changes', {
+          event: '*',
+          schema: 'public',
+          table: 'live_streams',
+          filter: `user_id=eq.${stream.user_id}`
+        }, payload => {
+          const next = payload.new;
+          if (!next || next.is_live !== true) {
+            cleanupStream();
+            theatre.classList.add('hidden');
+            offline.classList.remove('hidden');
+            document.getElementById('offlineTitle').textContent = `@${requestedUsername} is currently offline`;
+          } else {
+            activeStream = next;
+            document.getElementById('viewerBadge').textContent = `${Number(next.viewer_count || 0)} viewers`;
+          }
+        })
+        .subscribe();
+    }
+
+    function connectChat(stream) {
+      const messages = document.getElementById('chatMessages');
+      const appendMessage = ({ payload }) => {
+        const row = document.createElement('div');
+        row.className = 'text-xs';
+        row.innerHTML = `<span class="font-semibold text-cyan">${escapeHtml(payload.username)}</span><p class="text-gray-300 mt-1">${escapeHtml(payload.text)}</p>`;
+        messages.appendChild(row);
+        messages.scrollTop = messages.scrollHeight;
+      };
+      chatChannel = supabase.channel(`live-room-${stream.user_id}`)
+        .on('broadcast', { event: 'chat' }, appendMessage)
+        .subscribe();
+      desktopChatChannel = supabase.channel(`live-chat-${stream.user_id}`)
+        .on('broadcast', { event: 'chat' }, ({ payload }) => {
+          appendMessage({ payload });
+        })
+        .subscribe();
+    }
+
+    function sendChat() {
+      const input = document.getElementById('chatInput');
+      const text = input.value.trim();
+      if (!text || !chatChannel) return;
+      const payload = { username: 'Guest', text, timestamp: Date.now() };
+      chatChannel.send({ type: 'broadcast', event: 'chat', payload });
+      if (desktopChatChannel) {
+        desktopChatChannel.send({ type: 'broadcast', event: 'chat', payload });
+      }
+      input.value = '';
+    }
+
+    function cleanupStream() {
+      if (streamChannel) supabase.removeChannel(streamChannel);
+      if (chatChannel) supabase.removeChannel(chatChannel);
+      if (desktopChatChannel) supabase.removeChannel(desktopChatChannel);
+      if (streamUpdateChannel) supabase.removeChannel(streamUpdateChannel);
+      if (peer) peer.close();
+      streamChannel = null;
+      chatChannel = null;
+      desktopChatChannel = null;
+      streamUpdateChannel = null;
+      peer = null;
+      remoteStream = null;
+      streamVideo.srcObject = null;
+      videoPlaceholder.classList.remove('hidden');
+    }
+
+    document.getElementById('chatSend').onclick = sendChat;
+    document.getElementById('chatInput').onkeydown = event => {
+      if (event.key === 'Enter') sendChat();
+    };
+    document.getElementById('muteButton').onclick = () => {
+      streamVideo.muted = !streamVideo.muted;
+      document.getElementById('muteButton').textContent = streamVideo.muted ? 'Unmute' : 'Mute';
+    };
+    document.getElementById('fullscreenButton').onclick = () => streamVideo.requestFullscreen?.();
+    document.getElementById('browseButton').onclick = () => {
+      history.pushState({}, '', '/live/');
+      requestedUsername = '';
+      loadDirectory();
+    };
+
+    requestedUsername = parseUsername();
+    if (requestedUsername) {
+      loadRequestedStream();
+    } else {
+      loadDirectory();
+      directoryChannel = supabase.channel('live-directory')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'live_streams' }, loadDirectory)
+        .subscribe();
+    }
+
+    window.addEventListener('popstate', () => {
+      requestedUsername = parseUsername();
+      if (requestedUsername) loadRequestedStream();
+      else loadDirectory();
+    });
+  </script>
+</body>
+</html>

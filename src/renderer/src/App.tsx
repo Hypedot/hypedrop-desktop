@@ -2538,7 +2538,7 @@ export default function App() {
                         </div>
                         <button
                           onClick={() => {
-                            const link = `https://hyped-rob-run-tracker.pages.dev/live/@${liveUsername}`;
+                            const link = `https://hyped-rob-run-tracker.pages.dev/live/?user=${encodeURIComponent(liveUsername)}`;
                             navigator.clipboard.writeText(link);
                             setSuccessBanner('Watch link copied!');
                             setTimeout(() => setSuccessBanner(null), 2500);
