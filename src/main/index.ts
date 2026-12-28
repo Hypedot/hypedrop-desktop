@@ -41,8 +41,11 @@ function saveLibrary(data: any) {
 
 let mainWindow: BrowserWindow;
 let isQuitting = false;
+let isQuittingForUpdate = false;
 let tray: Tray | null = null;
 let overlayWindow: BrowserWindow | null = null;
+let selectedCaptureSourceId: string | null = null;
+let liveRecordingTempPath: string | null = null;
 const IGNORED_WINDOW_TITLES = [
   'rzmonitorforegroundwindow',
   'nvidia geforce overlay',
@@ -219,6 +222,20 @@ function createWindow() {
       isMainFrame
     });
   });
+  mainWindow.webContents.session.setDisplayMediaRequestHandler(async (_request, callback) => {
+    try {
+      const sources = await desktopCapturer.getSources({
+        types: ['window', 'screen'],
+        thumbnailSize: { width: 150, height: 100 }
+      });
+      const source = sources.find(candidate => candidate.id === selectedCaptureSourceId)
+        || sources.find(candidate => candidate.id.startsWith('screen:'));
+      callback(source ? { video: source, audio: 'loopback' } : {});
+    } catch (err) {
+      console.error('[Main] Display media selection failed:', err);
+      callback({});
+    }
+  });
   mainWindow.webContents.on('before-input-event', (event, input) => {
     if (input.control && input.shift && input.key.toLowerCase() === 'i') {
       mainWindow.webContents.openDevTools({ mode: 'detach' });
@@ -320,7 +337,7 @@ function createWindow() {
   });
 
   mainWindow.on('close', (e) => {
-    if (!isQuitting) {
+    if (!isQuitting && !isQuittingForUpdate) {
       e.preventDefault();
       mainWindow.hide();
     }
@@ -399,10 +416,12 @@ function createWindow() {
   ipcMain.handle('updater:download', () => autoUpdater.downloadUpdate().catch(() => null));
   // Not silent, so Windows shows the installer's progress window; it relaunches HypeDrop when done.
   ipcMain.on('updater:install', () => {
+    isQuittingForUpdate = true;
     prepareForQuit();
     setTimeout(() => autoUpdater.quitAndInstall(false, true), 250);
   });
   ipcMain.on('update:install-now', () => {
+    isQuittingForUpdate = true;
     prepareForQuit();
     setTimeout(() => autoUpdater.quitAndInstall(false, true), 250);
   });
@@ -781,6 +800,86 @@ ipcMain.handle('get-sources', async () => {
       }
       return { id: source.id, name, thumbnail: source.thumbnail.toDataURL() };
     });
+});
+
+ipcMain.on('capture:set-source', (_event, sourceId: string) => {
+  if (typeof sourceId === 'string' && sourceId) {
+    selectedCaptureSourceId = sourceId;
+  }
+});
+
+ipcMain.handle('live-recording:start', async (_event, { title }: { title: string }) => {
+  if (liveRecordingTempPath && fs.existsSync(liveRecordingTempPath)) fs.unlinkSync(liveRecordingTempPath);
+  const safeTitle = String(title || 'live').replace(/[^a-z0-9_-]+/gi, '-').replace(/^-+|-+$/g, '').slice(0, 80);
+  liveRecordingTempPath = join(os.tmpdir(), `hypedrop-live-${Date.now()}-${safeTitle || 'stream'}.webm`);
+  fs.writeFileSync(liveRecordingTempPath, Buffer.alloc(0));
+  return liveRecordingTempPath;
+});
+
+ipcMain.on('live-recording:chunk', (_event, bytes: number[]) => {
+  if (!liveRecordingTempPath || !Array.isArray(bytes) || bytes.length === 0) return;
+  try {
+    fs.appendFileSync(liveRecordingTempPath, Buffer.from(bytes));
+  } catch (err) {
+    console.error('[Main] Failed to append live recording chunk:', err);
+  }
+});
+
+ipcMain.handle('live-recording:stop', async () => {
+  const tempPath = liveRecordingTempPath;
+  if (!tempPath || !fs.existsSync(tempPath)) return { tempPath: null, size: 0 };
+  const stat = fs.statSync(tempPath);
+  return { tempPath, size: stat.size };
+});
+
+ipcMain.handle('live-recording:discard', async (_event, tempPath: string) => {
+  if (typeof tempPath === 'string' && tempPath && fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
+  if (tempPath === liveRecordingTempPath) liveRecordingTempPath = null;
+  return { success: true };
+});
+
+ipcMain.handle('live-recording:save', async (_event, { tempPath, title, durationSec }: { tempPath: string; title: string; durationSec: number }) => {
+  if (typeof tempPath !== 'string' || !fs.existsSync(tempPath)) {
+    throw new Error('The temporary stream recording is missing.');
+  }
+
+  const id = `${Date.now()}-live`;
+  const mp4Path = join(CLIPS_DIR, `${id}.mp4`);
+
+  await new Promise<void>((resolve, reject) => {
+    ffmpeg(tempPath)
+      .outputOptions([
+        '-map', '0:v:0',
+        '-map', '0:a?',
+        '-c:v', 'libx264',
+        '-preset', 'veryfast',
+        '-pix_fmt', 'yuv420p',
+        '-c:a', 'aac',
+        '-b:a', '128k',
+        '-movflags', '+faststart'
+      ])
+      .output(mp4Path)
+      .on('end', () => resolve())
+      .on('error', (err: Error) => reject(new Error(`Live recording conversion failed: ${err.message}`)))
+      .run();
+  });
+
+  const entry = {
+    id,
+    title: String(title || 'Live Gameplay'),
+    filePath: mp4Path,
+    durationSec: Math.max(1, Math.round(durationSec)),
+    createdAt: new Date().toISOString(),
+    publishedUrl: null,
+    favorite: false,
+    source: 'live'
+  };
+  const library = getLibrary();
+  library.unshift(entry);
+  saveLibrary(library);
+  fs.unlinkSync(tempPath);
+  if (tempPath === liveRecordingTempPath) liveRecordingTempPath = null;
+  return entry;
 });
 
 ipcMain.handle('save-video', async (_, { buffer, fileName, duration }) => {

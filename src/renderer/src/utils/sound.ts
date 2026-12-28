@@ -45,3 +45,31 @@ export function playCaptureChime(type: 'start' | 'stop' | 'clip' = 'start') {
     console.warn('Capture chime unavailable:', error);
   }
 }
+
+/** A local-only two-note chat blip. It is never connected to the live mixer. */
+export function playChatChime() {
+  try {
+    const AudioContextCtor = window.AudioContext || (window as any).webkitAudioContext;
+    if (!AudioContextCtor) return;
+    const context = new AudioContextCtor();
+    const now = context.currentTime;
+    const playTone = (frequency: number, start: number) => {
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      oscillator.type = 'sine';
+      oscillator.frequency.value = frequency;
+      gain.gain.setValueAtTime(0, start);
+      gain.gain.linearRampToValueAtTime(0.10, start + 0.012);
+      gain.gain.linearRampToValueAtTime(0, start + 0.12);
+      oscillator.connect(gain);
+      gain.connect(context.destination);
+      oscillator.start(start);
+      oscillator.stop(start + 0.125);
+    };
+    playTone(659.25, now);
+    playTone(880, now + 0.055);
+    setTimeout(() => { void context.close?.().catch?.(() => {}); }, 220);
+  } catch (error) {
+    console.warn('Chat chime unavailable:', error);
+  }
+}

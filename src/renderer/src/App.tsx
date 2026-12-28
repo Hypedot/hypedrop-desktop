@@ -56,7 +56,10 @@ import FullscreenButton from "./components/FullscreenButton";
 import ViewerContextMenu from "./components/ViewerContextMenu";
 import FollowControl from "./components/FollowControl";
 import CreatorProfile from "./components/CreatorProfile";
-import { playCaptureChime } from "./utils/sound";
+import AdSlot from "./components/AdSlot";
+import StreakWidget from "./components/StreakWidget";
+import { playCaptureChime, playChatChime } from "./utils/sound";
+import { getActivity, markActivity, type ActivitySnapshot } from "./lib/activity";
 
 
 declare global {
@@ -69,6 +72,12 @@ declare global {
       getAppVersion: () => Promise<string>;
       getClipThumbnail: (filePath: string) => Promise<string | null>;
       getSources: () => Promise<any[]>;
+      setCaptureSource: (sourceId: string) => void;
+      startLiveRecording: (title: string) => Promise<string>;
+      writeLiveRecordingChunk: (bytes: number[]) => void;
+      stopLiveRecording: () => Promise<{ tempPath: string | null; size: number }>;
+      saveLiveRecording: (data: any) => Promise<any>;
+      discardLiveRecording: (tempPath: string) => Promise<any>;
       compressVideo: (data: any) => Promise<any>;
       saveVideo: (data: any) => Promise<any>;
       onRecordingStatus: (callback: (isRecording: boolean) => void) => void;
@@ -295,14 +304,20 @@ function LeftRail({ activeView, setActiveView, onPro, isBroadcasting, activeLive
   );
 }
 
-function TopBar({ isRecording, replayEnabled, replayDurationSec, session, isModerator, isPro, onUpgrade, onSignIn, onSignOut, updateState, downloadPercent, onDownloadUpdate, onInstallUpdate, detectedGame }: any) {
+function TopBar({ isRecording, replayEnabled, replayDurationSec, session, isModerator, isPro, onUpgrade, onSignIn, onSignOut, updateState, downloadPercent, onDownloadUpdate, onInstallUpdate, detectedGame, clipKey = 'F8', replayKey = 'F9' }: any) {
   return (
     <div className="h-[44px] flex-shrink-0 bg-[#060709] border-b border-[#1A1C23] flex items-center justify-between px-4">
       <div className="flex items-center gap-3">
         {detectedGame?.detected && (
           <div className="flex items-center gap-2 px-2.5 py-1 bg-gradient-to-r from-emerald-900/40 to-cyan-900/40 border border-emerald-500/40 rounded-full shadow-[0_0_12px_rgba(16,185,129,0.3)] animate-pulse">
             <span className="text-[12px]">🎮</span>
-            <span className="text-[11px] font-bold text-emerald-300 tracking-wider">{detectedGame.game} Detected</span>
+            <span className="text-[11px] font-bold text-emerald-300 tracking-wider">Playing {detectedGame.game}</span>
+          </div>
+        )}
+        {!detectedGame?.detected && (
+          <div className="flex items-center gap-2 px-2.5 py-1 bg-[#12141C] border border-[#2D3039] rounded-full">
+            <span className="text-[12px]">🎮</span>
+            <span className="text-[11px] font-bold text-[#A1A4B0]">Waiting For Game</span>
           </div>
         )}
 
@@ -360,12 +375,12 @@ function TopBar({ isRecording, replayEnabled, replayDurationSec, session, isMode
       </div>
       <div className="flex items-center gap-4">
         <div className="flex items-center gap-2 text-[#5E626F] text-[12px] font-medium">
-          <span className="px-1.5 py-0.5 bg-[#1A1C23] rounded border border-[#2D3039] text-[#E1E1E1]">F9</span>
+          <span className="px-1.5 py-0.5 bg-[#1A1C23] rounded border border-[#2D3039] text-[#E1E1E1]">{clipKey}</span>
           <span>Clip {replayDurationSec}s</span>
         </div>
         <div className="flex items-center gap-2 text-[#5E626F] text-[12px] font-medium">
-          <span className="px-1.5 py-0.5 bg-[#1A1C23] rounded border border-[#2D3039] text-[#E1E1E1]">F8</span>
-          <span>Record</span>
+          <span className="px-1.5 py-0.5 bg-[#1A1C23] rounded border border-[#2D3039] text-[#E1E1E1]">{replayKey}</span>
+          <span>Long Recording</span>
         </div>
       </div>
       <div className="flex items-center gap-3">
@@ -486,6 +501,9 @@ export default function App() {
   const [challengeSearch, setChallengeSearch] = useState('');
   const [profileTab, setProfileTab] = useState<'Overview' | 'Published Clips' | 'Stats & Badges'>('Overview');
   const [profileAccent, setProfileAccent] = useState(() => localStorage.getItem('hd_profile_accent') || '#06B6D4');
+  const [clipHotkey, setClipHotkey] = useState(() => localStorage.getItem('hd_hotkey_clip') || 'F8');
+  const [longHotkey, setLongHotkey] = useState(() => localStorage.getItem('hd_hotkey_long') || 'ALT+F7');
+  const [activitySnapshot, setActivitySnapshot] = useState<ActivitySnapshot>(() => getActivity());
   const [liveTab, setLiveTab] = useState<'watch' | 'broadcast'>('watch');
   const [isBroadcasting, setIsBroadcasting] = useState(false);
   const [streamQuality, setStreamQuality] = useState<'720p' | '1080p' | '1440p'>('720p');
@@ -507,6 +525,9 @@ export default function App() {
   const [creatorProfile, setCreatorProfile] = useState<{ username: string; userId: string } | null>(null);
   const [liveAlert, setLiveAlert] = useState<any>(null);
   const [broadcastHealth, setBroadcastHealth] = useState<BroadcastHealth | null>(null);
+  const [chatSoundMuted, setChatSoundMuted] = useState(() => localStorage.getItem('hd_chat_sound_muted') === 'true');
+  const [postStreamRecording, setPostStreamRecording] = useState<{ tempPath: string; title: string; durationSec: number } | null>(null);
+  const [isSavingLiveRecording, setIsSavingLiveRecording] = useState(false);
   const followTarget = activeView === 'creator'
     ? creatorProfile
     : watchingStream && { username: watchingStream.username, userId: watchingStream.user_id };
@@ -546,6 +567,9 @@ export default function App() {
   const liveStreamRef = useRef<MediaStream | null>(null);
   const liveMixerRef = useRef<ReturnType<typeof createLiveMixer> | null>(null);
   const streamMutedRef = useRef(false);
+  const liveRecorderRef = useRef<MediaRecorder | null>(null);
+  const liveRecordingStartedAtRef = useRef<number | null>(null);
+  const chatSoundMutedRef = useRef(chatSoundMuted);
   const healthCheckRef = useRef<(() => void) | null>(null);
   const livePreviewRef = useRef<HTMLVideoElement | null>(null);
   const liveWatchVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -652,6 +676,7 @@ export default function App() {
       if (sources.length > 0) {
         setSelectedSource(sources[0]);
         selectedSourceRef.current = sources[0];
+        window.electronAPI.setCaptureSource(sources[0].id);
       }
     });
 
@@ -725,6 +750,11 @@ export default function App() {
   useEffect(() => {
     if (!session?.user) return;
     ensureUsername(session.user).catch(err => console.error('Failed to assign a default username:', err));
+  }, [session?.user?.id]);
+
+  useEffect(() => {
+    const owner = session?.user?.id || 'guest';
+    setActivitySnapshot(markActivity(owner));
   }, [session?.user?.id]);
 
   useEffect(() => {
@@ -920,6 +950,53 @@ export default function App() {
     void channel.send({ type: 'broadcast', event: 'signal', payload });
   }
 
+  async function startLiveRecording(stream: MediaStream, title: string) {
+    if (!window.electronAPI?.startLiveRecording) return;
+    try {
+      await window.electronAPI.startLiveRecording(title);
+      const candidates = stream.getAudioTracks().length
+        ? ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9', 'video/webm']
+        : ['video/webm;codecs=vp9', 'video/webm'];
+      const mimeType = candidates.find(type => MediaRecorder.isTypeSupported(type));
+      const recorder = mimeType
+        ? new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 8_000_000 })
+        : new MediaRecorder(stream, { videoBitsPerSecond: 8_000_000 });
+      recorder.ondataavailable = event => {
+        if (!event.data?.size) return;
+        void event.data.arrayBuffer().then(buffer => {
+          window.electronAPI?.writeLiveRecordingChunk(Array.from(new Uint8Array(buffer)));
+        });
+      };
+      liveRecorderRef.current = recorder;
+      liveRecordingStartedAtRef.current = Date.now();
+      recorder.start(1000);
+    } catch (err) {
+      console.error('[Live Recording] Could not start recording:', err);
+      liveRecorderRef.current = null;
+      liveRecordingStartedAtRef.current = null;
+    }
+  }
+
+  async function stopLiveRecording() {
+    const recorder = liveRecorderRef.current;
+    liveRecorderRef.current = null;
+    if (!recorder || recorder.state === 'inactive') return null;
+    await new Promise<void>(resolve => {
+      recorder.onstop = () => resolve();
+      recorder.stop();
+    });
+    await new Promise(resolve => window.setTimeout(resolve, 100));
+    const result = await window.electronAPI?.stopLiveRecording();
+    liveRecordingStartedAtRef.current = null;
+    if (!result?.tempPath || result.size < 1000) return null;
+    return result;
+  }
+
+  function markCurrentActivity() {
+    const owner = session?.user?.id || 'guest';
+    setActivitySnapshot(markActivity(owner));
+  }
+
   async function startBroadcast() {
     if (!session || isGuest) {
       setErrorBanner('Please sign in to go live.');
@@ -966,6 +1043,7 @@ export default function App() {
       setMicMuted(false);
       setHasMic(!!mic);
       if (livePreviewRef.current) livePreviewRef.current.srcObject = mixer.stream;
+      void startLiveRecording(mixer.stream, liveTitle);
       const startedAt = new Date().toISOString();
       try {
         const { error } = await supabase.from('live_streams').upsert({
@@ -988,6 +1066,7 @@ export default function App() {
       setLiveElapsed(0);
       setHostChatMessages([]);
       setIsBroadcasting(true);
+      markCurrentActivity();
 
       const roomChannel = supabase
         .channel(`live-room-${session.user.id}`)
@@ -1046,7 +1125,10 @@ export default function App() {
       const chatChannel = supabase
         .channel(`live-chat-${session.user.id}`)
         .on('broadcast', { event: 'chat' }, ({ payload }: any) => {
-          if (isChatMessage(payload)) setHostChatMessages(messages => [...messages.slice(-49), payload]);
+          if (isChatMessage(payload)) {
+            setHostChatMessages(messages => [...messages.slice(-49), payload]);
+            if (payload.user_id !== session.user.id && !chatSoundMutedRef.current) playChatChime();
+          }
         })
         .subscribe();
       liveHostChatChannelRef.current = chatChannel;
@@ -1083,7 +1165,39 @@ export default function App() {
     setMicMuted(!micMuted);
   }
 
+  async function savePostStreamRecording() {
+    if (!postStreamRecording || isSavingLiveRecording) return;
+    setIsSavingLiveRecording(true);
+    try {
+      const entry = await window.electronAPI.saveLiveRecording(postStreamRecording);
+      await refreshLibrary();
+      setPostStreamRecording(null);
+      setSuccessBanner('Saved to Clips!');
+      setTimeout(() => setSuccessBanner(null), 3000);
+      setActiveView('library');
+    } catch (err: any) {
+      setErrorBanner(truncateError(err));
+    } finally {
+      setIsSavingLiveRecording(false);
+    }
+  }
+
+  async function discardPostStreamRecording() {
+    if (!postStreamRecording) return;
+    try {
+      await window.electronAPI.discardLiveRecording(postStreamRecording.tempPath);
+    } catch (err) {
+      console.error('[Live Recording] Could not discard temp recording:', err);
+    } finally {
+      setPostStreamRecording(null);
+    }
+  }
+
   async function endBroadcast() {
+    const durationSec = liveStartedAtRef.current
+      ? Math.max(1, Math.round((Date.now() - liveStartedAtRef.current) / 1000))
+      : 1;
+    const recording = await stopLiveRecording();
     releaseLiveMedia();
     livePeersRef.current.forEach(peer => peer.close());
     livePeersRef.current.clear();
@@ -1098,6 +1212,13 @@ export default function App() {
     liveStartedAtRef.current = null;
     setIsBroadcasting(false);
     setLiveElapsed(0);
+    if (recording?.tempPath) {
+      setPostStreamRecording({
+        tempPath: recording.tempPath,
+        title: liveTitle || 'Live Gameplay',
+        durationSec
+      });
+    }
     if (session?.user?.id) {
       await supabase.from('live_streams').update({ is_live: false }).eq('user_id', session.user.id);
     }
@@ -1211,14 +1332,37 @@ export default function App() {
     }
   }
 
-  function renderLiveChat(messages: any[], send: () => void, sizeClass: string, streamerId?: string, streamerName?: string) {
+  function renderLiveChat(
+    messages: any[],
+    send: () => void,
+    sizeClass: string,
+    streamerId?: string,
+    streamerName?: string,
+    hostChat = false
+  ) {
     const fromStreamer = (message: any) =>
       message.user_id === streamerId || (!!streamerName && message.username.toLowerCase() === streamerName.toLowerCase());
     return (
       <div className={`${sizeClass} bg-[#1A1C23] border border-[#2D3039] rounded-2xl flex flex-col`}>
-        <div className="p-4 border-b border-[#2D3039]">
-          <h3 className="text-sm font-semibold">Live Chat</h3>
-          <p className="text-[10px] text-[#5E626F]">Realtime room broadcast</p>
+        <div className="p-4 border-b border-[#2D3039] flex items-start justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-semibold">Live Chat</h3>
+            <p className="text-[10px] text-[#5E626F]">Realtime room broadcast</p>
+          </div>
+          {hostChat && (
+            <button
+              type="button"
+              onClick={() => {
+                const muted = !chatSoundMuted;
+                setChatSoundMuted(muted);
+                chatSoundMutedRef.current = muted;
+                localStorage.setItem('hd_chat_sound_muted', String(muted));
+              }}
+              className={`px-2 py-1 rounded-lg border text-[10px] font-bold whitespace-nowrap ${chatSoundMuted ? 'border-amber-500/50 bg-amber-500/10 text-amber-300' : 'border-cyan-500/30 bg-cyan-500/10 text-cyan-300'}`}
+            >
+              {chatSoundMuted ? 'Unmute Chat Sound' : 'Mute Chat Sound'}
+            </button>
+          )}
         </div>
         {/* column-reverse keeps the newest message in view without scroll bookkeeping */}
         <div className="flex-1 min-h-0 overflow-y-auto p-4 flex flex-col-reverse gap-3">
@@ -1267,6 +1411,15 @@ export default function App() {
     try {
       const latestSources = await window.electronAPI.getSources();
       setSources(latestSources);
+      const selectedWindow = selectedSourceRef.current?.id?.startsWith('window:')
+        ? latestSources.find(source => source.id === selectedSourceRef.current.id)
+        : null;
+      if (selectedWindow) {
+        selectedSourceRef.current = selectedWindow;
+        setSelectedSource(selectedWindow);
+        window.electronAPI.setCaptureSource(selectedWindow.id);
+        return selectedWindow;
+      }
       if (autoGameCapture && detectedGame?.keywords?.length) {
         const gameWindow = latestSources.find(source =>
           source.id.startsWith('window:') &&
@@ -1277,6 +1430,7 @@ export default function App() {
         if (gameWindow) {
           selectedSourceRef.current = gameWindow;
           setSelectedSource(gameWindow);
+          window.electronAPI.setCaptureSource(gameWindow.id);
           return gameWindow;
         }
 
@@ -1284,7 +1438,10 @@ export default function App() {
 
       if (!autoGameCapture && selectedSourceRef.current) {
         const current = latestSources.find(source => source.id === selectedSourceRef.current.id);
-        if (current) return current;
+        if (current) {
+          window.electronAPI.setCaptureSource(current.id);
+          return current;
+        }
       }
 
       const primaryScreen = latestSources.find(source => source.id.startsWith('screen:'));
@@ -1292,6 +1449,7 @@ export default function App() {
       if (fallback) {
         selectedSourceRef.current = fallback;
         setSelectedSource(fallback);
+        window.electronAPI.setCaptureSource(fallback.id);
       }
       return fallback;
     } catch (err) {
@@ -1312,9 +1470,7 @@ export default function App() {
   function captureAudioConstraint(source: any) {
     if (!systemAudioEnabled) return false;
     const mandatory: any = { chromeMediaSource: 'desktop' };
-    if (!source.id.startsWith('window:')) {
-      mandatory.chromeMediaSourceId = source.id;
-    }
+    mandatory.chromeMediaSourceId = source.id;
     return { mandatory };
   }
 
@@ -1464,6 +1620,7 @@ export default function App() {
       playConfiguredChime('clip');
 
       window.electronAPI.notifyReplaySaved(duration);
+      markCurrentActivity();
 
       setStatusMessage("COMPRESSING REPLAY...");
       const compressed = await window.electronAPI.compressVideo({
@@ -1509,6 +1666,7 @@ export default function App() {
         return;
       }
       window.electronAPI.sendRecordingStarted();
+      markCurrentActivity();
       const dimensions = captureQuality === '4k'
         ? { width: 3840, height: 2160 }
         : captureQuality === '1440p'
@@ -1730,14 +1888,6 @@ export default function App() {
     return minutes > 0 ? `${minutes}m ${remaining}s` : `${remaining}s`;
   };
   const formatStorage = (mb: number) => mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${mb} MB`;
-  const activityByDay = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(day => {
-    const dayIndex = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(day);
-    return libraryData.clips.some(clip => {
-      const date = new Date(clip.createdAt);
-      return date.getDay() === ((dayIndex + 1) % 7);
-    });
-  });
-  const streak = activityByDay.reduce((count, active) => active ? count + 1 : count, 0);
 
   const featuredGames = [
     'ROB RUN', 'Roblox', 'VALORANT', 'Minecraft', 'Counter-Strike 2',
@@ -1984,17 +2134,32 @@ export default function App() {
       case 'keybinds':
         return settingsCard(
           'Keybinds',
-          'Global shortcuts for recording and instant replay.',
+          'Configure the key labels shown beside HypeDrop. Recording shortcuts are registered globally.',
           <div className="grid grid-cols-2 gap-3">
-            {[
-              ['F8', 'Toggle Recording'],
-              ['F9', 'Save Instant Replay']
-            ].map(([key, label]) => (
-              <div key={key} className="flex items-center justify-between p-3 bg-[#0D0E12] border border-[#2D3039] rounded-lg">
-                <span className="text-xs text-[#A1A4B0]">{label}</span>
-                <kbd className="px-2 py-1 rounded bg-[#252832] text-white text-xs font-bold">{key}</kbd>
-              </div>
-            ))}
+            <div className="p-3 bg-[#0D0E12] border border-[#2D3039] rounded-lg">
+              <label className="block text-[10px] text-[#5E626F] mb-2">Clip / Toggle Recording</label>
+              <input
+                value={clipHotkey}
+                onChange={e => {
+                  const value = e.target.value.trim().slice(0, 16).toUpperCase();
+                  setClipHotkey(value);
+                  localStorage.setItem('hd_hotkey_clip', value);
+                }}
+                className="w-full bg-[#252832] border border-[#2D3039] rounded px-2 py-1.5 text-xs text-white"
+              />
+            </div>
+            <div className="p-3 bg-[#0D0E12] border border-[#2D3039] rounded-lg">
+              <label className="block text-[10px] text-[#5E626F] mb-2">Long Recording</label>
+              <input
+                value={longHotkey}
+                onChange={e => {
+                  const value = e.target.value.trim().slice(0, 16).toUpperCase();
+                  setLongHotkey(value);
+                  localStorage.setItem('hd_hotkey_long', value);
+                }}
+                className="w-full bg-[#252832] border border-[#2D3039] rounded px-2 py-1.5 text-xs text-white"
+              />
+            </div>
           </div>
         );
       case 'audio':
@@ -2177,6 +2342,9 @@ export default function App() {
           isRecording={isRecording} 
           replayEnabled={replayEnabled} 
           replayDurationSec={replayDurationSec} 
+          clipKey={clipHotkey}
+          replayKey={longHotkey}
+          detectedGame={detectedGame}
           session={session} 
           isModerator={isModerator} 
           isPro={isPro}
@@ -2388,6 +2556,9 @@ export default function App() {
           {activeView === 'discover' && (
             <div className="max-w-6xl mx-auto flex gap-6">
               <div className="flex-1 space-y-5">
+                {!isPro && (
+                  <AdSlot variant="top" onRemoveAds={() => setShowProModal(true)} />
+                )}
                 <div className="relative overflow-hidden rounded-2xl border border-cyan-500/30 bg-gradient-to-r from-cyan-500/15 via-[#1A1C23] to-amber-500/10 p-7">
                   <div className="absolute -right-10 -top-10 w-40 h-40 rounded-full bg-cyan-500/10 blur-3xl" />
                   <p className="text-[10px] font-bold tracking-widest text-cyan-400">HYPEDROP CLIP HUB</p>
@@ -2418,18 +2589,10 @@ export default function App() {
                 </div>
               </div>
               <aside className="w-[270px] flex-shrink-0 space-y-4">
-                <div className="p-5 bg-[#1A1C23] border border-[#2D3039] rounded-2xl">
-                  <div className="flex items-center gap-2 text-amber-300"><Flame size={18} /><h3 className="text-sm font-semibold">Daily Clip Streak</h3></div>
-                  <p className="text-2xl font-black mt-3">{streak} day streak</p>
-                  <div className="flex justify-between mt-4">
-                    {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day, index) => (
-                      <div key={day} className="text-center">
-                        <div className={`w-5 h-5 rounded-full ${activityByDay[index] ? 'bg-cyan-500 shadow-[0_0_8px_rgba(6,182,212,0.4)]' : 'bg-[#2D3039]'}`} />
-                        <span className="text-[8px] text-[#5E626F]">{day[0]}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+                {!isPro && (
+                  <AdSlot variant="sidebar" onRemoveAds={() => setShowProModal(true)} />
+                )}
+                <StreakWidget activity={activitySnapshot} />
                 <div className="p-5 bg-gradient-to-b from-amber-500/10 to-[#1A1C23] border border-amber-500/30 rounded-2xl">
                   <h3 className="text-sm font-semibold">Clip Recap</h3>
                   <p className="text-3xl font-black mt-3">{libraryData.clips.length}</p>
@@ -2701,6 +2864,7 @@ export default function App() {
                               if (source) {
                                 setSelectedSource(source);
                                 selectedSourceRef.current = source;
+                                window.electronAPI.setCaptureSource(source.id);
                               }
                             }}
                             className="w-full bg-[#0D0E12] border border-[#2D3039] rounded-lg p-2.5 text-sm text-white"
@@ -2812,7 +2976,8 @@ export default function App() {
                     () => sendLiveChat(liveHostChatChannelRef.current, setHostChatMessages),
                     'h-[420px]',
                     session?.user?.id,
-                    liveUsername
+                    liveUsername,
+                    true
                   )}
                   </div>
                 </div>
@@ -2983,6 +3148,33 @@ export default function App() {
             </div>
           )}
         </div>
+        {postStreamRecording && (
+          <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/75 backdrop-blur-sm p-6">
+            <div role="dialog" aria-modal="true" aria-labelledby="post-stream-title" className="w-full max-w-md rounded-2xl border border-[#2D3039] bg-[#12141C] shadow-2xl p-6">
+              <p className="text-[10px] font-bold tracking-widest text-[#5E626F]">STREAM FINISHED</p>
+              <h2 id="post-stream-title" className="mt-1 text-xl font-black truncate">{postStreamRecording.title}</h2>
+              <p className="mt-2 text-xs text-[#A1A4B0]">
+                Recording ready · {formatLiveElapsed(postStreamRecording.durationSec)}
+              </p>
+              <div className="mt-6 grid grid-cols-2 gap-3">
+                <button
+                  onClick={() => void discardPostStreamRecording()}
+                  disabled={isSavingLiveRecording}
+                  className="py-3 rounded-xl border border-[#2D3039] bg-[#252832] hover:bg-[#30343f] text-xs font-bold disabled:opacity-50"
+                >
+                  Delete / Discard
+                </button>
+                <button
+                  onClick={() => void savePostStreamRecording()}
+                  disabled={isSavingLiveRecording}
+                  className="py-3 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-xs font-bold disabled:opacity-50"
+                >
+                  {isSavingLiveRecording ? 'Saving...' : 'Save to Clips'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
         {liveAlert && (
           <div role="status" className="fixed bottom-6 right-6 z-[90] w-80 p-4 rounded-2xl bg-[#1A1C23] border border-amber-500/50 shadow-2xl">
             <div className="flex items-start gap-3">

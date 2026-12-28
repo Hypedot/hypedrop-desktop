@@ -9,6 +9,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
   detectGame: () => ipcRenderer.invoke('game:detect'),
   trimClip: (data: { inputPath: string; startSec: number; endSec: number }) => ipcRenderer.invoke('clip:trim', data),
   getSources: () => ipcRenderer.invoke('get-sources'),
+  setCaptureSource: (sourceId: string) => ipcRenderer.send('capture:set-source', sourceId),
+  startLiveRecording: (title: string) => ipcRenderer.invoke('live-recording:start', { title }),
+  writeLiveRecordingChunk: (bytes: number[]) => ipcRenderer.send('live-recording:chunk', bytes),
+  stopLiveRecording: () => ipcRenderer.invoke('live-recording:stop'),
+  saveLiveRecording: (data: any) => ipcRenderer.invoke('live-recording:save', data),
+  discardLiveRecording: (tempPath: string) => ipcRenderer.invoke('live-recording:discard', tempPath),
   compressVideo: (data: any) => ipcRenderer.invoke('compress-video', data),
   saveVideo: (data: any) => ipcRenderer.invoke('save-video', data),
   onRecordingStatus: (callback: (isRecording: boolean) => void) => ipcRenderer.on('recording-status', (_, data) => callback(data)),
@@ -34,6 +40,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('hotkey:save-replay', handler);
     return () => ipcRenderer.removeListener('hotkey:save-replay', handler);
   },
+  notifyReplaySaved: (seconds: number) => ipcRenderer.send('replay:saved-toast', seconds),
   startOAuth: (url: string) => ipcRenderer.invoke('auth:start-oauth', url),
   quitApp: () => ipcRenderer.send('app:quit'),
   onAuthCallback: (callback: (url: string) => void) => {
