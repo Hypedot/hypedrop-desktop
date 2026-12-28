@@ -78,6 +78,55 @@ declare global {
   }
 }
 
+type SettingsTab =
+  | 'profile'
+  | 'integrations'
+  | 'video'
+  | 'replay'
+  | 'keybinds'
+  | 'audio'
+  | 'storage'
+  | 'publishing'
+  | 'overlay'
+  | 'updates';
+
+const settingsGroups: { category: string; items: { id: SettingsTab; label: string }[] }[] = [
+  {
+    category: 'ACCOUNT & PRO',
+    items: [
+      { id: 'profile', label: 'Profile & Plan' },
+      { id: 'integrations', label: 'Discord & Web Hub' }
+    ]
+  },
+  {
+    category: 'CAPTURE ENGINE',
+    items: [
+      { id: 'video', label: 'Video & Resolution' },
+      { id: 'replay', label: 'Replay & Game Detect' },
+      { id: 'keybinds', label: 'Keybinds' },
+      { id: 'audio', label: 'Audio Sources' }
+    ]
+  },
+  {
+    category: 'CLIPS & STORAGE',
+    items: [
+      { id: 'storage', label: 'Local Storage' },
+      { id: 'publishing', label: 'Cloud Defaults' }
+    ]
+  },
+  {
+    category: 'PREFERENCES',
+    items: [
+      { id: 'overlay', label: 'Overlay & Chimes' },
+      { id: 'updates', label: 'Updates & About' }
+    ]
+  }
+];
+
+const settingsItems = settingsGroups.flatMap(group =>
+  group.items.map(item => ({ ...item, category: group.category }))
+);
+
 function ClipThumbnail({ filePath }: { filePath: string }) {
   const [thumbnail, setThumbnail] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -316,9 +365,19 @@ export default function App() {
   const [trimmingClip, setTrimmingClip] = useState<any>(null);
   const [isPro, setIsPro] = useState(false);
   const [showProModal, setShowProModal] = useState(false);
+  const [billingCycle, setBillingCycle] = useState<'yearly' | 'monthly'>('yearly');
+  const [checkoutBanner, setCheckoutBanner] = useState<string | null>(null);
   const [captureQuality, setCaptureQuality] = useState<'1080p' | '1440p' | '4k'>('1080p');
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('video');
+  const [settingsSearch, setSettingsSearch] = useState('');
   const [autoGameCapture, setAutoGameCapture] = useState<boolean>(() => {
     return localStorage.getItem('hd_auto_game_capture') !== 'false';
+  });
+  const [systemAudioEnabled, setSystemAudioEnabled] = useState<boolean>(() => {
+    return localStorage.getItem('hd_system_audio') !== 'false';
+  });
+  const [captureChimesEnabled, setCaptureChimesEnabled] = useState<boolean>(() => {
+    return localStorage.getItem('hd_capture_chimes') !== 'false';
   });
 
   // Replay Buffer state & refs
@@ -356,8 +415,8 @@ export default function App() {
   const [formData, setFormData] = useState({
     title: "",
     discordHandle: localStorage.getItem("discordHandle") || "",
-    region: "EU",
-    mode: "Veterans",
+    region: localStorage.getItem("hd_default_region") || "EU",
+    mode: localStorage.getItem("hd_default_mode") || "Veterans",
     category: "Bank Vault",
     webhookUrl: localStorage.getItem("webhookUrl") || ""
   });
@@ -650,6 +709,7 @@ export default function App() {
   }
 
   function captureAudioConstraint(source: any) {
+    if (!systemAudioEnabled) return false;
     const mandatory: any = { chromeMediaSource: 'desktop' };
     if (!source.id.startsWith('window:')) {
       mandatory.chromeMediaSourceId = source.id;
@@ -660,6 +720,10 @@ export default function App() {
   function truncateError(err: any) {
     const message = err?.message || String(err);
     return message.length > 220 ? `${message.slice(0, 217)}...` : message;
+  }
+
+  function playConfiguredChime(type: 'start' | 'stop' | 'clip') {
+    if (captureChimesEnabled) playCaptureChime(type);
   }
 
   async function startReplayBuffer() {
@@ -777,7 +841,7 @@ export default function App() {
         setErrorBanner('Replay buffer header not ready yet — keep recording for a moment.');
         return;
       }
-      playCaptureChime('start');
+      playConfiguredChime('start');
       const mimeType = replayRecorderRef.current?.mimeType || 'video/webm';
       const blob = new Blob([headerChunkRef.current, ...rollingChunksRef.current], { type: mimeType });
 
@@ -796,7 +860,7 @@ export default function App() {
         duration
       });
 
-      playCaptureChime('clip');
+      playConfiguredChime('clip');
 
       window.electronAPI.notifyReplaySaved(duration);
 
@@ -833,7 +897,7 @@ export default function App() {
     if (isStartingRecordingRef.current) return;
     isStartingRecordingRef.current = true;
     try {
-      playCaptureChime('start');
+      playConfiguredChime('start');
       setErrorBanner(null);
       setStatusMessage("RECORDING...");
       startTimeRef.current = Date.now();
@@ -919,7 +983,7 @@ export default function App() {
                 duration 
               });
               
-              playCaptureChime('clip');
+              playConfiguredChime('clip');
               
               setStatusMessage("COMPRESSING...");
               const compressed = await window.electronAPI.compressVideo({ 
@@ -982,7 +1046,7 @@ export default function App() {
 
   function stopRecording() {
     if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
-      playCaptureChime('stop');
+      playConfiguredChime('stop');
       window.electronAPI.sendRecordingStopped();
       try {
         mediaRecorderRef.current.requestData();
@@ -1041,6 +1105,358 @@ export default function App() {
     if (libraryFilter === 'drafts') return !clip.publishedUrl;
     return true;
   }).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+  const normalizedSettingsSearch = settingsSearch.trim().toLowerCase();
+  const filteredSettingsGroups = settingsGroups
+    .map(group => ({
+      ...group,
+      items: group.items.filter(item =>
+        !normalizedSettingsSearch ||
+        `${group.category} ${item.label}`.toLowerCase().includes(normalizedSettingsSearch)
+      )
+    }))
+    .filter(group => group.items.length > 0);
+  const visibleSettingsTabs: SettingsTab[] = normalizedSettingsSearch
+    ? settingsItems
+        .filter(item => `${item.category} ${item.label}`.toLowerCase().includes(normalizedSettingsSearch))
+        .map(item => item.id)
+    : [settingsTab];
+
+  function handleSettingsSearch(value: string) {
+    setSettingsSearch(value);
+    const query = value.trim().toLowerCase();
+    if (!query) return;
+    const match = settingsItems.find(item =>
+      `${item.category} ${item.label}`.toLowerCase().includes(query)
+    );
+    if (match) setSettingsTab(match.id);
+  }
+
+  function openSignIn() {
+    localStorage.removeItem('hd_guest');
+    localStorage.removeItem('hypedrop_seen_welcome');
+    setShowWelcome(true);
+  }
+
+  function handleProUpgrade() {
+    if (!session) {
+      setShowProModal(false);
+      openSignIn();
+      return;
+    }
+
+    const checkoutUrl = import.meta.env.VITE_PRO_CHECKOUT_URL as string | undefined;
+    if (!checkoutUrl) {
+      setCheckoutBanner('HypeDrop Pro checkout is not configured yet.');
+      return;
+    }
+
+    const separator = checkoutUrl.includes('?') ? '&' : '?';
+    const userId = encodeURIComponent(session.user.id);
+    const email = encodeURIComponent(session.user.email || '');
+    window.open(
+      `${checkoutUrl}${separator}checkout[custom][user_id]=${userId}&checkout[email]=${email}`,
+      '_blank',
+      'noopener,noreferrer'
+    );
+  }
+
+  function settingsCard(title: string, description: string, content: React.ReactNode) {
+    return (
+      <div className="p-5 bg-[#1A1C23] rounded-xl border border-[#2D3039] shadow-[0_10px_30px_rgba(0,0,0,0.12)]">
+        <h3 className="font-semibold text-sm text-white">{title}</h3>
+        <p className="text-xs text-[#5E626F] mt-1 mb-4">{description}</p>
+        {content}
+      </div>
+    );
+  }
+
+  function renderSettingsCard(tab: SettingsTab) {
+    switch (tab) {
+      case 'profile':
+        return settingsCard(
+          'Profile & Plan',
+          'Your HypeDrop account and subscription status.',
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex-1 min-w-[180px]">
+              <p className="text-sm font-semibold text-white">
+                {session?.user?.user_metadata?.full_name || session?.user?.email || (isGuest ? 'Guest' : 'Not signed in')}
+              </p>
+              <p className="text-xs text-[#5E626F]">{session?.user?.email || 'Sign in to sync your account'}</p>
+            </div>
+            {isPro ? (
+              <span className="px-2 py-1 rounded bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 text-black text-[10px] font-extrabold">PRO</span>
+            ) : (
+              <button onClick={() => setShowProModal(true)} className="px-3 py-1.5 rounded-full border border-amber-500/40 bg-amber-500/10 text-amber-300 text-xs font-bold hover:bg-amber-500/20">
+                Upgrade PRO
+              </button>
+            )}
+            {isModerator && <span className="px-2 py-1 rounded border border-amber-500/40 bg-amber-500/20 text-amber-400 text-[10px] font-bold">MOD</span>}
+            <button
+              onClick={session ? handleSignOut : openSignIn}
+              className="px-3 py-1.5 rounded-lg bg-[#252832] hover:bg-[#2D3039] text-xs font-semibold text-white"
+            >
+              {session ? 'Sign Out' : 'Sign In'}
+            </button>
+          </div>
+        );
+      case 'integrations':
+        return settingsCard(
+          'Discord & Web Hub',
+          'Configure Discord defaults and open the HypeDrop web hub.',
+          <div className="space-y-3">
+            <div>
+              <label className="block text-xs text-[#A1A4B0] mb-1">Discord Handle</label>
+              <input
+                type="text"
+                value={formData.discordHandle}
+                onChange={e => {
+                  setFormData({ ...formData, discordHandle: e.target.value });
+                  localStorage.setItem('discordHandle', e.target.value);
+                }}
+                className="w-full bg-[#0D0E12] border border-[#2D3039] rounded-lg p-2 text-sm text-white"
+              />
+            </div>
+            <div>
+              <label className="block text-xs text-[#A1A4B0] mb-1">Webhook URL</label>
+              <input
+                type="text"
+                value={formData.webhookUrl}
+                onChange={e => {
+                  setFormData({ ...formData, webhookUrl: e.target.value });
+                  localStorage.setItem('webhookUrl', e.target.value);
+                }}
+                className="w-full bg-[#0D0E12] border border-[#2D3039] rounded-lg p-2 text-sm text-white"
+              />
+            </div>
+            <a
+              href="https://hyped-rob-run-tracker.pages.dev/clips/"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-2 text-xs text-cyan-400 hover:text-cyan-300"
+            >
+              Open Web Hub <ExternalLink size={13} />
+            </a>
+          </div>
+        );
+      case 'video':
+        return settingsCard(
+          'Video & Resolution',
+          'Choose the capture resolution and frame rate.',
+          <div className="flex flex-wrap gap-2">
+            {([
+              { value: '1080p', label: '1080p 60fps' },
+              { value: '1440p', label: '1440p 60fps PRO' },
+              { value: '4k', label: '4K 60fps PRO' }
+            ] as const).map(option => (
+              <button
+                key={option.value}
+                onClick={() => selectCaptureQuality(option.value)}
+                className={`px-3 py-2 rounded-lg text-xs font-semibold border ${captureQuality === option.value ? 'bg-cyan-600 border-cyan-500 text-white' : 'bg-[#0D0E12] border-[#2D3039] text-[#A1A4B0] hover:text-white'}`}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        );
+      case 'replay':
+        return settingsCard(
+          'Replay & Game Detect',
+          'Configure instant replay and automatic game-window capture.',
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-[#A1A4B0]">Replay Buffer</span>
+              <label className="relative inline-flex items-center cursor-pointer">
+                <input type="checkbox" checked={replayEnabled} onChange={e => setReplayEnabled(e.target.checked)} className="sr-only peer" />
+                <div className="w-11 h-6 bg-gray-700 rounded-full peer peer-checked:bg-cyan-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full"></div>
+              </label>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {([15, 30, 60, 120, 300] as const).map(sec => (
+                <button
+                  key={sec}
+                  onClick={() => {
+                    if ((sec === 120 || sec === 300) && !isPro) {
+                      setShowProModal(true);
+                      return;
+                    }
+                    setReplayDurationSec(sec);
+                  }}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${replayDurationSec === sec ? 'bg-cyan-600 text-white' : 'bg-[#0D0E12] text-[#A1A4B0] border border-[#2D3039]'}`}
+                >
+                  {sec === 120 ? '2m PRO' : sec === 300 ? '5m PRO' : `${sec}s`}
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center justify-between pt-3 border-t border-[#2D3039]">
+              <div>
+                <p className="text-xs font-semibold text-white">Automatic Game Capture</p>
+                <p className="text-[11px] text-[#5E626F]">Use the detected game window before screen fallback.</p>
+              </div>
+              <label className="relative inline-flex items-center cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={autoGameCapture}
+                  onChange={e => {
+                    setAutoGameCapture(e.target.checked);
+                    localStorage.setItem('hd_auto_game_capture', String(e.target.checked));
+                  }}
+                  className="sr-only peer"
+                />
+                <div className="w-11 h-6 bg-gray-700 rounded-full peer peer-checked:bg-cyan-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full"></div>
+              </label>
+            </div>
+          </div>
+        );
+      case 'keybinds':
+        return settingsCard(
+          'Keybinds',
+          'Global shortcuts for recording and instant replay.',
+          <div className="grid grid-cols-2 gap-3">
+            {[
+              ['F8', 'Toggle Recording'],
+              ['F9', 'Save Instant Replay']
+            ].map(([key, label]) => (
+              <div key={key} className="flex items-center justify-between p-3 bg-[#0D0E12] border border-[#2D3039] rounded-lg">
+                <span className="text-xs text-[#A1A4B0]">{label}</span>
+                <kbd className="px-2 py-1 rounded bg-[#252832] text-white text-xs font-bold">{key}</kbd>
+              </div>
+            ))}
+          </div>
+        );
+      case 'audio':
+        return settingsCard(
+          'Audio Sources',
+          'Control system and game audio capture.',
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-xs font-semibold text-white">{systemAudioEnabled ? 'System/game audio enabled' : 'Audio capture disabled'}</p>
+              <p className="text-[11px] text-[#5E626F]">{isRecording ? 'Active while recording' : 'Ready for the next capture'}</p>
+            </div>
+            <label className="relative inline-flex items-center cursor-pointer">
+              <input
+                type="checkbox"
+                checked={systemAudioEnabled}
+                onChange={e => {
+                  setSystemAudioEnabled(e.target.checked);
+                  localStorage.setItem('hd_system_audio', String(e.target.checked));
+                }}
+                className="sr-only peer"
+              />
+              <div className="w-11 h-6 bg-gray-700 rounded-full peer peer-checked:bg-cyan-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full"></div>
+            </label>
+          </div>
+        );
+      case 'storage':
+        return settingsCard(
+          'Local Storage',
+          'Saved clips stored on this PC.',
+          <div className="grid grid-cols-2 gap-3">
+            <div className="p-3 bg-[#0D0E12] border border-[#2D3039] rounded-lg">
+              <p className="text-[11px] text-[#5E626F]">Saved Clips</p>
+              <p className="text-lg font-bold text-white">{libraryData.clips.length}</p>
+            </div>
+            <div className="p-3 bg-[#0D0E12] border border-[#2D3039] rounded-lg">
+              <p className="text-[11px] text-[#5E626F]">Disk Size</p>
+              <p className="text-lg font-bold text-white">{libraryData.storageUsedMb} MB</p>
+            </div>
+          </div>
+        );
+      case 'publishing':
+        return settingsCard(
+          'Cloud Defaults',
+          'Default region and mode used for publishing.',
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs text-[#A1A4B0] mb-1">Region</label>
+              <select
+                value={formData.region}
+                onChange={e => {
+                  setFormData({ ...formData, region: e.target.value });
+                  localStorage.setItem('hd_default_region', e.target.value);
+                }}
+                className="w-full bg-[#0D0E12] border border-[#2D3039] rounded-lg p-2 text-sm text-white"
+              >
+                <option value="EU">EU</option>
+                <option value="NA">NA</option>
+                <option value="APAC">APAC</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs text-[#A1A4B0] mb-1">Mode</label>
+              <select
+                value={formData.mode}
+                onChange={e => {
+                  setFormData({ ...formData, mode: e.target.value });
+                  localStorage.setItem('hd_default_mode', e.target.value);
+                }}
+                className="w-full bg-[#0D0E12] border border-[#2D3039] rounded-lg p-2 text-sm text-white"
+              >
+                <option value="Veterans">Veterans</option>
+                <option value="Standard">Standard</option>
+                <option value="Hardcore">Hardcore</option>
+              </select>
+            </div>
+          </div>
+        );
+      case 'overlay':
+        return settingsCard(
+          'Overlay & Chimes',
+          'Control capture chimes and recording overlay behavior.',
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-xs font-semibold text-white">Web Audio Capture Chimes</p>
+                <p className="text-[11px] text-[#5E626F]">Play start, stop, and clip sounds.</p>
+              </div>
+              <label className="relative inline-flex items-center cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={captureChimesEnabled}
+                  onChange={e => {
+                    setCaptureChimesEnabled(e.target.checked);
+                    localStorage.setItem('hd_capture_chimes', String(e.target.checked));
+                  }}
+                  className="sr-only peer"
+                />
+                <div className="w-11 h-6 bg-gray-700 rounded-full peer peer-checked:bg-cyan-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full"></div>
+              </label>
+            </div>
+            <p className="text-xs text-[#A1A4B0] bg-[#0D0E12] border border-[#2D3039] rounded-lg p-3">
+              Recording overlay indicators appear during capture and instant replay actions.
+            </p>
+          </div>
+        );
+      case 'updates':
+        return settingsCard(
+          'Updates & About',
+          'Check for the latest HypeDrop release.',
+          <div className="space-y-3">
+            <p className="text-xs text-[#A1A4B0]">Current Version: v{appVersion}</p>
+            <div className="flex items-center gap-3">
+              <button
+                onClick={async () => {
+                  try {
+                    await window.electronAPI?.checkForUpdates?.();
+                  } catch (e) {
+                    console.error('Check for updates error:', e);
+                  }
+                }}
+                className="px-4 py-2 bg-cyan-600 hover:bg-cyan-500 rounded-lg text-xs font-semibold text-white"
+              >
+                Check for Updates
+              </button>
+              <span className={`text-xs ${updateState === 'available' ? 'text-amber-400' : updateState === 'downloading' ? 'text-cyan-400' : 'text-emerald-400'}`}>
+                {updateState === 'available' ? 'Update available' : updateState === 'downloading' ? `Downloading ${downloadPercent}%` : updateState === 'downloaded' ? 'Ready to install' : 'Up to date'}
+              </span>
+            </div>
+            <button onClick={() => window.electronAPI?.quitApp?.()} className="px-4 py-2 bg-[#FF4655] hover:bg-[#FF4655]/80 text-white rounded-lg text-xs font-semibold">
+              Quit HypeDrop
+            </button>
+          </div>
+        );
+    }
+  }
 
   if (showWelcome) {
     return (
@@ -1278,101 +1694,176 @@ export default function App() {
       )}
 
           {activeView === 'settings' && (
-            <div className="max-w-2xl mx-auto space-y-6">
-              <h2 className="text-xl font-bold">Settings</h2>
-              <div className="p-4 bg-[#1A1C23] rounded-xl border border-[#2D3039]">
-                <h3 className="font-semibold text-sm mb-1">App Version & Updates</h3>
-                <p className="text-xs text-[#5E626F] mb-3">Current Version: v{appVersion}</p>
-                <div className="flex items-center gap-3">
-                  <button
-                    onClick={async () => {
-                      try {
-                        await window.electronAPI?.checkForUpdates?.();
-                      } catch (e) {
-                        console.error('Check for updates error:', e);
-                      }
-                    }}
-                    className="px-4 py-2 bg-cyan-600 hover:bg-cyan-500 rounded-lg text-xs font-semibold text-white transition-all cursor-pointer"
-                  >
-                    Check for Updates
-                  </button>
-                  {updateState === 'available' && (
-                    <span className="text-xs text-amber-400 font-medium">Update Available! Click update pill in Top Bar.</span>
-                  )}
-                  {updateState === 'idle' && (
-                    <span className="text-xs text-emerald-400 font-medium">App is up to date.</span>
+            <div className="max-w-6xl mx-auto flex min-h-[calc(100vh-120px)] bg-[#0D0E12] border border-[#1A1C23] rounded-2xl overflow-hidden">
+              <aside className="w-[240px] flex-shrink-0 bg-[#060709] border-r border-[#1A1C23] p-4 flex flex-col gap-4">
+                <div className="relative">
+                  <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#5E626F]" />
+                  <input
+                    value={settingsSearch}
+                    onChange={e => handleSettingsSearch(e.target.value)}
+                    placeholder="Search Settings..."
+                    className="w-full bg-[#0D0E12] border border-[#2D3039] rounded-lg py-2 pl-9 pr-3 text-xs text-white placeholder:text-[#5E626F]"
+                  />
+                </div>
+                <div className="flex-1 overflow-y-auto space-y-4">
+                  {filteredSettingsGroups.map(group => (
+                    <div key={group.category}>
+                      <p className="px-2 mb-1 text-[10px] font-bold tracking-widest text-[#5E626F]">{group.category}</p>
+                      <div className="space-y-1">
+                        {group.items.map(item => (
+                          <button
+                            key={item.id}
+                            onClick={() => {
+                              setSettingsTab(item.id);
+                              setSettingsSearch('');
+                            }}
+                            className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-left text-xs transition-colors ${settingsTab === item.id && !normalizedSettingsSearch ? 'bg-cyan-600/15 text-cyan-300 border border-cyan-500/20' : 'text-[#A1A4B0] hover:bg-[#1A1C23] hover:text-white'}`}
+                          >
+                            <span>{item.label}</span>
+                            <ChevronRight size={13} />
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                  {filteredSettingsGroups.length === 0 && (
+                    <p className="px-2 text-xs text-[#5E626F]">No settings found.</p>
                   )}
                 </div>
-              </div>
-              <div className="p-4 bg-[#1A1C23] rounded-xl border border-[#2D3039] space-y-4">
-                <div>
-                  <h3 className="font-semibold text-sm mb-1">Discord Handle</h3>
-                  <input type="text" value={formData.discordHandle} onChange={e => { setFormData({...formData, discordHandle: e.target.value}); localStorage.setItem("discordHandle", e.target.value); }} className="w-full bg-[#0D0E12] border border-[#2D3039] rounded-lg p-2 text-sm text-white" />
+              </aside>
+              <div className="flex-1 p-6 overflow-y-auto">
+                <div className="mb-5">
+                  <h2 className="text-xl font-bold">Settings</h2>
+                  <p className="text-xs text-[#5E626F] mt-1">
+                    {normalizedSettingsSearch ? `Search results for "${settingsSearch.trim()}"` : settingsItems.find(item => item.id === settingsTab)?.label}
+                  </p>
                 </div>
-                <div className="p-4 bg-[#1A1C23] rounded-xl border border-[#2D3039] flex items-center justify-between">
-                  <div>
-                    <h3 className="font-semibold text-sm mb-1">Automatic Game Capture</h3>
-                    <p className="text-xs text-[#5E626F]">Capture the detected game window automatically.</p>
+                {visibleSettingsTabs.length > 0 ? (
+                  <div className="space-y-4">
+                    {visibleSettingsTabs.map(tab => (
+                      <div key={tab}>{renderSettingsCard(tab)}</div>
+                    ))}
                   </div>
-                  <label className="relative inline-flex items-center cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={autoGameCapture}
-                      onChange={e => {
-                        setAutoGameCapture(e.target.checked);
-                        localStorage.setItem('hd_auto_game_capture', String(e.target.checked));
-                      }}
-                      className="sr-only peer"
-                    />
-                    <div className="w-11 h-6 bg-gray-700 rounded-full peer peer-checked:bg-cyan-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full"></div>
-                  </label>
-                </div>
-                <div>
-                  <h3 className="font-semibold text-sm mb-1">Webhook URL</h3>
-                  <input type="text" value={formData.webhookUrl} onChange={e => { setFormData({...formData, webhookUrl: e.target.value}); localStorage.setItem("webhookUrl", e.target.value); }} className="w-full bg-[#0D0E12] border border-[#2D3039] rounded-lg p-2 text-sm text-white" />
-                </div>
+                ) : (
+                  <div className="p-5 bg-[#1A1C23] border border-[#2D3039] rounded-xl text-sm text-[#5E626F]">
+                    No matching settings.
+                  </div>
+                )}
               </div>
-              <div className="p-4 bg-[#1A1C23] rounded-xl border border-[#2D3039]">
-                <h3 className="font-semibold text-sm mb-1">Application Control</h3>
-                <p className="text-xs text-[#5E626F] mb-3">Close the application completely and exit system tray.</p>
-                <button onClick={() => window.electronAPI?.quitApp?.()} className="px-4 py-2 bg-[#FF4655] hover:bg-[#FF4655]/80 text-white rounded-lg text-xs font-semibold">Quit HypeDrop</button>
-              </div>
-
             </div>
           )}
         </div>
         {showProModal && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm p-6" onClick={() => setShowProModal(false)}>
-            <div className="w-full max-w-xl rounded-2xl border border-[#343844] bg-[#111318] shadow-2xl p-6" onClick={e => e.stopPropagation()}>
-              <div className="flex items-start justify-between mb-5">
-                <div>
-                  <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-black tracking-widest text-white bg-gradient-to-r from-amber-400 via-orange-500 to-fuchsia-500 mb-2">PRO</span>
-                  <h2 className="text-xl font-bold">HypeDrop Pro</h2>
-                  <p className="text-sm text-[#8B909D] mt-1">Capture every moment at the quality it deserves.</p>
+          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-md p-6" onClick={() => setShowProModal(false)}>
+            <div
+              className="relative w-full max-w-4xl rounded-3xl border border-cyan-500/30 bg-[#0D0E12] shadow-[0_0_60px_rgba(6,182,212,0.18)] p-7 sm:p-9"
+              onClick={e => e.stopPropagation()}
+            >
+              <button
+                onClick={() => setShowProModal(false)}
+                className="absolute top-5 right-5 text-[#8B909D] hover:text-white text-2xl"
+                aria-label="Close"
+              >
+                ×
+              </button>
+
+              <div className="text-center mb-7">
+                <div className="mx-auto mb-4 w-16 h-16 rounded-2xl bg-gradient-to-br from-cyan-400 via-cyan-500 to-amber-400 flex items-center justify-center shadow-[0_0_30px_rgba(6,182,212,0.45)]">
+                  <Zap size={32} className="text-[#0D0E12] fill-[#0D0E12]" />
                 </div>
-                <button onClick={() => setShowProModal(false)} className="text-[#8B909D] hover:text-white text-xl" aria-label="Close">×</button>
+                <h2 className="text-2xl sm:text-3xl font-black text-white">Level Up Every Clip with HypeDrop Pro</h2>
+                <p className="max-w-2xl mx-auto mt-3 text-sm text-[#A1A4B0] leading-relaxed">
+                  Capture in 4K 60fps, save up to 5-minute replays, and stand out with an exclusive Gold PRO badge.
+                </p>
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-xl border border-[#2D3039] bg-[#0D0E12] p-4">
-                  <h3 className="font-semibold mb-3">Free</h3>
-                  <ul className="space-y-2 text-sm text-[#A1A4B0]">
-                    <li>1080p 60fps capture</li>
-                    <li>60-second replay buffer</li>
-                    <li>Standard encoding</li>
+
+              <div className="flex justify-center mb-6">
+                <div className="inline-flex p-1 rounded-full bg-[#1A1C23] border border-[#2D3039]">
+                  <button
+                    onClick={() => setBillingCycle('yearly')}
+                    className={`px-4 py-2 rounded-full text-xs font-bold transition-colors ${billingCycle === 'yearly' ? 'bg-cyan-500 text-[#0D0E12]' : 'text-[#A1A4B0] hover:text-white'}`}
+                  >
+                    Yearly · Save 20%
+                  </button>
+                  <button
+                    onClick={() => setBillingCycle('monthly')}
+                    className={`px-4 py-2 rounded-full text-xs font-bold transition-colors ${billingCycle === 'monthly' ? 'bg-cyan-500 text-[#0D0E12]' : 'text-[#A1A4B0] hover:text-white'}`}
+                  >
+                    Monthly
+                  </button>
+                </div>
+              </div>
+
+              {checkoutBanner && (
+                <div className="mb-5 p-3 rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-300 text-xs text-center">
+                  {checkoutBanner}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div className="rounded-2xl border border-[#2D3039] bg-[#1A1C23] p-6 flex flex-col">
+                  <div className="flex items-center justify-between mb-5">
+                    <div>
+                      <p className="text-[10px] font-bold tracking-widest text-[#5E626F]">STARTER</p>
+                      <h3 className="text-xl font-bold text-white">FREE</h3>
+                    </div>
+                    {!isPro && (
+                      <span className="px-2 py-1 rounded-full bg-[#2D3039] text-[#A1A4B0] text-[10px] font-bold">Current Plan</span>
+                    )}
+                  </div>
+                  <ul className="space-y-3 text-sm text-[#A1A4B0]">
+                    {[
+                      '1080p 60fps Recording',
+                      '15s – 60s Instant Replay Buffer',
+                      'Built-in FFmpeg Clip Trimmer',
+                      'Community /clips/ & Discord Publishing'
+                    ].map(item => (
+                      <li key={item} className="flex items-start gap-2">
+                        <CheckCircle2 size={16} className="mt-0.5 text-[#5E626F] flex-shrink-0" />
+                        <span>{item}</span>
+                      </li>
+                    ))}
                   </ul>
                 </div>
-                <div className="rounded-xl border border-amber-500/40 bg-gradient-to-b from-amber-500/10 to-[#0D0E12] p-4">
-                  <h3 className="font-semibold mb-3 text-amber-300">Pro</h3>
-                  <ul className="space-y-2 text-sm text-[#D4D7DE]">
-                    <li>1440p / 4K 60fps capture</li>
-                    <li>High-bitrate encoding</li>
-                    <li>2-minute / 5-minute replay buffers</li>
+
+                <div className="rounded-2xl border border-amber-400/70 bg-gradient-to-b from-amber-500/12 via-[#1A1C23] to-[#1A1C23] p-6 flex flex-col shadow-[0_0_28px_rgba(251,191,36,0.16),0_0_22px_rgba(6,182,212,0.10)]">
+                  <div className="flex items-center justify-between mb-4">
+                    <div>
+                      <p className="text-[10px] font-bold tracking-widest text-cyan-400">HYPEDROP PRO</p>
+                      <h3 className="text-xl font-bold text-white">MOST POPULAR</h3>
+                    </div>
+                    <span className="px-2 py-1 rounded-full bg-gradient-to-r from-amber-400 to-amber-500 text-[#0D0E12] text-[10px] font-black">PRO</span>
+                  </div>
+                  <div className="mb-5">
+                    <p className="text-3xl font-black text-white">
+                      {billingCycle === 'yearly' ? '$3.99' : '$4.99'}
+                      <span className="text-sm font-medium text-[#A1A4B0]"> / mo</span>
+                    </p>
+                    <p className="text-xs text-[#8B909D] mt-1">
+                      {billingCycle === 'yearly' ? 'Billed $47.88/year · Cancel anytime' : 'Billed monthly · Cancel anytime'}
+                    </p>
+                  </div>
+                  <ul className="space-y-3 text-sm text-[#D4D7DE] mb-6">
+                    {[
+                      '1440p & 4K 60fps Ultra-HD Capture',
+                      'Extended 2-Minute & 5-Minute Replay Buffers',
+                      'Exclusive Gold PRO Badge Across App & Hub',
+                      'Priority R2 Cloud Clip Storage',
+                      'Custom Capture Sound Packs & Early Access'
+                    ].map(item => (
+                      <li key={item} className="flex items-start gap-2">
+                        <CheckCircle2 size={16} className="mt-0.5 text-amber-400 flex-shrink-0" />
+                        <span>{item}</span>
+                      </li>
+                    ))}
                   </ul>
+                  <button
+                    onClick={handleProUpgrade}
+                    className="mt-auto w-full py-3 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 text-[#0D0E12] font-black shadow-[0_0_22px_rgba(251,191,36,0.28)] hover:brightness-110 transition"
+                  >
+                    Upgrade to HypeDrop Pro
+                  </button>
                 </div>
-              </div>
-              <div className="mt-5 flex items-center justify-between gap-4">
-                <span className="text-lg font-bold text-white">$4.99 <span className="text-sm font-normal text-[#8B909D]">/ month</span></span>
-                <button onClick={() => setShowProModal(false)} className="px-5 py-2.5 rounded-lg bg-gradient-to-r from-amber-500 to-fuchsia-500 text-white font-semibold hover:brightness-110 transition">Upgrade to HypeDrop Pro</button>
               </div>
             </div>
           </div>

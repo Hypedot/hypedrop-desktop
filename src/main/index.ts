@@ -390,10 +390,87 @@ function createWindow() {
   ipcMain.handle('game:detect', async () => {
     try {
       const { execFile } = require('child_process');
+      const detectForegroundGame = () => new Promise<any>((resolve) => {
+        const script = `
+$ErrorActionPreference='Stop'
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public class ForegroundWindowHelper {
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern int GetWindowTextLength(IntPtr hWnd);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+  [DllImport("user32.dll")] public static extern int GetSystemMetrics(int nIndex);
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
+}
+'@
+$h=[ForegroundWindowHelper]::GetForegroundWindow()
+if ($h -eq [IntPtr]::Zero -or ![ForegroundWindowHelper]::IsWindowVisible($h)) { '{}'; exit }
+$len=[ForegroundWindowHelper]::GetWindowTextLength($h)
+if ($len -le 0) { '{}'; exit }
+$sb=New-Object System.Text.StringBuilder($len+1)
+[ForegroundWindowHelper]::GetWindowText($h,$sb,$sb.Capacity) | Out-Null
+$rect=New-Object ForegroundWindowHelper+RECT
+if (![ForegroundWindowHelper]::GetWindowRect($h,[ref]$rect)) { '{}'; exit }
+$pid=0
+[ForegroundWindowHelper]::GetWindowThreadProcessId($h,[ref]$pid) | Out-Null
+$process=Get-Process -Id $pid -ErrorAction SilentlyContinue
+@{
+  title=$sb.ToString()
+  processName=if($process){$process.ProcessName}else{'unknown'}
+  width=$rect.Right-$rect.Left
+  height=$rect.Bottom-$rect.Top
+  screenWidth=[ForegroundWindowHelper]::GetSystemMetrics(0)
+  screenHeight=[ForegroundWindowHelper]::GetSystemMetrics(1)
+} | ConvertTo-Json -Compress
+`;
+        const encodedScript = Buffer.from(script, 'utf16le').toString('base64');
+        execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', encodedScript], { windowsHide: true, timeout: 2500 }, (err: any, stdout: string) => {
+          if (err || !stdout?.trim()) {
+            resolve({ detected: false, game: 'Desktop', keywords: [] });
+            return;
+          }
+          try {
+            const foreground = JSON.parse(stdout.trim());
+            const processName = String(foreground.processName || '').toLowerCase();
+            const title = String(foreground.title || '').trim();
+            const ignoredProcesses = new Set([
+              'explorer', 'chrome', 'msedge', 'firefox', 'brave', 'opera', 'discord',
+              'code', 'devenv', 'hypedrop', 'electron', 'taskmgr', 'applicationframehost',
+              'searchhost', 'shellexperiencehost', 'dwm', 'cmd', 'powershell', 'windowsterminal'
+            ]);
+            const width = Number(foreground.width) || 0;
+            const height = Number(foreground.height) || 0;
+            const screenWidth = Number(foreground.screenWidth) || 0;
+            const screenHeight = Number(foreground.screenHeight) || 0;
+            if (
+              title &&
+              !ignoredProcesses.has(processName) &&
+              width >= screenWidth &&
+              height >= screenHeight
+            ) {
+              resolve({
+                detected: true,
+                game: title,
+                keywords: [title.toLowerCase(), processName]
+              });
+              return;
+            }
+          } catch (parseError) {
+            console.error('[Main] Failed to parse foreground game:', parseError);
+          }
+          resolve({ detected: false, game: 'Desktop', keywords: [] });
+        });
+      });
+
       return new Promise((resolve) => {
         execFile('tasklist', ['/FO', 'CSV', '/NH'], { windowsHide: true, timeout: 3000 }, (err: any, stdout: string) => {
           if (err || !stdout) {
-            resolve({ detected: false, game: 'Desktop', keywords: [] });
+            void detectForegroundGame().then(resolve);
             return;
           }
           const games: Record<string, { game: string; keywords: string[] }> = {
@@ -433,7 +510,7 @@ function createWindow() {
               return;
             }
           }
-          resolve({ detected: false, game: 'Desktop', keywords: [] });
+          void detectForegroundGame().then(resolve);
         });
       });
     } catch (e) {
