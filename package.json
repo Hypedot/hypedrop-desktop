@@ -1,6 +1,6 @@
 {
   "name": "hypedrop-desktop",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "description": "HypeDrop - Game screen-capture and Discord clip-sharing app",
   "main": "out/main/index.js",
   "scripts": {

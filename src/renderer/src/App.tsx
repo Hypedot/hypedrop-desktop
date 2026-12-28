@@ -25,7 +25,17 @@ import {
   ArrowDownToLine,
   Scissors,
   Sparkles,
-  Film
+  Film,
+  Gamepad2,
+  Trophy,
+  UserRound,
+  HelpCircle,
+  Flame,
+  Clock,
+  Palette,
+  Copy,
+  Wrench,
+  ChevronDown
 } from "lucide-react";
 import WelcomeScreen from "./components/WelcomeScreen";
 import CommunityFeed from "./components/CommunityFeed";
@@ -183,19 +193,51 @@ function ClipThumbnail({ filePath }: { filePath: string }) {
 }
 
 
-function LeftRail({ activeView, setActiveView, handleImport }: any) {
+function LeftRail({ activeView, setActiveView, onPro }: any) {
+  const topItems = [
+    { id: 'capture', icon: Video, label: 'Recorder' },
+    { id: 'discover', icon: Globe, label: 'Discover' },
+    { id: 'library', icon: Library, label: 'Library' },
+    { id: 'games', icon: Gamepad2, label: 'Games' },
+    { id: 'challenges', icon: Trophy, label: 'Challenges' }
+  ];
+  const bottomItems = [
+    { id: 'profile', icon: UserRound, label: 'Creator Profile' },
+    { id: 'help', icon: HelpCircle, label: 'Help & Diagnostics' },
+    { id: 'settings', icon: Settings, label: 'Settings' }
+  ];
+
   return (
-    <div className="w-[56px] flex-shrink-0 bg-[#060709] border-r border-[#1A1C23] flex flex-col items-center py-4 gap-4">
-      <div className="w-10 h-10 bg-gradient-to-br from-[#FF4655] to-[#FF8E97] rounded-xl flex items-center justify-center mb-2 cursor-pointer hover:scale-105 transition-transform" title="HypeDrop">
-        <div dangerouslySetInnerHTML={{ __html: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 text-white"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>` }} />
+    <div className="w-[60px] flex-shrink-0 bg-[#060709] border-r border-[#1A1C23] flex flex-col items-center py-3 justify-between">
+      <div className="flex flex-col items-center gap-2">
+        <div className="w-10 h-10 bg-gradient-to-br from-cyan-500 to-amber-400 rounded-xl flex items-center justify-center mb-2 shadow-[0_0_18px_rgba(6,182,212,0.25)]" title="HypeDrop">
+          <Zap size={20} className="text-[#060709] fill-[#060709]" />
+        </div>
+        {topItems.map(item => (
+          <button
+            key={item.id}
+            onClick={() => setActiveView(item.id)}
+            className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all ${activeView === item.id ? 'bg-cyan-500 text-[#060709] shadow-[0_0_14px_rgba(6,182,212,0.35)]' : 'text-[#5E626F] hover:bg-[#1A1C23] hover:text-cyan-300'}`}
+            title={item.label}
+          >
+            <item.icon size={19} />
+          </button>
+        ))}
+        <button onClick={onPro} className="w-10 h-10 rounded-xl flex items-center justify-center text-amber-300 bg-amber-500/10 border border-amber-500/30 hover:bg-amber-500/20 transition-all" title="HypeDrop Pro">
+          <Zap size={19} />
+        </button>
       </div>
-      <button onClick={() => setActiveView('studio')} className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all ${activeView === 'studio' ? 'bg-[#FF4655] text-white shadow-[0_0_15px_rgba(255,70,85,0.4)]' : 'text-[#5E626F] hover:bg-[#1A1C23] hover:text-[#E1E1E1]'}`} title="Studio"><Video size={20} /></button>
-      <button onClick={() => setActiveView('library')} className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all ${activeView === 'library' ? 'bg-[#FF4655] text-white shadow-[0_0_15px_rgba(255,70,85,0.4)]' : 'text-[#5E626F] hover:bg-[#1A1C23] hover:text-[#E1E1E1]'}`} title="Library"><Library size={20} /></button>
-      <button onClick={() => setActiveView('community')} className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all ${activeView === 'community' ? 'bg-[#FF4655] text-white shadow-[0_0_15px_rgba(255,70,85,0.4)]' : 'text-[#5E626F] hover:bg-[#1A1C23] hover:text-[#E1E1E1]'}`} title="Community Feed"><Globe size={20} /></button>
-      <button onClick={handleImport} className="w-10 h-10 rounded-xl flex items-center justify-center text-[#5E626F] hover:bg-[#1A1C23] hover:text-[#E1E1E1] transition-all" title="Import"><Download size={20} /></button>
-      <div className="mt-auto flex flex-col gap-2">
-        <button onClick={() => window.electronAPI?.quitApp?.()} className="w-10 h-10 rounded-xl flex items-center justify-center text-[#FF4655] hover:bg-[#FF4655]/10 transition-all" title="Quit HypeDrop"><Trash2 size={20} className="rotate-180" /></button>
-        <button onClick={() => setActiveView('settings')} className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all ${activeView === 'settings' ? 'bg-[#1A1C23] text-white' : 'text-[#5E626F] hover:bg-[#1A1C23] hover:text-[#E1E1E1]'}`} title="Settings"><Settings size={20} /></button>
+      <div className="flex flex-col items-center gap-2">
+        {bottomItems.map(item => (
+          <button
+            key={item.id}
+            onClick={() => setActiveView(item.id)}
+            className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all ${activeView === item.id ? 'bg-[#1A1C23] text-cyan-300' : 'text-[#5E626F] hover:bg-[#1A1C23] hover:text-white'}`}
+            title={item.label}
+          >
+            <item.icon size={19} />
+          </button>
+        ))}
       </div>
     </div>
   );
@@ -315,12 +357,14 @@ function LibrarySidebar({ libraryFilter, setLibraryFilter, handleImport, library
         <div className="flex flex-col gap-1">
           {[
             { id: 'all', icon: LayoutGrid, label: 'All Clips' },
-            { id: 'drafts', icon: FileVideo, label: 'Drafts' },
             { id: 'published', icon: Share2, label: 'Published' },
             { id: 'favorites', icon: Star, label: 'Favorites' }
           ].map(f => (
             <button key={f.id} onClick={() => setLibraryFilter(f.id)} className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors ${libraryFilter === f.id ? 'bg-[#1A1C23] text-white' : 'text-[#A1A4B0] hover:bg-[#1A1C23]/50'}`}>
               <f.icon size={18} /><span className="text-[13px] font-medium">{f.label}</span>
+              <span className="ml-auto text-[10px] text-[#5E626F]">
+                {f.id === 'all' ? libraryData.clips.length : f.id === 'published' ? libraryData.clips.filter((c: any) => c.publishedUrl).length : libraryData.clips.filter((c: any) => c.favorite).length}
+              </span>
             </button>
           ))}
         </div>
@@ -334,7 +378,7 @@ function LibrarySidebar({ libraryFilter, setLibraryFilter, handleImport, library
         <div className="p-3 bg-[#0D0E12] rounded-xl border border-[#1A1C23]">
           <div className="flex items-center justify-between mb-2">
             <div className="flex items-center gap-2 text-[#5E626F]"><HardDrive size={14} /><span className="text-[11px] font-bold uppercase tracking-wider">PC Storage</span></div>
-            <span className="text-[11px] text-[#A1A4B0] font-medium">{libraryData.storageUsedMb} MB</span>
+            <span className="text-[11px] text-[#A1A4B0] font-medium">{libraryData.storageUsedMb >= 1024 ? `${(libraryData.storageUsedMb / 1024).toFixed(1)} GB` : `${libraryData.storageUsedMb} MB`}</span>
           </div>
           <div className="h-1.5 bg-[#1A1C23] rounded-full overflow-hidden">
             <div className="h-full bg-gradient-to-r from-blue-500 to-indigo-500 transition-all duration-500" style={{ width: `${Math.min(100, (libraryData.storageUsedMb / 5000) * 100)}%` }} />
@@ -347,7 +391,7 @@ function LibrarySidebar({ libraryFilter, setLibraryFilter, handleImport, library
 }
 
 export default function App() {
-  const [activeView, setActiveView] = useState<'studio' | 'library' | 'community' | 'settings'>('studio');
+  const [activeView, setActiveView] = useState<'capture' | 'discover' | 'library' | 'games' | 'challenges' | 'profile' | 'help' | 'settings'>('capture');
   const [session, setSession] = useState<any>(null);
   const [isModerator, setIsModerator] = useState(false);
   const [sources, setSources] = useState<any[]>([]);
@@ -379,6 +423,13 @@ export default function App() {
   const [captureChimesEnabled, setCaptureChimesEnabled] = useState<boolean>(() => {
     return localStorage.getItem('hd_capture_chimes') !== 'false';
   });
+  const [librarySearch, setLibrarySearch] = useState('');
+  const [librarySort, setLibrarySort] = useState<'newest' | 'oldest'>('newest');
+  const [featuredGame, setFeaturedGame] = useState('ROB RUN');
+  const [challengeFilter, setChallengeFilter] = useState<'All' | 'Active' | 'Completed'>('All');
+  const [challengeSearch, setChallengeSearch] = useState('');
+  const [profileTab, setProfileTab] = useState<'Overview' | 'Published Clips' | 'Stats & Badges'>('Overview');
+  const [profileAccent, setProfileAccent] = useState(() => localStorage.getItem('hd_profile_accent') || '#06B6D4');
 
   // Replay Buffer state & refs
   const [replayEnabled, setReplayEnabled] = useState(false);
@@ -881,7 +932,7 @@ export default function App() {
       setCompressedVideo({ ...compressed, libraryId: libraryEntry.id });
       setStatusMessage("READY TO PREVIEW & PUBLISH");
       refreshLibrary();
-      setActiveView('studio');
+      setActiveView('capture');
     } catch (err: any) {
       setErrorBanner("Error saving replay: " + truncateError(err));
       setStatusMessage("");
@@ -1002,7 +1053,7 @@ export default function App() {
               setCompressedVideo({ ...compressed, libraryId: libraryEntry.id });
               setStatusMessage("READY TO PREVIEW & PUBLISH");
               refreshLibrary();
-              setActiveView('studio');
+              setActiveView('capture');
             } catch (err: any) {
               setErrorBanner("Error: " + truncateError(err));
               setStatusMessage("");
@@ -1082,7 +1133,7 @@ export default function App() {
       refreshLibrary();
       setCompressedVideo({ path: entry.filePath, size: 0, libraryId: entry.id });
       setFormData({ ...formData, title: entry.title });
-      setActiveView('studio');
+      setActiveView('capture');
     }
   }
 
@@ -1105,6 +1156,75 @@ export default function App() {
     if (libraryFilter === 'drafts') return !clip.publishedUrl;
     return true;
   }).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+  const libraryVisibleClips = libraryData.clips
+    .filter(clip => {
+      if (libraryFilter === 'favorites' && !clip.favorite) return false;
+      if (libraryFilter === 'published' && !clip.publishedUrl) return false;
+      if (libraryFilter === 'drafts' && clip.publishedUrl) return false;
+      if (librarySearch && !String(clip.title || '').toLowerCase().includes(librarySearch.toLowerCase())) return false;
+      return true;
+    })
+    .sort((a, b) => {
+      const aTime = new Date(a.createdAt).getTime();
+      const bTime = new Date(b.createdAt).getTime();
+      return librarySort === 'newest' ? bTime - aTime : aTime - bTime;
+    });
+
+  const totalCaptureSeconds = libraryData.clips.reduce((sum, clip) => sum + (Number(clip.durationSec) || 0), 0);
+  const formatDuration = (seconds: number) => {
+    const minutes = Math.floor(seconds / 60);
+    const remaining = Math.floor(seconds % 60);
+    return minutes > 0 ? `${minutes}m ${remaining}s` : `${remaining}s`;
+  };
+  const formatStorage = (mb: number) => mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${mb} MB`;
+  const activityByDay = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(day => {
+    const dayIndex = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(day);
+    return libraryData.clips.some(clip => {
+      const date = new Date(clip.createdAt);
+      return date.getDay() === ((dayIndex + 1) % 7);
+    });
+  });
+  const streak = activityByDay.reduce((count, active) => active ? count + 1 : count, 0);
+
+  const featuredGames = [
+    'ROB RUN', 'Roblox', 'VALORANT', 'Minecraft', 'Counter-Strike 2',
+    'Apex Legends', 'Rocket League', 'GTA V / FiveM'
+  ];
+  const challengeMilestones = [
+    { title: 'First Drop', progress: Math.min(100, libraryData.clips.length * 100), target: 'Create 1 clip', completed: libraryData.clips.length >= 1 },
+    { title: 'Highlight Curator', progress: Math.min(100, libraryData.clips.filter(c => c.favorite).length * 25), target: 'Favorite 4 clips', completed: libraryData.clips.filter(c => c.favorite).length >= 4 },
+    { title: 'Community Broadcaster', progress: Math.min(100, libraryData.clips.filter(c => c.publishedUrl).length * 20), target: 'Publish 5 clips', completed: libraryData.clips.filter(c => c.publishedUrl).length >= 5 },
+    { title: 'Clip Vault', progress: Math.min(100, libraryData.clips.length * 10), target: 'Save 10 clips', completed: libraryData.clips.length >= 10 },
+    { title: 'Ultra-HD Creator', progress: isPro ? 100 : 0, target: 'Unlock HypeDrop Pro', completed: isPro }
+  ];
+
+  async function quickRepair() {
+    try {
+      const latestSources = await window.electronAPI.getSources();
+      setSources(latestSources);
+      await refreshLibrary();
+      setSuccessBanner('Quick repair complete: sources and library refreshed.');
+      setTimeout(() => setSuccessBanner(null), 3000);
+    } catch (err: any) {
+      setErrorBanner(`Quick repair failed: ${err?.message || String(err)}`);
+    }
+  }
+
+  function diagnosticReport() {
+    return {
+      version: appVersion,
+      activeView,
+      detectedGame,
+      sourceCount: sources.length,
+      clipCount: libraryData.clips.length,
+      storageUsedMb: libraryData.storageUsedMb,
+      isPro,
+      isRecording,
+      replayEnabled,
+      captureQuality
+    };
+  }
 
   const normalizedSettingsSearch = settingsSearch.trim().toLowerCase();
   const filteredSettingsGroups = settingsGroups
@@ -1478,7 +1598,7 @@ export default function App() {
           {/* Window controls or titlebar buttons if needed */}
         </div>
       </div>
-      <LeftRail activeView={activeView} setActiveView={setActiveView} handleImport={handleImport} />
+      <LeftRail activeView={activeView} setActiveView={setActiveView} onPro={() => setShowProModal(true)} />
       <div className="flex-1 flex flex-col min-w-0">
         <TopBar 
           isRecording={isRecording} 
@@ -1510,7 +1630,7 @@ export default function App() {
           onSignOut={handleSignOut} 
         />
         <div className="flex-1 overflow-y-auto p-6">
-          {activeView === 'studio' && (
+          {activeView === 'capture' && (
             <div className="max-w-4xl mx-auto space-y-6">
               <div className="p-4 rounded-lg bg-gray-900">
                 {errorBanner && <div className="bg-red-900 text-white p-2 rounded mb-2">{errorBanner}</div>}
@@ -1556,7 +1676,7 @@ export default function App() {
                         <button onClick={() => setTrimmingClip(clip)} className="px-2.5 py-1.5 bg-[#252832] hover:bg-[#2D3039] rounded-lg text-xs font-medium transition-colors flex items-center gap-1 text-cyan-400" title="Trim Clip">
                           <Scissors size={14} /><span>Trim</span>
                         </button>
-                        <button onClick={() => { setCompressedVideo({ path: clip.filePath, size: clip.size || 0, libraryId: clip.id }); setActiveView('studio'); }} className="flex-1 py-1.5 bg-[#252832] hover:bg-[#2D3039] rounded-lg text-xs font-medium transition-colors">Studio</button>
+                        <button onClick={() => { setCompressedVideo({ path: clip.filePath, size: clip.size || 0, libraryId: clip.id }); setActiveView('capture'); }} className="flex-1 py-1.5 bg-[#252832] hover:bg-[#2D3039] rounded-lg text-xs font-medium transition-colors">Studio</button>
                         {clip.publishedUrl && (
                           <button
                             onClick={() => {
@@ -1628,8 +1748,21 @@ export default function App() {
               <div className="flex-1">
                 {successBanner && <div className="bg-emerald-900 text-white p-2 rounded mb-3">{successBanner}</div>}
                 {errorBanner && <div className="bg-red-900 text-white p-2 rounded mb-3">{errorBanner}</div>}
+                <div className="flex items-center gap-3 mb-4">
+                  <div className="relative flex-1">
+                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#5E626F]" />
+                    <input value={librarySearch} onChange={e => setLibrarySearch(e.target.value)} placeholder="Search local clips..." className="w-full bg-[#060709] border border-[#2D3039] rounded-lg py-2 pl-9 pr-3 text-xs text-white" />
+                  </div>
+                  <button onClick={() => setLibraryFilter('all')} className={`px-3 py-2 rounded-lg text-xs ${libraryFilter === 'all' ? 'bg-cyan-600 text-white' : 'bg-[#1A1C23] text-[#A1A4B0]'}`}>All</button>
+                  <button onClick={() => setLibraryFilter('favorites')} className={`px-3 py-2 rounded-lg text-xs ${libraryFilter === 'favorites' ? 'bg-cyan-600 text-white' : 'bg-[#1A1C23] text-[#A1A4B0]'}`}>Favorites</button>
+                  <button onClick={() => setLibraryFilter('published')} className={`px-3 py-2 rounded-lg text-xs ${libraryFilter === 'published' ? 'bg-cyan-600 text-white' : 'bg-[#1A1C23] text-[#A1A4B0]'}`}>Published</button>
+                  <select value={librarySort} onChange={e => setLibrarySort(e.target.value as 'newest' | 'oldest')} className="bg-[#060709] border border-[#2D3039] rounded-lg px-3 py-2 text-xs text-white">
+                    <option value="newest">Newest</option>
+                    <option value="oldest">Oldest</option>
+                  </select>
+                </div>
                 <div className="grid grid-cols-3 gap-4">
-                  {filteredClips.map(clip => (
+                  {libraryVisibleClips.map(clip => (
                     <div key={clip.id} className="h-full min-w-0 bg-[#1A1C23] border border-[#2D3039] rounded-xl overflow-hidden p-3 flex flex-col gap-2">
                       <div className="aspect-video bg-black rounded-lg overflow-hidden relative group">
                         <ClipThumbnail filePath={clip.filePath} />
@@ -1639,13 +1772,16 @@ export default function App() {
                       </div>
                       <div>
                         <h3 className="font-semibold text-sm truncate text-white whitespace-nowrap">{clip.title || 'Untitled Clip'}</h3>
-                        <p className="text-[11px] text-[#5E626F]">{new Date(clip.createdAt).toLocaleDateString()}</p>
+                        <div className="flex items-center gap-2 mt-1">
+                          <span className="text-[10px] text-[#5E626F]">{formatDuration(clip.durationSec || 0)}</span>
+                          <span className={`text-[9px] px-1.5 py-0.5 rounded ${clip.publishedUrl ? 'bg-cyan-500/15 text-cyan-300' : 'bg-[#252832] text-[#A1A4B0]'}`}>{clip.publishedUrl ? 'Published' : 'Local'}</span>
+                        </div>
                       </div>
                       <div className="flex items-center gap-2 mt-auto pt-2 border-t border-[#2D3039]">
                         <button onClick={() => setTrimmingClip(clip)} className="p-1.5 bg-[#252832] hover:bg-[#2D3039] rounded-lg text-cyan-400 transition-colors" title="Trim Clip">
                           <Scissors size={16} />
                         </button>
-                        <button onClick={() => { setCompressedVideo({ path: clip.filePath, size: clip.size || 0, libraryId: clip.id }); setActiveView('studio'); }} className="flex-1 py-1.5 bg-[#252832] hover:bg-[#2D3039] rounded-lg text-xs font-medium transition-colors flex items-center justify-center gap-1.5">
+                        <button onClick={() => { setCompressedVideo({ path: clip.filePath, size: clip.size || 0, libraryId: clip.id }); setActiveView('capture'); }} className="flex-1 py-1.5 bg-[#252832] hover:bg-[#2D3039] rounded-lg text-xs font-medium transition-colors flex items-center justify-center gap-1.5">
                           <Sparkles size={14} /><span>Open in Studio</span>
                         </button>
                         <button
@@ -1676,11 +1812,228 @@ export default function App() {
             </div>
           )}
 
-          {activeView === 'community' && (
-            <CommunityFeed session={session} isModerator={isModerator} />
+          {activeView === 'discover' && (
+            <div className="max-w-6xl mx-auto flex gap-6">
+              <div className="flex-1 space-y-5">
+                <div className="relative overflow-hidden rounded-2xl border border-cyan-500/30 bg-gradient-to-r from-cyan-500/15 via-[#1A1C23] to-amber-500/10 p-7">
+                  <div className="absolute -right-10 -top-10 w-40 h-40 rounded-full bg-cyan-500/10 blur-3xl" />
+                  <p className="text-[10px] font-bold tracking-widest text-cyan-400">HYPEDROP CLIP HUB</p>
+                  <h2 className="text-2xl font-black mt-2">Capture in 60fps & Share to /clips/</h2>
+                  <p className="text-sm text-[#A1A4B0] mt-2 max-w-xl">A community spotlight for local highlights, instant replays, and the games everyone is playing.</p>
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold mb-3">Trending Games</h3>
+                  <div className="flex gap-2 overflow-x-auto pb-2">
+                    {['ROB RUN', 'Roblox', 'VALORANT', 'Minecraft', 'Counter-Strike 2', 'Fortnite'].map(game => (
+                      <button key={game} onClick={() => { setFeaturedGame(game); setActiveView('games'); }} className="px-4 py-2 rounded-full bg-[#1A1C23] border border-[#2D3039] text-xs text-[#A1A4B0] hover:border-cyan-500/50 hover:text-cyan-300 whitespace-nowrap">{game}</button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold mb-3">Latest Local Clips</h3>
+                  <div className="grid grid-cols-3 gap-4">
+                    {filteredClips.slice(0, 6).map(clip => (
+                      <div key={clip.id} className="h-full min-w-0 bg-[#1A1C23] border border-[#2D3039] rounded-xl overflow-hidden p-3">
+                        <div className="aspect-video bg-black rounded-lg overflow-hidden relative">
+                          <ClipThumbnail filePath={clip.filePath} />
+                        </div>
+                        <h4 className="mt-2 text-xs font-semibold truncate">{clip.title || 'Untitled Clip'}</h4>
+                        <p className="text-[10px] text-[#5E626F]">{formatDuration(clip.durationSec || 0)}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+              <aside className="w-[270px] flex-shrink-0 space-y-4">
+                <div className="p-5 bg-[#1A1C23] border border-[#2D3039] rounded-2xl">
+                  <div className="flex items-center gap-2 text-amber-300"><Flame size={18} /><h3 className="text-sm font-semibold">Daily Clip Streak</h3></div>
+                  <p className="text-2xl font-black mt-3">{streak} day streak</p>
+                  <div className="flex justify-between mt-4">
+                    {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day, index) => (
+                      <div key={day} className="text-center">
+                        <div className={`w-5 h-5 rounded-full ${activityByDay[index] ? 'bg-cyan-500 shadow-[0_0_8px_rgba(6,182,212,0.4)]' : 'bg-[#2D3039]'}`} />
+                        <span className="text-[8px] text-[#5E626F]">{day[0]}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <div className="p-5 bg-gradient-to-b from-amber-500/10 to-[#1A1C23] border border-amber-500/30 rounded-2xl">
+                  <h3 className="text-sm font-semibold">Clip Recap</h3>
+                  <p className="text-3xl font-black mt-3">{libraryData.clips.length}</p>
+                  <p className="text-xs text-[#A1A4B0]">total clips · {formatDuration(totalCaptureSeconds)}</p>
+                  <button onClick={() => setActiveView('capture')} className="mt-4 w-full py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-xs font-bold">Start Recording [F8]</button>
+                </div>
+              </aside>
+            </div>
+          )}
+
+          {activeView === 'games' && (
+            <div className="max-w-6xl mx-auto space-y-6">
+              <div className="relative overflow-hidden rounded-3xl border border-cyan-500/30 bg-gradient-to-r from-[#1A1C23] via-[#0D0E12] to-amber-500/10 p-8">
+                <div className="absolute right-0 top-0 w-72 h-full bg-gradient-to-l from-cyan-500/10 to-transparent" />
+                <p className="text-[10px] tracking-widest font-bold text-cyan-400">FEATURED GAME SPOTLIGHT</p>
+                <h2 className="text-3xl font-black mt-2">{featuredGame}</h2>
+                <p className="text-sm text-[#A1A4B0] mt-2">{detectedGame?.detected ? `${detectedGame.game} detected live` : 'Ready for live game detection'}</p>
+                <div className="flex gap-3 mt-5">
+                  <button onClick={() => setActiveView('capture')} className="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-xs font-bold">Open Recorder</button>
+                  <button onClick={() => { setLibrarySearch(featuredGame); setActiveView('library'); }} className="px-4 py-2 rounded-lg bg-[#252832] text-xs font-semibold">Filter Library</button>
+                </div>
+              </div>
+              <div>
+                <h3 className="text-sm font-semibold mb-3">Supported Games Grid</h3>
+                <div className="grid grid-cols-4 gap-3">
+                  {featuredGames.map(game => (
+                    <button key={game} onClick={() => setFeaturedGame(game)} className={`p-4 rounded-xl border text-left transition-all ${featuredGame === game ? 'border-cyan-500 bg-cyan-500/10' : 'border-[#2D3039] bg-[#1A1C23] hover:border-cyan-500/40'}`}>
+                      <Gamepad2 size={20} className={featuredGame === game ? 'text-cyan-400' : 'text-[#5E626F]'} />
+                      <p className="mt-3 text-xs font-semibold">{game}</p>
+                      <p className="text-[10px] text-[#5E626F]">{libraryData.clips.filter(c => String(c.title).toLowerCase().includes(game.toLowerCase())).length} local clips</p>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeView === 'challenges' && (
+            <div className="max-w-5xl mx-auto space-y-5">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-xl font-bold">Challenges & Milestones</h2>
+                  <p className="text-xs text-[#5E626F]">Progress is computed from your local clip vault.</p>
+                </div>
+                <div className="relative">
+                  <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#5E626F]" />
+                  <input value={challengeSearch} onChange={e => setChallengeSearch(e.target.value)} placeholder="Search milestones..." className="bg-[#060709] border border-[#2D3039] rounded-lg py-2 pl-9 pr-3 text-xs" />
+                </div>
+              </div>
+              <div className="flex gap-2">
+                {(['All', 'Active', 'Completed'] as const).map(filter => (
+                  <button key={filter} onClick={() => setChallengeFilter(filter)} className={`px-3 py-1.5 rounded-lg text-xs ${challengeFilter === filter ? 'bg-cyan-600 text-white' : 'bg-[#1A1C23] text-[#A1A4B0]'}`}>{filter}</button>
+                ))}
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                {challengeMilestones
+                  .filter(item => !challengeSearch || item.title.toLowerCase().includes(challengeSearch.toLowerCase()))
+                  .filter(item => challengeFilter === 'All' || (challengeFilter === 'Completed' ? item.completed : !item.completed))
+                  .map(item => (
+                    <div key={item.title} className="p-5 bg-[#1A1C23] border border-[#2D3039] rounded-xl">
+                      <div className="flex items-center justify-between">
+                        <h3 className="text-sm font-semibold">{item.title}</h3>
+                        {item.completed && <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 text-[9px] font-bold">UNLOCKED</span>}
+                      </div>
+                      <p className="text-xs text-[#5E626F] mt-1">{item.target}</p>
+                      <div className="h-2 bg-[#0D0E12] rounded-full mt-4 overflow-hidden">
+                        <div className="h-full bg-gradient-to-r from-cyan-500 to-amber-400" style={{ width: `${item.progress}%` }} />
+                      </div>
+                      <p className="text-[10px] text-[#A1A4B0] mt-2">{item.progress}% complete</p>
+                    </div>
+                  ))}
+              </div>
+            </div>
           )}
 
           
+          {activeView === 'profile' && (
+            <div className="max-w-6xl mx-auto space-y-5">
+              <div className="rounded-3xl overflow-hidden border border-[#2D3039] bg-[#1A1C23]">
+                <div className="h-36 relative" style={{ background: `linear-gradient(120deg, ${profileAccent}, #0D0E12 70%)` }}>
+                  <label className="absolute right-4 top-4 p-2 rounded-lg bg-black/40 text-white cursor-pointer" title="Profile accent">
+                    <Palette size={16} />
+                    <input type="color" value={profileAccent} onChange={e => { setProfileAccent(e.target.value); localStorage.setItem('hd_profile_accent', e.target.value); }} className="sr-only" />
+                  </label>
+                </div>
+                <div className="p-6 flex items-end gap-4">
+                  <div className="w-20 h-20 -mt-14 rounded-full border-4 border-[#1A1C23] bg-cyan-600 flex items-center justify-center text-2xl font-black">
+                    {session?.user?.user_metadata?.avatar_url ? <img src={session.user.user_metadata.avatar_url} alt="Avatar" className="w-full h-full rounded-full object-cover" /> : (session?.user?.email?.[0]?.toUpperCase() || 'G')}
+                  </div>
+                  <div className="flex-1">
+                    <div className="flex items-center gap-2">
+                      <h2 className="text-xl font-bold">{session?.user?.user_metadata?.full_name || session?.user?.email || 'Guest Creator'}</h2>
+                      {isPro && <span className="px-2 py-0.5 rounded bg-gradient-to-r from-amber-400 to-amber-500 text-black text-[9px] font-black">PRO</span>}
+                      {isModerator && <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[9px] font-bold">MOD</span>}
+                    </div>
+                    <p className="text-xs text-[#5E626F]">{formData.discordHandle || 'Discord handle not set'}</p>
+                  </div>
+                  <button onClick={() => { setSettingsTab('profile'); setActiveView('settings'); }} className="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-xs font-bold">Edit Profile</button>
+                </div>
+              </div>
+              <div className="flex gap-2">
+                {(['Overview', 'Published Clips', 'Stats & Badges'] as const).map(tab => (
+                  <button key={tab} onClick={() => setProfileTab(tab)} className={`px-3 py-1.5 rounded-lg text-xs ${profileTab === tab ? 'bg-cyan-600 text-white' : 'bg-[#1A1C23] text-[#A1A4B0]'}`}>{tab}</button>
+                ))}
+              </div>
+              <div className="grid grid-cols-3 gap-4">
+                <div className="p-5 bg-[#1A1C23] border border-[#2D3039] rounded-xl">
+                  <h3 className="text-sm font-semibold">Published Clips</h3>
+                  <p className="text-3xl font-black mt-3">{libraryData.clips.filter(c => c.publishedUrl).length}</p>
+                  <p className="text-xs text-[#5E626F]">Shared to the HypeDrop Hub</p>
+                </div>
+                <div className="p-5 bg-[#1A1C23] border border-[#2D3039] rounded-xl">
+                  <h3 className="text-sm font-semibold">Unlocked Badges</h3>
+                  <div className="flex flex-wrap gap-2 mt-3">
+                    {challengeMilestones.filter(c => c.completed).map(c => <span key={c.title} className="px-2 py-1 rounded-full bg-amber-500/15 text-amber-300 text-[9px]">{c.title}</span>)}
+                  </div>
+                  <p className="text-xs text-[#5E626F] mt-3">{libraryData.clips.length} clips · {formatDuration(totalCaptureSeconds)} captured</p>
+                </div>
+                <div className="p-5 bg-gradient-to-b from-cyan-500/10 to-[#1A1C23] border border-cyan-500/30 rounded-xl">
+                  <h3 className="text-sm font-semibold">Live Game Activity</h3>
+                  <p className="text-lg font-bold mt-3 text-cyan-300">{detectedGame?.detected ? detectedGame.game : 'No game detected'}</p>
+                  <p className="text-xs text-[#5E626F]">{detectedGame?.detected ? 'Auto-capture is ready' : 'Open a supported game'}</p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeView === 'help' && (
+            <div className="max-w-6xl mx-auto grid grid-cols-2 gap-5">
+              <div className="space-y-5">
+                <div className="p-5 bg-gradient-to-r from-cyan-500/10 to-[#1A1C23] border border-cyan-500/30 rounded-xl">
+                  <p className="text-[10px] font-bold tracking-widest text-cyan-400">WHAT'S NEW</p>
+                  <h2 className="text-xl font-bold mt-2">HypeDrop v1.4.2</h2>
+                  <p className="text-xs text-[#A1A4B0] mt-2">A unified clip platform with Discover, Games, Challenges, Creator Profiles, and faster diagnostics.</p>
+                  <p className="text-xs text-[#5E626F] mt-3">Current Version: v{appVersion}</p>
+                  <button onClick={async () => { try { await window.electronAPI?.checkForUpdates?.(); } catch (e) { console.error(e); } }} className="mt-4 px-4 py-2 rounded-lg bg-cyan-600 text-xs font-bold">Check for Updates</button>
+                </div>
+                <div className="p-5 bg-[#1A1C23] border border-[#2D3039] rounded-xl">
+                  <h3 className="text-sm font-semibold">Help & Support</h3>
+                  <div className="mt-4 space-y-2">
+                    <details className="p-3 bg-[#0D0E12] rounded-lg"><summary className="text-xs cursor-pointer">F8 / F9 hotkeys</summary><p className="text-[11px] text-[#5E626F] mt-2">F8 toggles recording. F9 saves the instant replay buffer.</p></details>
+                    <details className="p-3 bg-[#0D0E12] rounded-lg"><summary className="text-xs cursor-pointer">Auto-game capture</summary><p className="text-[11px] text-[#5E626F] mt-2">Enable it in Settings to match the detected game window before screen fallback.</p></details>
+                    <details className="p-3 bg-[#0D0E12] rounded-lg"><summary className="text-xs cursor-pointer">Local clip storage</summary><p className="text-[11px] text-[#5E626F] mt-2">Captured clips stay in your local library until you publish them.</p></details>
+                  </div>
+                  <div className="flex gap-2 mt-4">
+                    <a href="https://discord.com" target="_blank" rel="noreferrer" className="px-3 py-2 rounded-lg bg-[#252832] text-xs">Community Discord</a>
+                    <a href="https://hyped-rob-run-tracker.pages.dev/clips/" target="_blank" rel="noreferrer" className="px-3 py-2 rounded-lg bg-[#252832] text-xs">Web Clip Hub</a>
+                  </div>
+                </div>
+                <div className="p-5 bg-gradient-to-r from-amber-500/12 to-[#1A1C23] border border-amber-500/30 rounded-xl">
+                  <div className="flex items-center gap-2 text-amber-300"><Zap size={16} /><h3 className="text-sm font-semibold">Pro Priority Support</h3></div>
+                  <p className="text-xs text-[#A1A4B0] mt-2">HypeDrop Pro members receive priority help for capture, upload, and update issues.</p>
+                  <button onClick={() => setShowProModal(true)} className="mt-3 px-3 py-2 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-bold">
+                    {isPro ? 'Pro Support Active' : 'Explore HypeDrop Pro'}
+                  </button>
+                </div>
+              </div>
+              <div className="p-5 bg-[#1A1C23] border border-[#2D3039] rounded-xl h-fit">
+                <h3 className="text-sm font-semibold">Self-Diagnostics</h3>
+                <p className="text-xs text-[#5E626F] mt-1">Refresh capture sources and library state.</p>
+                <div className="flex gap-3 mt-5">
+                  <button onClick={quickRepair} className="flex items-center gap-2 px-4 py-2 rounded-lg bg-cyan-600 text-xs font-bold"><Wrench size={14} />Quick Repair</button>
+                  <button
+                    onClick={() => {
+                      navigator.clipboard.writeText(JSON.stringify(diagnosticReport(), null, 2));
+                      setSuccessBanner('Diagnostic report copied.');
+                      setTimeout(() => setSuccessBanner(null), 2500);
+                    }}
+                    className="flex items-center gap-2 px-4 py-2 rounded-lg bg-[#252832] text-xs font-semibold"
+                  >
+                    <Copy size={14} />Copy Diagnostic Report
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
       {trimmingClip && (
         <ClipTrimmer
           clip={trimmingClip}
