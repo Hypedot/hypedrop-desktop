@@ -35,7 +35,8 @@ import {
   Palette,
   Copy,
   Wrench,
-  ChevronDown
+  ChevronDown,
+  Radio
 } from "lucide-react";
 import WelcomeScreen from "./components/WelcomeScreen";
 import CommunityFeed from "./components/CommunityFeed";
@@ -193,9 +194,10 @@ function ClipThumbnail({ filePath }: { filePath: string }) {
 }
 
 
-function LeftRail({ activeView, setActiveView, onPro }: any) {
+function LeftRail({ activeView, setActiveView, onPro, isBroadcasting, activeLiveStreams }: any) {
   const topItems = [
     { id: 'capture', icon: Video, label: 'Recorder' },
+    { id: 'live', icon: Radio, label: 'Live' },
     { id: 'discover', icon: Globe, label: 'Discover' },
     { id: 'library', icon: Library, label: 'Library' },
     { id: 'games', icon: Gamepad2, label: 'Games' },
@@ -217,10 +219,13 @@ function LeftRail({ activeView, setActiveView, onPro }: any) {
           <button
             key={item.id}
             onClick={() => setActiveView(item.id)}
-            className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all ${activeView === item.id ? 'bg-cyan-500 text-[#060709] shadow-[0_0_14px_rgba(6,182,212,0.35)]' : 'text-[#5E626F] hover:bg-[#1A1C23] hover:text-cyan-300'}`}
+            className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition-all ${activeView === item.id ? 'bg-cyan-500 text-[#060709] shadow-[0_0_14px_rgba(6,182,212,0.35)]' : 'text-[#5E626F] hover:bg-[#1A1C23] hover:text-cyan-300'}`}
             title={item.label}
           >
             <item.icon size={19} />
+            {item.id === 'live' && (isBroadcasting || activeLiveStreams > 0) && (
+              <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#FF4655] animate-pulse border border-[#060709]" />
+            )}
           </button>
         ))}
         <button onClick={onPro} className="w-10 h-10 rounded-xl flex items-center justify-center text-amber-300 bg-amber-500/10 border border-amber-500/30 hover:bg-amber-500/20 transition-all" title="HypeDrop Pro">
@@ -391,7 +396,7 @@ function LibrarySidebar({ libraryFilter, setLibraryFilter, handleImport, library
 }
 
 export default function App() {
-  const [activeView, setActiveView] = useState<'capture' | 'discover' | 'library' | 'games' | 'challenges' | 'profile' | 'help' | 'settings'>('capture');
+  const [activeView, setActiveView] = useState<'capture' | 'live' | 'discover' | 'library' | 'games' | 'challenges' | 'profile' | 'help' | 'settings'>('capture');
   const [session, setSession] = useState<any>(null);
   const [isModerator, setIsModerator] = useState(false);
   const [sources, setSources] = useState<any[]>([]);
@@ -430,6 +435,17 @@ export default function App() {
   const [challengeSearch, setChallengeSearch] = useState('');
   const [profileTab, setProfileTab] = useState<'Overview' | 'Published Clips' | 'Stats & Badges'>('Overview');
   const [profileAccent, setProfileAccent] = useState(() => localStorage.getItem('hd_profile_accent') || '#06B6D4');
+  const [liveTab, setLiveTab] = useState<'watch' | 'broadcast'>('watch');
+  const [isBroadcasting, setIsBroadcasting] = useState(false);
+  const [streamQuality, setStreamQuality] = useState<'720p' | '1080p' | '1440p'>('720p');
+  const [liveTitle, setLiveTitle] = useState('Live Gameplay — Desktop');
+  const [activeLiveStreams, setActiveLiveStreams] = useState<any[]>([]);
+  const [watchingStream, setWatchingStream] = useState<any>(null);
+  const [liveRemoteStream, setLiveRemoteStream] = useState<MediaStream | null>(null);
+  const [liveChatMessages, setLiveChatMessages] = useState<any[]>([]);
+  const [liveChatInput, setLiveChatInput] = useState('');
+  const [liveElapsed, setLiveElapsed] = useState(0);
+  const [liveMuted, setLiveMuted] = useState(true);
 
   // Replay Buffer state & refs
   const [replayEnabled, setReplayEnabled] = useState(false);
@@ -462,6 +478,16 @@ export default function App() {
   const replayDurationSecRef = useRef<number>(30);
   const isRecordingRef = useRef(false);
   const isStartingRecordingRef = useRef(false);
+  const liveStreamRef = useRef<MediaStream | null>(null);
+  const livePreviewRef = useRef<HTMLVideoElement | null>(null);
+  const liveWatchVideoRef = useRef<HTMLVideoElement | null>(null);
+  const liveBroadcastChannelRef = useRef<any>(null);
+  const liveViewerChannelRef = useRef<any>(null);
+  const liveChatChannelRef = useRef<any>(null);
+  const livePeerRef = useRef<RTCPeerConnection | null>(null);
+  const livePeersRef = useRef<Map<string, RTCPeerConnection>>(new Map());
+  const liveStartedAtRef = useRef<number | null>(null);
+  const liveViewerIdRef = useRef(`viewer-${Date.now()}-${Math.random().toString(36).slice(2)}`);
 
   const [formData, setFormData] = useState({
     title: "",
@@ -627,6 +653,53 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (detectedGame?.detected && liveTitle === 'Live Gameplay — Desktop') {
+      setLiveTitle(`Live Gameplay — ${detectedGame.game}`);
+    }
+  }, [detectedGame]);
+
+  useEffect(() => {
+    if (!isBroadcasting) return;
+    const interval = window.setInterval(() => {
+      if (liveStartedAtRef.current) {
+        setLiveElapsed(Math.floor((Date.now() - liveStartedAtRef.current) / 1000));
+      }
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [isBroadcasting]);
+
+  useEffect(() => {
+    if (livePreviewRef.current && liveStreamRef.current) {
+      livePreviewRef.current.srcObject = liveStreamRef.current;
+    }
+  }, [isBroadcasting]);
+
+  useEffect(() => {
+    if (liveWatchVideoRef.current && liveRemoteStream) {
+      liveWatchVideoRef.current.srcObject = liveRemoteStream;
+    }
+  }, [liveRemoteStream]);
+
+  useEffect(() => {
+    void loadActiveStreams();
+    const channel = supabase
+      .channel('live-stream-directory')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'live_streams' }, () => {
+        void loadActiveStreams();
+      })
+      .subscribe();
+
+    const handleBeforeUnload = () => {
+      if (isBroadcasting) void endBroadcast();
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      void supabase.removeChannel(channel);
+    };
+  }, []);
+
+  useEffect(() => {
     const userId = session?.user?.id;
     if (!userId) {
       setIsPro(false);
@@ -721,6 +794,244 @@ export default function App() {
   async function refreshLibrary() {
     const data = await window.electronAPI.listLibrary();
     setLibraryData(data);
+  }
+
+  async function loadActiveStreams() {
+    try {
+      const { data, error } = await supabase
+        .from('live_streams')
+        .select('*')
+        .eq('is_live', true)
+        .order('started_at', { ascending: false });
+      if (error) throw error;
+      setActiveLiveStreams(data || []);
+    } catch (err) {
+      console.error('Failed to load live streams:', err);
+      setActiveLiveStreams([]);
+    }
+  }
+
+  function formatLiveElapsed(seconds: number) {
+    const hours = Math.floor(seconds / 3600).toString().padStart(2, '0');
+    const minutes = Math.floor((seconds % 3600) / 60).toString().padStart(2, '0');
+    const secs = (seconds % 60).toString().padStart(2, '0');
+    return `${hours}:${minutes}:${secs}`;
+  }
+
+  function sendLiveSignal(channel: any, payload: any) {
+    void channel.send({ type: 'broadcast', event: 'signal', payload });
+  }
+
+  async function startBroadcast() {
+    if (!session) {
+      setShowProModal(false);
+      openSignIn();
+      return;
+    }
+    if (isBroadcasting) return;
+
+    try {
+      const source = await resolveCaptureSource();
+      if (!source) throw new Error('No capture source available');
+      const dimensions = streamQuality === '1440p'
+        ? { width: 2560, height: 1440 }
+        : streamQuality === '1080p'
+          ? { width: 1920, height: 1080 }
+          : { width: 1280, height: 720 };
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: captureAudioConstraint(source) as any,
+        video: {
+          mandatory: {
+            chromeMediaSource: 'desktop',
+            chromeMediaSourceId: source.id,
+            minWidth: dimensions.width,
+            maxWidth: dimensions.width,
+            minHeight: dimensions.height,
+            maxHeight: dimensions.height,
+            minFrameRate: 60,
+            maxFrameRate: 60
+          }
+        } as any
+      });
+
+      liveStreamRef.current = stream;
+      if (livePreviewRef.current) livePreviewRef.current.srcObject = stream;
+      const username = session.user.user_metadata?.full_name || session.user.email?.split('@')[0] || 'Creator';
+      const startedAt = new Date().toISOString();
+      const { error } = await supabase.from('live_streams').upsert({
+        user_id: session.user.id,
+        username,
+        title: liveTitle,
+        game: detectedGame?.game || 'Desktop',
+        quality: `${streamQuality} 60fps${streamQuality !== '720p' ? ' PRO' : ''}`,
+        is_pro: isPro,
+        is_live: true,
+        started_at: startedAt,
+        viewer_count: 0
+      }, { onConflict: 'user_id' });
+      if (error) throw error;
+
+      liveStartedAtRef.current = Date.now();
+      setLiveElapsed(0);
+      setIsBroadcasting(true);
+
+      const roomChannel = supabase
+        .channel(`live-room-${session.user.id}`)
+        .on('broadcast', { event: 'signal' }, async ({ payload }: any) => {
+          if (!payload || payload.to !== session.user.id || !liveStreamRef.current) return;
+          let peer = livePeersRef.current.get(payload.from);
+          if (!peer) {
+            peer = new RTCPeerConnection();
+            liveStreamRef.current.getTracks().forEach(track => peer?.addTrack(track, liveStreamRef.current!));
+            peer.onicecandidate = event => {
+              if (event.candidate) sendLiveSignal(roomChannel, {
+                from: session.user.id,
+                to: payload.from,
+                type: 'ice',
+                data: event.candidate
+              });
+            };
+            livePeersRef.current.set(payload.from, peer);
+          }
+          if (payload.type === 'offer') {
+            await peer.setRemoteDescription(new RTCSessionDescription(payload.data));
+            const answer = await peer.createAnswer();
+            await peer.setLocalDescription(answer);
+            sendLiveSignal(roomChannel, {
+              from: session.user.id,
+              to: payload.from,
+              type: 'answer',
+              data: answer
+            });
+          } else if (payload.type === 'ice') {
+            await peer.addIceCandidate(new RTCIceCandidate(payload.data));
+          }
+        })
+        .subscribe();
+      liveBroadcastChannelRef.current = roomChannel;
+
+      const chatChannel = supabase
+        .channel(`live-chat-${session.user.id}`)
+        .on('broadcast', { event: 'chat' }, ({ payload }: any) => {
+          setLiveChatMessages(messages => [...messages.slice(-49), payload]);
+        })
+        .subscribe();
+      liveChatChannelRef.current = chatChannel;
+      setSuccessBanner('HypeDrop Live is ON AIR.');
+    } catch (err: any) {
+      liveStreamRef.current?.getTracks().forEach(track => track.stop());
+      liveStreamRef.current = null;
+      setIsBroadcasting(false);
+      setErrorBanner(truncateError(err));
+    }
+  }
+
+  async function endBroadcast() {
+    liveStreamRef.current?.getTracks().forEach(track => track.stop());
+    liveStreamRef.current = null;
+    livePeersRef.current.forEach(peer => peer.close());
+    livePeersRef.current.clear();
+    if (livePeerRef.current) {
+      livePeerRef.current.close();
+      livePeerRef.current = null;
+    }
+    if (liveBroadcastChannelRef.current) {
+      await supabase.removeChannel(liveBroadcastChannelRef.current);
+      liveBroadcastChannelRef.current = null;
+    }
+    if (liveChatChannelRef.current) {
+      await supabase.removeChannel(liveChatChannelRef.current);
+      liveChatChannelRef.current = null;
+    }
+    liveStartedAtRef.current = null;
+    setIsBroadcasting(false);
+    setLiveElapsed(0);
+    if (session?.user?.id) {
+      await supabase.from('live_streams').update({ is_live: false }).eq('user_id', session.user.id);
+    }
+  }
+
+  async function watchStream(stream: any) {
+    if (watchingStream?.user_id === stream.user_id) return;
+    await stopWatching();
+    setWatchingStream(stream);
+    setLiveChatMessages([]);
+
+    const channel = supabase
+      .channel(`live-room-${stream.user_id}`)
+      .on('broadcast', { event: 'signal' }, async ({ payload }: any) => {
+        if (!payload || payload.to !== liveViewerIdRef.current) return;
+        if (payload.type === 'answer') {
+          await livePeerRef.current?.setRemoteDescription(new RTCSessionDescription(payload.data));
+        } else if (payload.type === 'ice') {
+          await livePeerRef.current?.addIceCandidate(new RTCIceCandidate(payload.data));
+        }
+      })
+      .subscribe(status => {
+        if (status !== 'SUBSCRIBED') return;
+        const peer = new RTCPeerConnection();
+        livePeerRef.current = peer;
+        peer.ontrack = event => setLiveRemoteStream(event.streams[0] || null);
+        peer.onicecandidate = event => {
+          if (event.candidate) sendLiveSignal(channel, {
+            from: liveViewerIdRef.current,
+            to: stream.user_id,
+            type: 'ice',
+            data: event.candidate
+          });
+        };
+        void peer.createOffer().then(async offer => {
+          await peer.setLocalDescription(offer);
+          sendLiveSignal(channel, {
+            from: liveViewerIdRef.current,
+            to: stream.user_id,
+            type: 'offer',
+            data: offer
+          });
+        });
+      });
+    liveViewerChannelRef.current = channel;
+
+    const chatChannel = supabase
+      .channel(`live-chat-${stream.user_id}`)
+      .on('broadcast', { event: 'chat' }, ({ payload }: any) => {
+        setLiveChatMessages(messages => [...messages.slice(-49), payload]);
+      })
+      .subscribe();
+    liveChatChannelRef.current = chatChannel;
+  }
+
+  async function stopWatching() {
+    if (liveViewerChannelRef.current) {
+      await supabase.removeChannel(liveViewerChannelRef.current);
+      liveViewerChannelRef.current = null;
+    }
+    if (liveChatChannelRef.current) {
+      await supabase.removeChannel(liveChatChannelRef.current);
+      liveChatChannelRef.current = null;
+    }
+    livePeerRef.current?.close();
+    livePeerRef.current = null;
+    setLiveRemoteStream(null);
+    setWatchingStream(null);
+  }
+
+  function sendLiveChat() {
+    const text = liveChatInput.trim();
+    if (!text || !liveChatChannelRef.current) return;
+    const username = session?.user?.user_metadata?.full_name || session?.user?.email?.split('@')[0] || 'Guest';
+    const payload = { username, text, timestamp: Date.now() };
+    void liveChatChannelRef.current.send({ type: 'broadcast', event: 'chat', payload });
+    setLiveChatMessages(messages => [...messages.slice(-49), payload]);
+    setLiveChatInput('');
+  }
+
+  function selectStreamQuality(quality: '720p' | '1080p' | '1440p') {
+    if (quality !== '720p' && !isPro) {
+      setShowProModal(true);
+      return;
+    }
+    setStreamQuality(quality);
   }
 
   async function resolveCaptureSource() {
@@ -1156,6 +1467,10 @@ export default function App() {
     if (libraryFilter === 'drafts') return !clip.publishedUrl;
     return true;
   }).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+  const liveUsername = session?.user?.user_metadata?.full_name ||
+    session?.user?.email?.split('@')[0] ||
+    'Creator';
 
   const libraryVisibleClips = libraryData.clips
     .filter(clip => {
@@ -1598,7 +1913,13 @@ export default function App() {
           {/* Window controls or titlebar buttons if needed */}
         </div>
       </div>
-      <LeftRail activeView={activeView} setActiveView={setActiveView} onPro={() => setShowProModal(true)} />
+      <LeftRail
+        activeView={activeView}
+        setActiveView={setActiveView}
+        onPro={() => setShowProModal(true)}
+        isBroadcasting={isBroadcasting}
+        activeLiveStreams={activeLiveStreams.length}
+      />
       <div className="flex-1 flex flex-col min-w-0">
         <TopBar 
           isRecording={isRecording} 
@@ -2045,6 +2366,228 @@ export default function App() {
           }}
         />
       )}
+
+          {activeView === 'live' && (
+            <div className="max-w-6xl mx-auto space-y-5">
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="flex items-center gap-3">
+                    <Radio size={22} className="text-[#FF4655]" />
+                    <h2 className="text-xl font-bold">HypeDrop Live</h2>
+                    <span className="px-2 py-1 rounded-full bg-[#FF4655]/15 border border-[#FF4655]/40 text-[#FF4655] text-[10px] font-bold">
+                      {activeLiveStreams.length} LIVE
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#5E626F] mt-1">Watch local creators or broadcast your gameplay in-app.</p>
+                </div>
+                <div className="flex p-1 rounded-xl bg-[#060709] border border-[#2D3039]">
+                  <button
+                    onClick={() => setLiveTab('watch')}
+                    className={`px-4 py-2 rounded-lg text-xs font-semibold ${liveTab === 'watch' ? 'bg-cyan-600 text-white' : 'text-[#A1A4B0]'}`}
+                  >
+                    Watch Live
+                  </button>
+                  <button
+                    onClick={() => setLiveTab('broadcast')}
+                    className={`px-4 py-2 rounded-lg text-xs font-semibold ${liveTab === 'broadcast' ? 'bg-[#FF4655] text-white' : 'text-[#A1A4B0]'}`}
+                  >
+                    Go Live
+                  </button>
+                </div>
+              </div>
+
+              {liveTab === 'broadcast' ? (
+                <div className="grid grid-cols-1 xl:grid-cols-[1fr_340px] gap-5">
+                  <div className="space-y-4">
+                    <div className="p-5 bg-[#1A1C23] border border-[#2D3039] rounded-2xl">
+                      <h3 className="text-sm font-semibold mb-4">Stream Setup</h3>
+                      <div className="grid grid-cols-2 gap-4">
+                        <div>
+                          <label className="block text-xs text-[#A1A4B0] mb-1">Stream Title</label>
+                          <input
+                            value={liveTitle}
+                            onChange={e => setLiveTitle(e.target.value)}
+                            className="w-full bg-[#0D0E12] border border-[#2D3039] rounded-lg p-2.5 text-sm text-white"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs text-[#A1A4B0] mb-1">Capture Source</label>
+                          <select
+                            value={selectedSource?.id || ''}
+                            onChange={e => {
+                              const source = sources.find(s => s.id === e.target.value);
+                              if (source) {
+                                setSelectedSource(source);
+                                selectedSourceRef.current = source;
+                              }
+                            }}
+                            className="w-full bg-[#0D0E12] border border-[#2D3039] rounded-lg p-2.5 text-sm text-white"
+                          >
+                            {sources.map(source => <option key={source.id} value={source.id}>{source.name}</option>)}
+                          </select>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-3 mt-4">
+                        <span className="px-2 py-1 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[10px] font-bold">
+                          {detectedGame?.detected ? detectedGame.game : 'Desktop'}
+                        </span>
+                        {(['720p', '1080p', '1440p'] as const).map(quality => (
+                          <button
+                            key={quality}
+                            onClick={() => selectStreamQuality(quality)}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${streamQuality === quality ? 'bg-cyan-600 text-white' : 'bg-[#0D0E12] border border-[#2D3039] text-[#A1A4B0]'}`}
+                          >
+                            {quality} 60fps{quality !== '720p' ? ' PRO' : ' Free'}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="aspect-video bg-black rounded-2xl border border-[#2D3039] overflow-hidden relative">
+                      {isBroadcasting ? (
+                        <video ref={livePreviewRef} autoPlay muted playsInline className="w-full h-full object-cover" />
+                      ) : (
+                        <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-[#0D0E12] to-[#1A1C23]">
+                          <Radio size={42} className="text-[#5E626F]" />
+                          <p className="mt-3 text-sm font-semibold text-[#A1A4B0]">Ready to Go Live</p>
+                          <p className="text-[11px] text-[#5E626F]">Choose a source and quality, then start your stream.</p>
+                        </div>
+                      )}
+                      {isBroadcasting && (
+                        <div className="absolute top-4 left-4 flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#FF4655] text-white text-[10px] font-black shadow-[0_0_16px_rgba(255,70,85,0.45)]">
+                          <span className="w-2 h-2 rounded-full bg-white animate-pulse" /> ON AIR
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="p-5 bg-[#1A1C23] border border-[#2D3039] rounded-2xl h-fit">
+                    <h3 className="text-sm font-semibold">Broadcast Controls</h3>
+                    {isBroadcasting ? (
+                      <div className="space-y-4 mt-5">
+                        <div className="text-center p-4 bg-[#0D0E12] rounded-xl">
+                          <p className="text-3xl font-mono font-black text-[#FF4655]">{formatLiveElapsed(liveElapsed)}</p>
+                          <p className="text-[10px] text-[#5E626F] mt-1">LIVE TIMER</p>
+                        </div>
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="text-[#A1A4B0]">Viewers</span>
+                          <span className="font-bold text-cyan-300">{activeLiveStreams.find(s => s.user_id === session?.user?.id)?.viewer_count || 0}</span>
+                        </div>
+                        <button
+                          onClick={() => {
+                            const link = `https://hyped-rob-run-tracker.pages.dev/live/@${liveUsername}`;
+                            navigator.clipboard.writeText(link);
+                            setSuccessBanner('Watch link copied!');
+                            setTimeout(() => setSuccessBanner(null), 2500);
+                          }}
+                          className="w-full py-2.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-xs font-bold"
+                        >
+                          Copy Watch Link
+                        </button>
+                        <button onClick={endBroadcast} className="w-full py-2.5 rounded-lg bg-[#FF4655] hover:bg-[#FF4655]/80 text-xs font-bold">
+                          End Stream
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="mt-5">
+                        <p className="text-xs text-[#A1A4B0] leading-relaxed">Start a live room for viewers to join. Your capture source, title, and quality will be shared with the HypeDrop Live directory.</p>
+                        <button onClick={startBroadcast} className="mt-5 w-full py-3 rounded-xl bg-gradient-to-r from-[#FF4655] to-amber-400 text-white font-black shadow-[0_0_22px_rgba(255,70,85,0.25)]">
+                          Go Live
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-5">
+                  {watchingStream ? (
+                    <div className="grid grid-cols-1 xl:grid-cols-[1fr_300px] gap-5">
+                      <div className="space-y-3">
+                        <div className="aspect-video bg-black rounded-2xl border border-[#2D3039] overflow-hidden relative">
+                          <video ref={liveWatchVideoRef} autoPlay muted={liveMuted} playsInline className="w-full h-full object-contain" />
+                          <div className="absolute top-4 left-4 px-3 py-1 rounded-full bg-[#FF4655] text-[10px] font-black">LIVE</div>
+                          <div className="absolute bottom-4 right-4 flex gap-2">
+                            <button onClick={() => setLiveMuted(m => !m)} className="p-2 rounded-lg bg-black/60 text-xs">
+                              {liveMuted ? 'Unmute' : 'Mute'}
+                            </button>
+                            <button
+                              onClick={() => liveWatchVideoRef.current?.requestFullscreen?.()}
+                              className="p-2 rounded-lg bg-black/60 text-xs"
+                            >
+                              Fullscreen
+                            </button>
+                          </div>
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <h3 className="text-sm font-semibold">{watchingStream.title}</h3>
+                            <p className="text-xs text-[#5E626F]">{watchingStream.username} · {watchingStream.game}</p>
+                          </div>
+                          <button onClick={stopWatching} className="px-3 py-1.5 rounded-lg bg-[#252832] text-xs">Close Player</button>
+                        </div>
+                      </div>
+                      <div className="w-[300px] h-[520px] bg-[#1A1C23] border border-[#2D3039] rounded-2xl flex flex-col">
+                        <div className="p-4 border-b border-[#2D3039]">
+                          <h3 className="text-sm font-semibold">Live Squad Chat</h3>
+                          <p className="text-[10px] text-[#5E626F]">Realtime room broadcast</p>
+                        </div>
+                        <div className="flex-1 overflow-y-auto p-4 space-y-3">
+                          {liveChatMessages.map((message, index) => (
+                            <div key={`${message.timestamp}-${index}`} className="text-xs">
+                              <span className="font-semibold text-cyan-300">{message.username}</span>
+                              <p className="text-[#A1A4B0] mt-0.5">{message.text}</p>
+                            </div>
+                          ))}
+                        </div>
+                        <div className="p-3 border-t border-[#2D3039] flex gap-2">
+                          <input
+                            value={liveChatInput}
+                            onChange={e => setLiveChatInput(e.target.value)}
+                            onKeyDown={e => { if (e.key === 'Enter') sendLiveChat(); }}
+                            placeholder="Say something..."
+                            className="flex-1 bg-[#0D0E12] border border-[#2D3039] rounded-lg px-3 py-2 text-xs"
+                          />
+                          <button onClick={sendLiveChat} className="px-3 rounded-lg bg-cyan-600"><Share2 size={14} /></button>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      {activeLiveStreams.length > 0 ? (
+                        <div className="grid grid-cols-3 gap-4">
+                          {activeLiveStreams.map(stream => (
+                            <button
+                              key={stream.user_id}
+                              onClick={() => watchStream(stream)}
+                              className="text-left h-full min-w-0 bg-[#1A1C23] border border-[#2D3039] rounded-2xl overflow-hidden hover:border-cyan-500/50 transition-all"
+                            >
+                              <div className="aspect-video bg-gradient-to-br from-cyan-500/15 to-[#060709] relative flex items-center justify-center">
+                                <Radio size={30} className="text-[#FF4655]" />
+                                <span className="absolute top-3 left-3 px-2 py-1 rounded-full bg-[#FF4655] text-[9px] font-black">LIVE</span>
+                                <span className="absolute top-3 right-3 px-2 py-1 rounded-full bg-[#060709]/80 text-[9px] text-amber-300">{stream.quality}</span>
+                              </div>
+                              <div className="p-4">
+                                <h3 className="text-sm font-semibold truncate">{stream.title}</h3>
+                                <p className="text-[11px] text-[#5E626F] mt-1">{stream.username} · {stream.game}</p>
+                                <p className="text-[10px] text-cyan-300 mt-2">{stream.viewer_count || 0} viewers</p>
+                              </div>
+                            </button>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="p-10 rounded-2xl border border-[#2D3039] bg-[#1A1C23] text-center">
+                          <Radio size={44} className="mx-auto text-[#5E626F]" />
+                          <h3 className="mt-4 text-lg font-bold">No live streams yet</h3>
+                          <p className="text-xs text-[#5E626F] mt-2">Be the first creator to broadcast to HypeDrop Live.</p>
+                          <button onClick={() => setLiveTab('broadcast')} className="mt-5 px-5 py-2.5 rounded-lg bg-[#FF4655] text-xs font-bold">Be the First to Go Live</button>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
 
           {activeView === 'settings' && (
             <div className="max-w-6xl mx-auto flex min-h-[calc(100vh-120px)] bg-[#0D0E12] border border-[#1A1C23] rounded-2xl overflow-hidden">
