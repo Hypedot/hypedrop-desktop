@@ -1,6 +1,6 @@
 {
   "name": "hypedrop-desktop",
-  "version": "1.4.3",
+  "version": "1.4.4",
   "description": "HypeDrop - Game screen-capture and Discord clip-sharing app",
   "main": "out/main/index.js",
   "scripts": {
@@ -38,7 +38,8 @@
       "perMachine": false,
       "allowToChangeInstallationDirectory": false,
       "deleteAppDataOnUninstall": false,
-      "runAfterFinish": true
+      "runAfterFinish": true,
+      "createDesktopShortcut": false
     },
     "publish": [
       {

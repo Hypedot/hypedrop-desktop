@@ -1,6 +1,9 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
 contextBridge.exposeInMainWorld('electronAPI', {
+  minimizeWindow: () => ipcRenderer.send('window:minimize'),
+  toggleMaximizeWindow: () => ipcRenderer.send('window:toggle-maximize'),
+  closeWindow: () => ipcRenderer.send('window:close'),
   getAppVersion: () => ipcRenderer.invoke('app:getVersion'),
   getClipThumbnail: (filePath: string) => ipcRenderer.invoke('clip:thumbnail', filePath),
   detectGame: () => ipcRenderer.invoke('game:detect'),

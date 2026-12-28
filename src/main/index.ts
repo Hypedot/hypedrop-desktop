@@ -176,6 +176,13 @@ let isRecording = false;
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1000, height: 700,
+    minWidth: 960,
+    minHeight: 620,
+    frame: false,
+    resizable: true,
+    maximizable: true,
+    minimizable: true,
+    show: false,
     webPreferences: { 
       preload: join(__dirname, '../preload/index.js'), 
       contextIsolation: true, 
@@ -187,6 +194,10 @@ function createWindow() {
   });
   mainWindow.setMenuBarVisibility(false);
   Menu.setApplicationMenu(null);
+  mainWindow.once('ready-to-show', () => {
+    mainWindow.maximize();
+    mainWindow.show();
+  });
   mainWindow.webContents.on('render-process-gone', (_event, details) => {
     console.error('[Main] Renderer process gone:', details);
   });
@@ -205,6 +216,14 @@ function createWindow() {
   });
   if (process.env.NODE_ENV === 'development') mainWindow.loadURL('http://localhost:5173');
   else mainWindow.loadFile(join(__dirname, '../renderer/index.html'));
+
+  ipcMain.on('window:minimize', () => mainWindow?.minimize());
+  ipcMain.on('window:toggle-maximize', () => {
+    if (!mainWindow) return;
+    if (mainWindow.isMaximized()) mainWindow.unmaximize();
+    else mainWindow.maximize();
+  });
+  ipcMain.on('window:close', () => mainWindow?.close());
   
   ipcMain.handle('auth:start-oauth', async (_e, oauthUrl: string) => {
     if (currentOAuthServer) {
@@ -370,11 +389,11 @@ function createWindow() {
   ipcMain.handle('updater:download', () => autoUpdater.downloadUpdate().catch(() => null));
   ipcMain.on('updater:install', () => {
     prepareForQuit();
-    setImmediate(() => autoUpdater.quitAndInstall(true, true));
+    setTimeout(() => autoUpdater.quitAndInstall(true, true), 250);
   });
   ipcMain.on('update:install-now', () => {
     prepareForQuit();
-    setImmediate(() => autoUpdater.quitAndInstall(true, true));
+    setTimeout(() => autoUpdater.quitAndInstall(true, true), 250);
   });
 
   ipcMain.on('shell:open-external', (_e, url: string) => {

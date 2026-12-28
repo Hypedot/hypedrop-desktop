@@ -36,7 +36,10 @@ import {
   Copy,
   Wrench,
   ChevronDown,
-  Radio
+  Radio,
+  Minus,
+  Square,
+  X
 } from "lucide-react";
 import WelcomeScreen from "./components/WelcomeScreen";
 import CommunityFeed from "./components/CommunityFeed";
@@ -50,6 +53,9 @@ declare global {
   interface Window {
     __testUpdater?: (state: 'idle' | 'available' | 'downloading' | 'downloaded', percent?: number) => void;
     electronAPI?: {
+    minimizeWindow: () => void;
+    toggleMaximizeWindow: () => void;
+    closeWindow: () => void;
       getAppVersion: () => Promise<string>;
       getClipThumbnail: (filePath: string) => Promise<string | null>;
       getSources: () => Promise<any[]>;
@@ -410,7 +416,11 @@ export default function App() {
   const [downloadPercent, setDownloadPercent] = useState<number>(0);
   const [updateVersion, setUpdateVersion] = useState<string | null>(null);
   const [appVersion, setAppVersion] = useState('...');
-  const [detectedGame, setDetectedGame] = useState<any>(null);
+  const [detectedGame, setDetectedGame] = useState<any>({
+    detected: false,
+    game: 'Desktop',
+    keywords: []
+  });
   const [trimmingClip, setTrimmingClip] = useState<any>(null);
   const [isPro, setIsPro] = useState(false);
   const [showProModal, setShowProModal] = useState(false);
@@ -438,7 +448,8 @@ export default function App() {
   const [liveTab, setLiveTab] = useState<'watch' | 'broadcast'>('watch');
   const [isBroadcasting, setIsBroadcasting] = useState(false);
   const [streamQuality, setStreamQuality] = useState<'720p' | '1080p' | '1440p'>('720p');
-  const [liveTitle, setLiveTitle] = useState('Live Gameplay — Desktop');
+  const [liveTitle, setLiveTitle] = useState('Live Gameplay');
+  const [isStartingStream, setIsStartingStream] = useState(false);
   const [activeLiveStreams, setActiveLiveStreams] = useState<any[]>([]);
   const [watchingStream, setWatchingStream] = useState<any>(null);
   const [liveRemoteStream, setLiveRemoteStream] = useState<MediaStream | null>(null);
@@ -487,6 +498,7 @@ export default function App() {
   const livePeerRef = useRef<RTCPeerConnection | null>(null);
   const livePeersRef = useRef<Map<string, RTCPeerConnection>>(new Map());
   const liveStartedAtRef = useRef<number | null>(null);
+  const liveTitleIsCustomRef = useRef(false);
   const liveViewerIdRef = useRef(`viewer-${Date.now()}-${Math.random().toString(36).slice(2)}`);
 
   const [formData, setFormData] = useState({
@@ -653,7 +665,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (detectedGame?.detected && liveTitle === 'Live Gameplay — Desktop') {
+    if (detectedGame?.detected && detectedGame.game !== 'Desktop' && !liveTitleIsCustomRef.current) {
       setLiveTitle(`Live Gameplay — ${detectedGame.game}`);
     }
   }, [detectedGame]);
@@ -823,12 +835,15 @@ export default function App() {
   }
 
   async function startBroadcast() {
-    if (!session) {
+    if (!session || isGuest) {
+      setErrorBanner('Please sign in to go live.');
       setShowProModal(false);
       openSignIn();
       return;
     }
-    if (isBroadcasting) return;
+    if (isBroadcasting || isStartingStream) return;
+    setIsStartingStream(true);
+    setErrorBanner(null);
 
     try {
       const source = await resolveCaptureSource();
@@ -858,18 +873,22 @@ export default function App() {
       if (livePreviewRef.current) livePreviewRef.current.srcObject = stream;
       const username = session.user.user_metadata?.full_name || session.user.email?.split('@')[0] || 'Creator';
       const startedAt = new Date().toISOString();
-      const { error } = await supabase.from('live_streams').upsert({
-        user_id: session.user.id,
-        username,
-        title: liveTitle,
-        game: detectedGame?.game || 'Desktop',
-        quality: `${streamQuality} 60fps${streamQuality !== '720p' ? ' PRO' : ''}`,
-        is_pro: isPro,
-        is_live: true,
-        started_at: startedAt,
-        viewer_count: 0
-      }, { onConflict: 'user_id' });
-      if (error) throw error;
+      try {
+        const { error } = await supabase.from('live_streams').upsert({
+          user_id: session.user.id,
+          username,
+          title: liveTitle,
+          game: detectedGame?.game || 'Desktop',
+          quality: `${streamQuality} 60fps${streamQuality !== '720p' ? ' PRO' : ''}`,
+          is_pro: isPro,
+          is_live: true,
+          started_at: startedAt,
+          viewer_count: 0
+        }, { onConflict: 'user_id' });
+        if (error) throw error;
+      } catch (err: any) {
+        setErrorBanner(`Live preview is ready, but stream status failed: ${truncateError(err)}`);
+      }
 
       liveStartedAtRef.current = Date.now();
       setLiveElapsed(0);
@@ -923,6 +942,8 @@ export default function App() {
       liveStreamRef.current = null;
       setIsBroadcasting(false);
       setErrorBanner(truncateError(err));
+    } finally {
+      setIsStartingStream(false);
     }
   }
 
@@ -1910,7 +1931,15 @@ export default function App() {
       <div className="absolute top-0 left-0 right-0 h-8 z-50 flex items-center justify-between px-3" style={{ WebkitAppRegion: 'drag' } as any}>
         <div className="flex items-center gap-2 text-xs font-semibold text-[#5E626F]">HypeDrop Studio</div>
         <div className="flex items-center gap-2" style={{ WebkitAppRegion: 'no-drag' } as any}>
-          {/* Window controls or titlebar buttons if needed */}
+          <button onClick={() => window.electronAPI?.minimizeWindow?.()} className="w-7 h-7 flex items-center justify-center text-[#8B909D] hover:text-white hover:bg-[#1A1C23] rounded-md" title="Minimize">
+            <Minus size={14} />
+          </button>
+          <button onClick={() => window.electronAPI?.toggleMaximizeWindow?.()} className="w-7 h-7 flex items-center justify-center text-[#8B909D] hover:text-white hover:bg-[#1A1C23] rounded-md" title="Maximize / Restore">
+            <Square size={13} />
+          </button>
+          <button onClick={() => window.electronAPI?.closeWindow?.()} className="w-7 h-7 flex items-center justify-center text-[#8B909D] hover:text-white hover:bg-[#FF4655] rounded-md" title="Close">
+            <X size={14} />
+          </button>
         </div>
       </div>
       <LeftRail
@@ -2369,6 +2398,8 @@ export default function App() {
 
           {activeView === 'live' && (
             <div className="max-w-6xl mx-auto space-y-5">
+              {errorBanner && <div className="bg-red-900/80 text-white p-3 rounded-lg">{errorBanner}</div>}
+              {successBanner && <div className="bg-emerald-900/80 text-white p-3 rounded-lg">{successBanner}</div>}
               <div className="flex items-center justify-between">
                 <div>
                   <div className="flex items-center gap-3">
@@ -2406,7 +2437,10 @@ export default function App() {
                           <label className="block text-xs text-[#A1A4B0] mb-1">Stream Title</label>
                           <input
                             value={liveTitle}
-                            onChange={e => setLiveTitle(e.target.value)}
+                            onChange={e => {
+                              liveTitleIsCustomRef.current = true;
+                              setLiveTitle(e.target.value);
+                            }}
                             className="w-full bg-[#0D0E12] border border-[#2D3039] rounded-lg p-2.5 text-sm text-white"
                           />
                         </div>
@@ -2491,8 +2525,8 @@ export default function App() {
                     ) : (
                       <div className="mt-5">
                         <p className="text-xs text-[#A1A4B0] leading-relaxed">Start a live room for viewers to join. Your capture source, title, and quality will be shared with the HypeDrop Live directory.</p>
-                        <button onClick={startBroadcast} className="mt-5 w-full py-3 rounded-xl bg-gradient-to-r from-[#FF4655] to-amber-400 text-white font-black shadow-[0_0_22px_rgba(255,70,85,0.25)]">
-                          Go Live
+                        <button onClick={startBroadcast} disabled={isStartingStream} className="mt-5 w-full py-3 rounded-xl bg-gradient-to-r from-[#FF4655] to-amber-400 text-white font-black shadow-[0_0_22px_rgba(255,70,85,0.25)] disabled:opacity-60">
+                          {isStartingStream ? 'Starting Stream...' : 'Go Live'}
                         </button>
                       </div>
                     )}
