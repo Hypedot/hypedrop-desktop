@@ -144,6 +144,15 @@ const settingsItems = settingsGroups.flatMap(group =>
   group.items.map(item => ({ ...item, category: group.category }))
 );
 
+// STUN lets broadcaster and viewers on different networks discover their public addresses.
+const RTC_CONFIG: RTCConfiguration = {
+  iceServers: [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:stun.cloudflare.com:3478' }
+  ]
+};
+
 function ClipThumbnail({ filePath }: { filePath: string }) {
   const [thumbnail, setThumbnail] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -468,6 +477,8 @@ export default function App() {
   const [watchingStream, setWatchingStream] = useState<any>(null);
   const [liveRemoteStream, setLiveRemoteStream] = useState<MediaStream | null>(null);
   const [liveChatMessages, setLiveChatMessages] = useState<any[]>([]);
+  // Kept apart from the viewer chat so watching another stream while live doesn't disconnect it.
+  const [hostChatMessages, setHostChatMessages] = useState<any[]>([]);
   const [liveChatInput, setLiveChatInput] = useState('');
   const [liveElapsed, setLiveElapsed] = useState(0);
   const [liveMuted, setLiveMuted] = useState(true);
@@ -509,6 +520,7 @@ export default function App() {
   const liveBroadcastChannelRef = useRef<any>(null);
   const liveViewerChannelRef = useRef<any>(null);
   const liveChatChannelRef = useRef<any>(null);
+  const liveHostChatChannelRef = useRef<any>(null);
   const livePeerRef = useRef<RTCPeerConnection | null>(null);
   const livePeersRef = useRef<Map<string, RTCPeerConnection>>(new Map());
   const liveStartedAtRef = useRef<number | null>(null);
@@ -691,13 +703,13 @@ export default function App() {
     if (livePreviewRef.current && liveStreamRef.current) {
       livePreviewRef.current.srcObject = liveStreamRef.current;
     }
-  }, [isBroadcasting]);
+  }, [isBroadcasting, liveTab, activeView]);
 
   useEffect(() => {
     if (liveWatchVideoRef.current && liveRemoteStream) {
       liveWatchVideoRef.current.srcObject = liveRemoteStream;
     }
-  }, [liveRemoteStream]);
+  }, [liveRemoteStream, liveTab, activeView]);
 
   useEffect(() => {
     void loadActiveStreams();
@@ -899,6 +911,7 @@ export default function App() {
 
       liveStartedAtRef.current = Date.now();
       setLiveElapsed(0);
+      setHostChatMessages([]);
       setIsBroadcasting(true);
 
       const roomChannel = supabase
@@ -906,8 +919,10 @@ export default function App() {
         .on('broadcast', { event: 'signal' }, async ({ payload }: any) => {
           if (!payload || payload.to !== session.user.id || !liveStreamRef.current) return;
           let peer = livePeersRef.current.get(payload.from);
-          if (!peer) {
-            peer = new RTCPeerConnection();
+          // A new offer means the viewer rejoined with a fresh connection, so the old peer is dead.
+          if (!peer || payload.type === 'offer') {
+            peer?.close();
+            peer = new RTCPeerConnection(RTC_CONFIG);
             liveStreamRef.current.getTracks().forEach(track => peer?.addTrack(track, liveStreamRef.current!));
             peer.onicecandidate = event => {
               if (event.candidate) sendLiveSignal(roomChannel, {
@@ -939,10 +954,10 @@ export default function App() {
       const chatChannel = supabase
         .channel(`live-chat-${session.user.id}`)
         .on('broadcast', { event: 'chat' }, ({ payload }: any) => {
-          setLiveChatMessages(messages => [...messages.slice(-49), payload]);
+          setHostChatMessages(messages => [...messages.slice(-49), payload]);
         })
         .subscribe();
-      liveChatChannelRef.current = chatChannel;
+      liveHostChatChannelRef.current = chatChannel;
       setSuccessBanner('HypeDrop Live is ON AIR.');
     } catch (err: any) {
       liveStreamRef.current?.getTracks().forEach(track => track.stop());
@@ -959,17 +974,13 @@ export default function App() {
     liveStreamRef.current = null;
     livePeersRef.current.forEach(peer => peer.close());
     livePeersRef.current.clear();
-    if (livePeerRef.current) {
-      livePeerRef.current.close();
-      livePeerRef.current = null;
-    }
     if (liveBroadcastChannelRef.current) {
       await supabase.removeChannel(liveBroadcastChannelRef.current);
       liveBroadcastChannelRef.current = null;
     }
-    if (liveChatChannelRef.current) {
-      await supabase.removeChannel(liveChatChannelRef.current);
-      liveChatChannelRef.current = null;
+    if (liveHostChatChannelRef.current) {
+      await supabase.removeChannel(liveHostChatChannelRef.current);
+      liveHostChatChannelRef.current = null;
     }
     liveStartedAtRef.current = null;
     setIsBroadcasting(false);
@@ -980,6 +991,11 @@ export default function App() {
   }
 
   async function watchStream(stream: any) {
+    // Watching yourself would reuse, and later remove, the host's own channels.
+    if (isBroadcasting && stream.user_id === session?.user?.id) {
+      setLiveTab('broadcast');
+      return;
+    }
     if (watchingStream?.user_id === stream.user_id) return;
     await stopWatching();
     setWatchingStream(stream);
@@ -997,8 +1013,11 @@ export default function App() {
       })
       .subscribe(status => {
         if (status !== 'SUBSCRIBED') return;
-        const peer = new RTCPeerConnection();
+        const peer = new RTCPeerConnection(RTC_CONFIG);
         livePeerRef.current = peer;
+        // Without these the offer has no media sections, so the broadcaster cannot send anything back.
+        peer.addTransceiver('video', { direction: 'recvonly' });
+        peer.addTransceiver('audio', { direction: 'recvonly' });
         peer.ontrack = event => setLiveRemoteStream(event.streams[0] || null);
         peer.onicecandidate = event => {
           if (event.candidate) sendLiveSignal(channel, {
@@ -1044,14 +1063,44 @@ export default function App() {
     setWatchingStream(null);
   }
 
-  function sendLiveChat() {
+  function sendLiveChat(channel: any, setMessages: typeof setLiveChatMessages) {
     const text = liveChatInput.trim();
-    if (!text || !liveChatChannelRef.current) return;
+    if (!text || !channel) return;
     const username = session?.user?.user_metadata?.full_name || session?.user?.email?.split('@')[0] || 'Guest';
     const payload = { username, text, timestamp: Date.now() };
-    void liveChatChannelRef.current.send({ type: 'broadcast', event: 'chat', payload });
-    setLiveChatMessages(messages => [...messages.slice(-49), payload]);
+    void channel.send({ type: 'broadcast', event: 'chat', payload });
+    setMessages(messages => [...messages.slice(-49), payload]);
     setLiveChatInput('');
+  }
+
+  function renderSquadChat(messages: any[], send: () => void, sizeClass: string) {
+    return (
+      <div className={`${sizeClass} bg-[#1A1C23] border border-[#2D3039] rounded-2xl flex flex-col`}>
+        <div className="p-4 border-b border-[#2D3039]">
+          <h3 className="text-sm font-semibold">Live Squad Chat</h3>
+          <p className="text-[10px] text-[#5E626F]">Realtime room broadcast</p>
+        </div>
+        {/* column-reverse keeps the newest message in view without scroll bookkeeping */}
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 flex flex-col-reverse gap-3">
+          {messages.map((message, index) => (
+            <div key={`${message.timestamp}-${index}`} className="text-xs break-words">
+              <span className="font-semibold text-cyan-300">{message.username}</span>
+              <p className="text-[#A1A4B0] mt-0.5">{message.text}</p>
+            </div>
+          )).reverse()}
+        </div>
+        <div className="p-3 border-t border-[#2D3039] flex gap-2">
+          <input
+            value={liveChatInput}
+            onChange={e => setLiveChatInput(e.target.value)}
+            onKeyDown={e => { if (e.key === 'Enter') send(); }}
+            placeholder="Say something..."
+            className="flex-1 min-w-0 bg-[#0D0E12] border border-[#2D3039] rounded-lg px-3 py-2 text-xs"
+          />
+          <button onClick={send} className="px-3 rounded-lg bg-cyan-600"><Share2 size={14} /></button>
+        </div>
+      </div>
+    );
   }
 
   function selectStreamQuality(quality: '720p' | '1080p' | '1440p') {
@@ -2524,6 +2573,7 @@ export default function App() {
                     </div>
                   </div>
 
+                  <div className="space-y-4">
                   <div className="p-5 bg-[#1A1C23] border border-[#2D3039] rounded-2xl h-fit">
                     <h3 className="text-sm font-semibold">Broadcast Controls</h3>
                     {isBroadcasting ? (
@@ -2560,6 +2610,12 @@ export default function App() {
                       </div>
                     )}
                   </div>
+                  {isBroadcasting && renderSquadChat(
+                    hostChatMessages,
+                    () => sendLiveChat(liveHostChatChannelRef.current, setHostChatMessages),
+                    'h-[420px]'
+                  )}
+                  </div>
                 </div>
               ) : (
                 <div className="space-y-5">
@@ -2589,30 +2645,11 @@ export default function App() {
                           <button onClick={stopWatching} className="px-3 py-1.5 rounded-lg bg-[#252832] text-xs">Close Player</button>
                         </div>
                       </div>
-                      <div className="w-[300px] h-[520px] bg-[#1A1C23] border border-[#2D3039] rounded-2xl flex flex-col">
-                        <div className="p-4 border-b border-[#2D3039]">
-                          <h3 className="text-sm font-semibold">Live Squad Chat</h3>
-                          <p className="text-[10px] text-[#5E626F]">Realtime room broadcast</p>
-                        </div>
-                        <div className="flex-1 overflow-y-auto p-4 space-y-3">
-                          {liveChatMessages.map((message, index) => (
-                            <div key={`${message.timestamp}-${index}`} className="text-xs">
-                              <span className="font-semibold text-cyan-300">{message.username}</span>
-                              <p className="text-[#A1A4B0] mt-0.5">{message.text}</p>
-                            </div>
-                          ))}
-                        </div>
-                        <div className="p-3 border-t border-[#2D3039] flex gap-2">
-                          <input
-                            value={liveChatInput}
-                            onChange={e => setLiveChatInput(e.target.value)}
-                            onKeyDown={e => { if (e.key === 'Enter') sendLiveChat(); }}
-                            placeholder="Say something..."
-                            className="flex-1 bg-[#0D0E12] border border-[#2D3039] rounded-lg px-3 py-2 text-xs"
-                          />
-                          <button onClick={sendLiveChat} className="px-3 rounded-lg bg-cyan-600"><Share2 size={14} /></button>
-                        </div>
-                      </div>
+                      {renderSquadChat(
+                        liveChatMessages,
+                        () => sendLiveChat(liveChatChannelRef.current, setLiveChatMessages),
+                        'w-[300px] h-[520px]'
+                      )}
                     </div>
                   ) : (
                     <>
