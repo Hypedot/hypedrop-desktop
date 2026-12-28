@@ -30,6 +30,7 @@ import CommunityFeed from "./components/CommunityFeed";
 import ClipTrimmer from "./components/ClipTrimmer";
 import logoSvg from "./assets/logo.svg";
 import { supabase } from "./lib/supabase";
+import { playCaptureChime } from "./utils/sound";
 
 
 declare global {
@@ -251,6 +252,7 @@ export default function App() {
   const [updateState, setUpdateState] = useState<'idle' | 'available' | 'downloading' | 'downloaded'>('idle');
   const [downloadPercent, setDownloadPercent] = useState<number>(0);
   const [updateVersion, setUpdateVersion] = useState<string | null>(null);
+  const [detectedGame, setDetectedGame] = useState<any>(null);
   const [trimmingClip, setTrimmingClip] = useState<any>(null);
   const [isPro, setIsPro] = useState(false);
   const [showProModal, setShowProModal] = useState(false);
@@ -619,7 +621,6 @@ export default function App() {
           const buffered = Math.min(rollingChunksRef.current.length, replayDurationSecRef.current);
           setReplayBufferedSec(buffered);
         }
-      playCaptureChime();
       };
 
       recorder.start(1000);
@@ -651,34 +652,10 @@ export default function App() {
     }
 
     try {
-      playF8Chime('start');
+      playCaptureChime('start');
       const mimeType = replayRecorderRef.current?.mimeType || 'video/webm';
       const blob = new Blob([headerChunkRef.current, ...rollingChunksRef.current], { type: mimeType });
 
-  const playCaptureChime = () => {
-    try {
-      const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
-      const now = audioCtx.currentTime;
-
-      const playTone = (freq: number, start: number) => {
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = 'sine';
-        osc.frequency.value = freq;
-        gain.gain.setValueAtTime(0, start);
-        gain.gain.linearRampToValueAtTime(0.2, start + 0.03);
-        gain.gain.linearRampToValueAtTime(0, start + 0.15);
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.start(start);
-        osc.stop(start + 0.16);
-      };
-
-      playTone(523.25, now);     // C5
-      playTone(659.25, now + 0.1); // E5
-      playTone(783.99, now + 0.2); // G5
-    } catch (e) {}
-  };
       if (blob.size < 1000) {
         setErrorBanner("Replay buffer too small");
         return;
@@ -694,7 +671,7 @@ export default function App() {
         duration
       });
 
-      playCaptureChime();
+      playCaptureChime('clip');
 
       window.electronAPI.notifyReplaySaved(duration);
 
@@ -722,40 +699,13 @@ export default function App() {
     }
   }
 
-  const playF8Chime = (type: 'start' | 'stop') => {
-    const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
-    const now = audioCtx.currentTime;
-
-    const playNote = (freq: number, time: number) => {
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = 'sine';
-      osc.frequency.value = freq;
-      gain.gain.setValueAtTime(0, time);
-      gain.gain.linearRampToValueAtTime(0.15, time + 0.02);
-      gain.gain.linearRampToValueAtTime(0, time + 0.09);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start(time);
-      osc.stop(time + 0.1);
-    };
-
-    if (type === 'start') {
-      playNote(587.33, now);
-      playNote(880, now + 0.1);
-    } else {
-      playNote(880, now);
-      playNote(587.33, now + 0.1);
-    }
-  };
-
   useEffect(() => {
     selectedSourceRef.current = selectedSource;
   }, [selectedSource]);
 
 
   async function startRecording() {
-    playF8Chime('start');
+    playCaptureChime('start');
     window.electronAPI.sendRecordingStarted();
     setErrorBanner(null);
     setStatusMessage("RECORDING...");
@@ -840,7 +790,7 @@ export default function App() {
                 duration 
               });
               
-              playCaptureChime();
+              playCaptureChime('clip');
               
               setStatusMessage("COMPRESSING...");
               const compressed = await window.electronAPI.compressVideo({ 
@@ -881,6 +831,14 @@ export default function App() {
     }
   }
 
+  function selectCaptureQuality(quality: '1080p' | '1440p' | '4k') {
+    if (quality !== '1080p' && !isPro) {
+      setShowProModal(true);
+      return;
+    }
+    setCaptureQuality(quality);
+  }
+
   function toggleRecording() {
     if (isRecording) {
       stopRecording();
@@ -888,18 +846,11 @@ export default function App() {
       startRecording();
     }
 
-    function selectCaptureQuality(quality: '1080p' | '1440p' | '4k') {
-      if (quality !== '1080p' && !isPro) {
-        setShowProModal(true);
-        return;
-      }
-      setCaptureQuality(quality);
-    }
   }
 
   function stopRecording() {
     if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
-      playF8Chime('stop');
+      playCaptureChime('stop');
       window.electronAPI.sendRecordingStopped();
       mediaRecorderRef.current.stop();
       isRecordingRef.current = false;
@@ -921,7 +872,6 @@ export default function App() {
       });
       setSuccessBanner("Published to HypeDrop & Discord!");
       refreshLibrary();
-          detectedGame={detectedGame}
     } catch (err: any) {
       setErrorBanner("Publishing failed: " + err.message);
     }
