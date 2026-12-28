@@ -1,6 +1,6 @@
 {
   "name": "hypedrop-desktop",
-  "version": "1.4.4",
+  "version": "1.4.5",
   "description": "HypeDrop - Game screen-capture and Discord clip-sharing app",
   "main": "out/main/index.js",
   "scripts": {
@@ -14,6 +14,7 @@
   "build": {
     "appId": "com.hyped.hypedrop",
     "productName": "HypeDrop",
+    "icon": "resources/icon.ico",
     "compression": "normal",
     "asarUnpack": [
       "**/node_modules/ffmpeg-static/**",
@@ -21,25 +22,27 @@
     ],
     "extraResources": [
       {
-        "from": "build/icon.ico",
-        "to": "build/icon.ico"
+        "from": "resources",
+        "to": "."
       }
     ],
     "win": {
       "target": "nsis",
-      "icon": "build/icon.ico"
+      "icon": "resources/icon.ico"
     },
     "nsis": {
       "artifactName": "HypeDrop-Setup.${ext}",
-      "installerIcon": "build/icon.ico",
-      "uninstallerIcon": "build/icon.ico",
+      "installerIcon": "resources/icon.ico",
+      "uninstallerIcon": "resources/icon.ico",
+      "installerHeaderIcon": "resources/icon.ico",
       "include": "build/installer.nsh",
       "oneClick": true,
       "perMachine": false,
       "allowToChangeInstallationDirectory": false,
       "deleteAppDataOnUninstall": false,
       "runAfterFinish": true,
-      "createDesktopShortcut": false
+      "createDesktopShortcut": true,
+      "shortcutName": "HypeDrop"
     },
     "publish": [
       {

@@ -43,17 +43,27 @@ let mainWindow: BrowserWindow;
 let isQuitting = false;
 let tray: Tray | null = null;
 let overlayWindow: BrowserWindow | null = null;
+const IGNORED_WINDOW_TITLES = [
+  'rzmonitorforegroundwindow',
+  'nvidia geforce overlay',
+  'nvidia geforce overlay dt',
+  'program manager',
+  'windows input experience',
+  'settings',
+  'msctfime ui',
+  'default ime',
+  'hypedrop'
+];
 
 function getAppIcon(): ReturnType<typeof nativeImage.createFromPath> {
   const candidates = app.isPackaged
     ? [
-        join(process.resourcesPath, 'build', 'icon.ico'),
-        join(process.resourcesPath, 'app.asar', 'build', 'icon.ico'),
-        join(process.resourcesPath, 'app.asar', 'build', 'icon.png')
+        join(process.resourcesPath, 'icon.png'),
+        join(process.resourcesPath, 'icon.ico')
       ]
     : [
-        join(__dirname, '../../build/icon.ico'),
-        join(__dirname, '../../build/icon.png')
+        join(__dirname, '../../resources/icon.png'),
+        join(__dirname, '../../resources/icon.ico')
       ];
 
   for (const candidate of candidates) {
@@ -462,19 +472,26 @@ $process=Get-Process -Id $pid -ErrorAction SilentlyContinue
               'code', 'devenv', 'hypedrop', 'electron', 'taskmgr', 'applicationframehost',
               'searchhost', 'shellexperiencehost', 'dwm', 'cmd', 'powershell', 'windowsterminal'
             ]);
+            const ignoredTitle = IGNORED_WINDOW_TITLES.some(value =>
+              title.toLowerCase().includes(value)
+            );
             const width = Number(foreground.width) || 0;
             const height = Number(foreground.height) || 0;
             const screenWidth = Number(foreground.screenWidth) || 0;
             const screenHeight = Number(foreground.screenHeight) || 0;
+            const foregroundGame = processName === 'robloxplayerbeta'
+              ? 'Roblox'
+              : title;
             if (
               title &&
+              !ignoredTitle &&
               !ignoredProcesses.has(processName) &&
               width >= screenWidth &&
               height >= screenHeight
             ) {
               resolve({
                 detected: true,
-                game: title,
+                game: foregroundGame,
                 keywords: [title.toLowerCase(), processName]
               });
               return;
@@ -493,7 +510,6 @@ $process=Get-Process -Id $pid -ErrorAction SilentlyContinue
             return;
           }
           const games: Record<string, { game: string; keywords: string[] }> = {
-            'robloxplayerbeta.exe': { game: 'Roblox', keywords: ['robloxplayerbeta.exe', 'roblox'] },
             'valorant-win64-shipping.exe': { game: 'VALORANT', keywords: ['valorant-win64-shipping.exe', 'valorant'] },
             'fortniteclient-win64-shipping.exe': { game: 'Fortnite', keywords: ['fortniteclient-win64-shipping.exe', 'fortnite'] },
             'cs2.exe': { game: 'Counter-Strike 2', keywords: ['cs2.exe', 'counter-strike'] },
@@ -749,7 +765,21 @@ app.on('will-quit', () => { globalShortcut.unregisterAll(); });
 
 ipcMain.handle('get-sources', async () => {
   const sources = await desktopCapturer.getSources({ types: ['window', 'screen'], thumbnailSize: { width: 150, height: 100 } });
-  return sources.map(s => ({ id: s.id, name: s.name, thumbnail: s.thumbnail.toDataURL() }));
+  let screenIndex = 0;
+  return sources
+    .filter(source => {
+      if (!source.id.startsWith('window:')) return true;
+      const title = source.name.trim().toLowerCase();
+      return title && !IGNORED_WINDOW_TITLES.some(value => title.includes(value));
+    })
+    .map(source => {
+      let name = source.name.trim();
+      if (source.id.startsWith('screen:')) {
+        screenIndex += 1;
+        name = screenIndex === 1 ? `Primary Display (${name || 'Screen'})` : `Display ${screenIndex} (${name || 'Screen'})`;
+      }
+      return { id: source.id, name, thumbnail: source.thumbnail.toDataURL() };
+    });
 });
 
 ipcMain.handle('save-video', async (_, { buffer, fileName, duration }) => {

@@ -218,8 +218,21 @@ function LeftRail({ activeView, setActiveView, onPro, isBroadcasting, activeLive
   return (
     <div className="w-[60px] flex-shrink-0 bg-[#060709] border-r border-[#1A1C23] flex flex-col items-center py-3 justify-between">
       <div className="flex flex-col items-center gap-2">
-        <div className="w-10 h-10 bg-gradient-to-br from-cyan-500 to-amber-400 rounded-xl flex items-center justify-center mb-2 shadow-[0_0_18px_rgba(6,182,212,0.25)]" title="HypeDrop">
-          <Zap size={20} className="text-[#060709] fill-[#060709]" />
+        <div className="w-10 h-10 rounded-xl flex items-center justify-center mb-2 shadow-[0_0_18px_rgba(6,182,212,0.25)] overflow-hidden" title="HypeDrop">
+          <img
+            src="./icon.png"
+            alt="HypeDrop"
+            className="w-full h-full object-cover"
+            onError={event => {
+              event.currentTarget.style.display = 'none';
+              event.currentTarget.nextElementSibling?.classList.remove('hidden');
+            }}
+          />
+          <svg className="hidden w-6 h-6" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <defs><linearGradient id="hypedrop-fallback" x1="2" y1="4" x2="22" y2="20"><stop stopColor="#06B6D4" /><stop offset="1" stopColor="#FBBF24" /></linearGradient></defs>
+            <path d="M4 4h4v6h8V4h4v16h-4v-6H8v6H4V4z" fill="url(#hypedrop-fallback)" />
+            <path d="M14 2l-5 8h4l-2 7 7-10h-4l2-5z" fill="#FBBF24" />
+          </svg>
         </div>
         {topItems.map(item => (
           <button
@@ -449,6 +462,7 @@ export default function App() {
   const [isBroadcasting, setIsBroadcasting] = useState(false);
   const [streamQuality, setStreamQuality] = useState<'720p' | '1080p' | '1440p'>('720p');
   const [liveTitle, setLiveTitle] = useState('Live Gameplay');
+  const [liveGame, setLiveGame] = useState('Gaming');
   const [isStartingStream, setIsStartingStream] = useState(false);
   const [activeLiveStreams, setActiveLiveStreams] = useState<any[]>([]);
   const [watchingStream, setWatchingStream] = useState<any>(null);
@@ -498,7 +512,6 @@ export default function App() {
   const livePeerRef = useRef<RTCPeerConnection | null>(null);
   const livePeersRef = useRef<Map<string, RTCPeerConnection>>(new Map());
   const liveStartedAtRef = useRef<number | null>(null);
-  const liveTitleIsCustomRef = useRef(false);
   const liveViewerIdRef = useRef(`viewer-${Date.now()}-${Math.random().toString(36).slice(2)}`);
 
   const [formData, setFormData] = useState({
@@ -663,12 +676,6 @@ export default function App() {
       cleanupDevUpdater();
     };
   }, []);
-
-  useEffect(() => {
-    if (detectedGame?.detected && detectedGame.game !== 'Desktop' && !liveTitleIsCustomRef.current) {
-      setLiveTitle(`Live Gameplay — ${detectedGame.game}`);
-    }
-  }, [detectedGame]);
 
   useEffect(() => {
     if (!isBroadcasting) return;
@@ -878,7 +885,7 @@ export default function App() {
           user_id: session.user.id,
           username,
           title: liveTitle,
-          game: detectedGame?.game || 'Desktop',
+          game: liveGame,
           quality: `${streamQuality} 60fps${streamQuality !== '720p' ? ' PRO' : ''}`,
           is_pro: isPro,
           is_live: true,
@@ -1071,6 +1078,7 @@ export default function App() {
           setSelectedSource(gameWindow);
           return gameWindow;
         }
+
       }
 
       if (!autoGameCapture && selectedSourceRef.current) {
@@ -1088,6 +1096,15 @@ export default function App() {
     } catch (err) {
       console.error('Failed to resolve capture source:', err);
       return selectedSourceRef.current;
+    }
+  }
+
+  async function refreshCaptureSources() {
+    try {
+      const latestSources = await window.electronAPI.getSources();
+      setSources(latestSources);
+    } catch (err) {
+      console.error('Failed to refresh capture sources:', err);
     }
   }
 
@@ -2437,10 +2454,7 @@ export default function App() {
                           <label className="block text-xs text-[#A1A4B0] mb-1">Stream Title</label>
                           <input
                             value={liveTitle}
-                            onChange={e => {
-                              liveTitleIsCustomRef.current = true;
-                              setLiveTitle(e.target.value);
-                            }}
+                            onChange={e => setLiveTitle(e.target.value)}
                             className="w-full bg-[#0D0E12] border border-[#2D3039] rounded-lg p-2.5 text-sm text-white"
                           />
                         </div>
@@ -2448,6 +2462,8 @@ export default function App() {
                           <label className="block text-xs text-[#A1A4B0] mb-1">Capture Source</label>
                           <select
                             value={selectedSource?.id || ''}
+                            onMouseDown={() => void refreshCaptureSources()}
+                            onFocus={() => void refreshCaptureSources()}
                             onChange={e => {
                               const source = sources.find(s => s.id === e.target.value);
                               if (source) {
@@ -2462,9 +2478,22 @@ export default function App() {
                         </div>
                       </div>
                       <div className="flex flex-wrap items-center gap-3 mt-4">
-                        <span className="px-2 py-1 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[10px] font-bold">
-                          {detectedGame?.detected ? detectedGame.game : 'Desktop'}
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <input
+                            value={liveGame}
+                            onChange={e => setLiveGame(e.target.value)}
+                            placeholder="Game name (e.g. VALORANT, Minecraft, Roblox...)"
+                            className="w-72 bg-[#0D0E12] border border-[#2D3039] rounded-lg px-3 py-2 text-xs text-white"
+                          />
+                          {detectedGame?.detected && detectedGame.game !== 'Desktop' && (
+                            <button
+                              onClick={() => setLiveGame(detectedGame.game)}
+                              className="px-2 py-1.5 rounded-lg border border-cyan-500/30 bg-cyan-500/10 text-cyan-300 text-[10px] font-bold"
+                            >
+                              Use Detected
+                            </button>
+                          )}
+                        </div>
                         {(['720p', '1080p', '1440p'] as const).map(quality => (
                           <button
                             key={quality}
