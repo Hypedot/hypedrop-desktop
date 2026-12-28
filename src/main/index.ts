@@ -1,0 +1,697 @@
+import { app, BrowserWindow, ipcMain, globalShortcut, desktopCapturer, dialog, Tray, Menu, nativeImage, shell } from 'electron';
+import path, { join } from 'path';
+import fs from 'fs';
+import http from 'http';
+import url from 'url';
+import ffmpeg from 'fluent-ffmpeg';
+import ffmpegPath from 'ffmpeg-static';
+import ffprobeStatic from 'ffprobe-static';
+import os from 'os';
+import axios from 'axios';
+import FormData from 'form-data';
+import { createClient } from '@supabase/supabase-js';
+import { autoUpdater } from 'electron-updater';
+
+const SUPABASE_URL = 'https://tleofeyinfkwdlcfwhtx.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_U66zt7rDIpTYrnWuFZN7LA_KIt1ZyO_';
+(global as any).WebSocket = require('ws');
+const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+if (ffmpegPath) ffmpeg.setFfmpegPath(ffmpegPath.replace('app.asar', 'app.asar.unpacked'));
+if (ffprobeStatic) ffmpeg.setFfprobePath(ffprobeStatic.path.replace('app.asar', 'app.asar.unpacked'));
+
+const CLIPS_DIR = join(app.getPath('userData'), 'clips');
+const LIBRARY_FILE = join(CLIPS_DIR, 'library.json');
+
+if (!fs.existsSync(CLIPS_DIR)) fs.mkdirSync(CLIPS_DIR, { recursive: true });
+if (!fs.existsSync(LIBRARY_FILE)) fs.writeFileSync(LIBRARY_FILE, JSON.stringify([]));
+
+function getLibrary() {
+  try {
+    return JSON.parse(fs.readFileSync(LIBRARY_FILE, 'utf-8'));
+  } catch (e) {
+    return [];
+  }
+}
+
+function saveLibrary(data: any) {
+  fs.writeFileSync(LIBRARY_FILE, JSON.stringify(data, null, 2));
+}
+
+let mainWindow: BrowserWindow;
+let isQuitting = false;
+let tray: Tray | null = null;
+const iconPath = join(__dirname, '../../build/icon.png');
+
+
+let currentOAuthServer: http.Server | null = null;
+
+function createOverlayWindow() {
+  overlayWindow = new BrowserWindow({
+    width: 220,
+    height: 48,
+    transparent: true,
+    frame: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    focusable: false,
+    resizable: false,
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true
+    }
+  });
+
+  const display = require('electron').screen.getPrimaryDisplay();
+  const { width } = display.workAreaSize;
+  overlayWindow.setPosition(Math.floor(width / 2 - 110), 20);
+  
+  overlayWindow.setIgnoreMouseEvents(true);
+  overlayWindow.setAlwaysOnTop(true, 'screen-saver');
+
+  overlayWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(`
+    <style>
+      body {
+        margin: 0;
+        background: rgba(12, 14, 18, 0.88);
+        border: 1px solid rgba(255, 70, 85, 0.5);
+        border-radius: 999px;
+        color: #fff;
+        font-family: system-ui, sans-serif;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 48px;
+        font-size: 14px;
+        gap: 8px;
+        user-select: none;
+      }
+      .dot { width: 8px; height: 8px; background: #ff4655; border-radius: 50%; animation: pulse 1.5s infinite; }
+      @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.3; } 100% { opacity: 1; } }
+    </style>
+    <div class="dot"></div>
+    <div id="timer">00:00</div>
+    <div>[F8]</div>
+    <script>
+      let seconds = 0;
+      setInterval(() => {
+        seconds++;
+        const m = Math.floor(seconds / 60).toString().padStart(2, '0');
+        const s = (seconds % 60).toString().padStart(2, '0');
+        document.getElementById('timer').innerText = \`\${m}:\${s}\`;
+      }, 1000);
+    </script>
+  `)}`);
+}
+
+function closeOverlayWindow() {
+  if (overlayWindow) {
+    overlayWindow.close();
+    overlayWindow = null;
+  }
+}
+
+let isRecording = false;
+
+function createWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1000, height: 700,
+    webPreferences: { 
+      preload: join(__dirname, '../preload/index.js'), 
+      contextIsolation: true, 
+      nodeIntegration: false,
+      webSecurity: false 
+    },
+    backgroundColor: '#0D0E12',
+    icon: nativeImage.createFromPath(iconPath)
+  });
+  mainWindow.setMenuBarVisibility(false);
+  Menu.setApplicationMenu(null);
+  mainWindow.webContents.on('render-process-gone', (_event, details) => {
+    console.error('[Main] Renderer process gone:', details);
+  });
+  mainWindow.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+    console.error('[Main] Renderer failed to load:', {
+      errorCode,
+      errorDescription,
+      validatedURL,
+      isMainFrame
+    });
+  });
+  mainWindow.webContents.on('before-input-event', (event, input) => {
+    if (input.control && input.shift && input.key.toLowerCase() === 'i') {
+      mainWindow.webContents.openDevTools({ mode: 'detach' });
+    }
+  });
+  if (process.env.NODE_ENV === 'development') mainWindow.loadURL('http://localhost:5173');
+  else mainWindow.loadFile(join(__dirname, '../renderer/index.html'));
+  
+  ipcMain.handle('auth:start-oauth', async (_e, oauthUrl: string) => {
+    if (currentOAuthServer) {
+      try {
+        currentOAuthServer.close();
+      } catch (e) {}
+      currentOAuthServer = null;
+    }
+
+    const server = http.createServer((req, res) => {
+      const parsedUrl = url.parse(req.url || '', true);
+      if (parsedUrl.pathname === '/callback') {
+        res.writeHead(200, { 'Content-Type': 'text/html' });
+        res.end(`
+          <!DOCTYPE html>
+          <html>
+            <head>
+              <title>HypeDrop Authentication</title>
+              <style>
+                body { background: #0b0c10; color: #fff; font-family: sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; margin: 0; }
+                .card { background: #12141c; border: 1px solid #1a1c23; padding: 32px; border-radius: 12px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+                h2 { color: #ff4655; margin-top: 0; }
+              </style>
+            </head>
+            <body>
+              <div class="card">
+                <h2>Authentication Successful</h2>
+                <p>Signed in! You can close this browser tab and return to HypeDrop.</p>
+              </div>
+              <script>
+                const hash = window.location.hash;
+                const search = window.location.search;
+                const fullUrl = window.location.href;
+                fetch('/token', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ url: fullUrl, hash, search })
+                }).catch(() => {});
+                setTimeout(() => { window.close(); }, 1500);
+              </script>
+            </body>
+          </html>
+        `);
+      } else if (parsedUrl.pathname === '/token' && req.method === 'POST') {
+        let body = '';
+        req.on('data', chunk => { body += chunk; });
+        req.on('end', () => {
+          try {
+            const data = JSON.parse(body);
+            const fullUrl = data.url || (data.search || data.hash ? `http://127.0.0.1:54321/callback${data.search || ''}${data.hash || ''}` : null);
+            if (fullUrl) {
+              console.log('[Main] Sent auth:callback:', fullUrl);
+              mainWindow?.webContents.send('auth:callback', fullUrl);
+              if (mainWindow) {
+                if (mainWindow.isMinimized()) mainWindow.restore();
+                mainWindow.focus();
+              }
+            }
+          } catch (e) {}
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: true }));
+          setTimeout(() => {
+            try { server.close(); } catch (e) {}
+            if (currentOAuthServer === server) currentOAuthServer = null;
+          }, 500);
+        });
+      } else {
+        res.writeHead(404);
+        res.end();
+      }
+    });
+
+    currentOAuthServer = server;
+
+    server.listen(54321, '127.0.0.1', () => {
+      shell.openExternal(oauthUrl);
+    });
+
+    server.on('error', (err) => {
+      console.error('OAuth server error:', err);
+    });
+
+    return true;
+  });
+
+  mainWindow.on('close', (e) => {
+    if (!isQuitting) {
+      e.preventDefault();
+      mainWindow.hide();
+    }
+  });
+}
+
+  app.setAsDefaultProtocolClient('hypedrop');
+
+  if (process.defaultApp) {
+    if (process.argv.length >= 2) {
+      app.setAsDefaultProtocolClient('hypedrop', process.execPath, [path.resolve(process.argv[1])]);
+    }
+  } else {
+    app.setAsDefaultProtocolClient('hypedrop');
+  }
+
+  const gotTheLock = app.requestSingleInstanceLock();
+  if (!gotTheLock) {
+    app.quit();
+  } else {
+    app.on('second-instance', (_event, commandLine) => {
+      if (mainWindow) {
+        if (mainWindow.isMinimized()) mainWindow.restore();
+        mainWindow.show();
+        mainWindow.focus();
+      }
+      const url = commandLine.find(arg => arg.startsWith('hypedrop://'));
+      if (url) {
+        mainWindow?.webContents.send('auth:callback', url);
+      }
+    });
+
+    ipcMain.on('app:quit', () => {
+      isQuitting = true;
+      app.quit();
+    });
+
+    app.on('open-url', (event, url) => {
+      event.preventDefault();
+      if (mainWindow) {
+        mainWindow.show();
+        mainWindow.focus();
+        mainWindow.webContents.send('auth:callback', url);
+      } else {
+        app.once('ready', () => {
+          mainWindow?.webContents.send('auth:callback', url);
+        });
+      }
+    });
+  }
+  autoUpdater.autoDownload = false;
+  autoUpdater.autoInstallOnAppQuit = true;
+
+  autoUpdater.on('update-available', (info) => {
+    mainWindow?.webContents.send('update:status', { state: 'available', version: info.version });
+  });
+
+  autoUpdater.on('download-progress', (progress) => {
+    const percent = Math.round(progress.percent || 0);
+    mainWindow?.setProgressBar(percent / 100);
+    mainWindow?.webContents.send('update:status', { state: 'downloading', percent });
+  });
+
+  autoUpdater.on('update-downloaded', async (info) => {
+    mainWindow?.setProgressBar(-1);
+    mainWindow?.webContents.send('update:status', { state: 'downloaded', version: info.version, percent: 100 });
+  });
+
+  autoUpdater.on('error', (err) => {
+    console.error('Auto-updater error:', err);
+    mainWindow?.setProgressBar(-1);
+    mainWindow?.webContents.send('update:status', { state: 'idle', message: err?.message || 'Update failed' });
+  });
+
+  ipcMain.handle('updater:check', () => autoUpdater.checkForUpdates().catch(() => null));
+  ipcMain.handle('updater:download', () => autoUpdater.downloadUpdate().catch(() => null));
+  ipcMain.on('updater:install', () => {
+    isQuitting = true;
+    globalShortcut.unregisterAll();
+    app.removeAllListeners('window-all-closed');
+    if (tray) {
+      tray.destroy();
+      tray = null;
+    }
+    autoUpdater.quitAndInstall(true, true);
+  });
+
+  ipcMain.on('shell:open-external', (_e, url: string) => {
+    shell.openExternal(url);
+  });
+
+  if (app.isPackaged) {
+    setTimeout(() => {
+      autoUpdater.checkForUpdates().catch(() => {});
+    }, 5000);
+  }
+
+  app.whenReady().then(() => {
+    tray = new Tray(nativeImage.createFromPath(iconPath));
+    const contextMenu = Menu.buildFromTemplate([
+      { label: 'Open HypeDrop', click: () => { mainWindow.show(); mainWindow.focus(); } },
+      { label: 'Start / Stop Recording (F8)', click: () => {
+          isRecording = !isRecording;
+          if (isRecording) createOverlayWindow(); else closeOverlayWindow();
+          mainWindow.webContents.send('recording-status', isRecording);
+      }},
+      { type: 'separator' },
+      { label: 'Quit HypeDrop', click: () => { isQuitting = true; app.quit(); } }
+    ]);
+    tray.setToolTip('HypeDrop — Press F8 to Record');
+    tray.setContextMenu(contextMenu);
+    tray.on('double-click', () => { mainWindow.show(); mainWindow.focus(); });
+    tray.on('click', () => { mainWindow.show(); mainWindow.focus(); });
+
+    createWindow();
+    globalShortcut.register('F8', () => {
+      isRecording = !isRecording;
+      if (isRecording) {
+        createOverlayWindow();
+      } else {
+        closeOverlayWindow();
+      }
+      mainWindow.webContents.send('recording-status', isRecording);
+    });
+
+    globalShortcut.register('F9', () => {
+      mainWindow?.webContents.send('hotkey:save-replay');
+    });
+
+    let toastTimeout: NodeJS.Timeout | null = null;
+    ipcMain.on('replay:saved-toast', (_e, seconds: number) => {
+      if (isRecording) return;
+      if (overlayWindow) {
+        overlayWindow.close();
+        overlayWindow = null;
+      }
+      if (toastTimeout) {
+        clearTimeout(toastTimeout);
+        toastTimeout = null;
+      }
+
+      overlayWindow = new BrowserWindow({
+        width: 260,
+        height: 48,
+        transparent: true,
+        frame: false,
+        alwaysOnTop: true,
+        skipTaskbar: true,
+        focusable: false,
+        resizable: false,
+        webPreferences: {
+          nodeIntegration: false,
+          contextIsolation: true
+        }
+      });
+
+      const display = require('electron').screen.getPrimaryDisplay();
+      const { width } = display.workAreaSize;
+      overlayWindow.setPosition(Math.floor(width / 2 - 130), 20);
+      overlayWindow.setIgnoreMouseEvents(true);
+      overlayWindow.setAlwaysOnTop(true, 'screen-saver');
+
+      overlayWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(`
+        <style>
+          body {
+            margin: 0;
+            background: rgba(12, 14, 18, 0.92);
+            border: 1px solid rgba(0, 255, 200, 0.6);
+            border-radius: 999px;
+            color: #fff;
+            font-family: system-ui, sans-serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 48px;
+            font-size: 14px;
+            font-weight: 600;
+            gap: 8px;
+            user-select: none;
+            box-shadow: 0 0 15px rgba(0, 255, 200, 0.3);
+          }
+          .badge { color: #00ffc8; }
+        </style>
+        <div>⚡ <span class="badge">REPLAY SAVED (${seconds}s)</span></div>
+      `)}`);
+
+      toastTimeout = setTimeout(() => {
+        if (overlayWindow && !isRecording) {
+          overlayWindow.close();
+          overlayWindow = null;
+        }
+        toastTimeout = null;
+      }, 2500);
+    });
+
+    ipcMain.on('recording:started', () => {
+      if (!overlayWindow) createOverlayWindow();
+    });
+    
+    ipcMain.on('recording:stopped', () => {
+      closeOverlayWindow();
+    });
+  });
+
+app.on('will-quit', () => { globalShortcut.unregisterAll(); });
+  app.on('before-quit', () => { isQuitting = true; });
+  app.on('child-process-gone', (_event, details) => {
+    console.error('[Main] Child process gone:', details);
+  });
+
+
+ipcMain.handle('get-sources', async () => {
+  const sources = await desktopCapturer.getSources({ types: ['window', 'screen'], thumbnailSize: { width: 150, height: 100 } });
+  return sources.map(s => ({ id: s.id, name: s.name, thumbnail: s.thumbnail.toDataURL() }));
+});
+
+ipcMain.handle('save-video', async (_, { buffer, fileName, duration }) => {
+  const filePath = join(os.tmpdir(), 'raw_' + Date.now() + '.webm');
+  fs.writeFileSync(filePath, Buffer.from(buffer));
+  const stats = fs.statSync(filePath);
+  if (stats.size < 10240) throw new Error('File save failed: File size too small (' + stats.size + ' bytes)');
+  return { filePath, duration };
+});
+
+ipcMain.handle('compress-video', async (_, { inputPath, outputPath, duration }) => {
+  return new Promise((resolve, reject) => {
+    ffmpeg.ffprobe(inputPath, (err, metadata) => {
+      const durationSeconds = (err || !metadata || !metadata.format.duration) ? duration : metadata.format.duration;
+      const safeDuration = Number.isFinite(durationSeconds) && durationSeconds > 0.5 ? durationSeconds : 10;
+      const targetBitrate = Math.max(300, Math.min(4000, Math.floor(((9.1 * 8192) / safeDuration) - 128)));
+      
+      ffmpeg(inputPath)
+        .outputOptions([
+          '-vf', 'scale=-2:720',
+          '-r', '30',
+          '-c:v', 'libx264',
+          '-preset', 'veryfast',
+          '-pix_fmt', 'yuv420p',
+          '-b:v', `${targetBitrate}k`,
+          '-maxrate', `${targetBitrate}k`,
+          '-bufsize', `${targetBitrate * 2}k`,
+          '-c:a', 'aac',
+          '-b:a', '128k',
+          '-movflags', '+faststart'
+        ])
+        .output(outputPath)
+        .on('end', () => {
+          if (fs.existsSync(outputPath)) resolve({ path: outputPath, size: fs.statSync(outputPath).size });
+          else reject(new Error('Compression failed'));
+        })
+        .on('error', (err, _stdout, stderr) => reject(new Error(`FFmpeg error: ${err.message}. Stderr: ${stderr}`)))
+        .run();
+    });
+  });
+});
+
+ipcMain.handle('publish-clip', async (_, { filePath, title, discordHandle, region, mode, category, webhookUrl, clipId }) => {
+ipcMain.handle('game:detect', async () => {
+  try {
+    const { execFile } = require('child_process');
+    return new Promise((resolve) => {
+      execFile('tasklist', ['/FI', 'IMAGENAME eq RobloxPlayerBeta.exe', '/FO', 'CSV', '/NH'], { windowsHide: true, timeout: 2500 }, (err: any, stdout: string) => {
+        if (err || !stdout) {
+          resolve({ detected: false, game: 'Desktop' });
+          return;
+        }
+        const lower = stdout.toLowerCase();
+        if (lower.includes('robloxplayerbeta.exe')) {
+          resolve({ detected: true, game: 'ROB RUN' });
+        } else {
+          resolve({ detected: false, game: 'Desktop' });
+        }
+      });
+    });
+  } catch (e) {
+    return { detected: false, game: 'Desktop' };
+  }
+});
+
+ipcMain.handle('clip:trim', async (_e, { inputPath, startSec, endSec }) => {
+  return new Promise((resolve, reject) => {
+    const dir = path.dirname(inputPath);
+    const ext = path.extname(inputPath);
+    const base = path.basename(inputPath, ext);
+    const outputPath = join(dir, `${base}-trimmed${ext}`);
+
+    const duration = Math.max(0.1, endSec - startSec);
+    ffmpeg(inputPath)
+      .setFfmpegPath(ffmpegPath ? ffmpegPath.replace('app.asar', 'app.asar.unpacked') : '')
+      .outputOptions([
+        '-ss', String(startSec),
+        '-t', String(duration),
+        '-c', 'copy',
+        '-movflags', '+faststart'
+      ])
+      .output(outputPath)
+      .on('end', () => {
+        if (fs.existsSync(outputPath)) {
+          resolve({ ok: true, outputPath });
+        } else {
+          reject(new Error('Trimmed file not created'));
+        }
+      })
+      .on('error', (err, _stdout, stderr) => {
+        reject(new Error(`FFmpeg trim error: ${err.message}. Stderr: ${stderr}`));
+      })
+      .run();
+  });
+});
+
+  const fileBuffer = fs.readFileSync(filePath);
+  const fileName = `desktop/${Date.now()}.mp4`;
+
+  const { error: uploadError, data: uploadData } = await supabase.storage
+    .from('clips')
+    .upload(fileName, fileBuffer, { contentType: 'video/mp4', upsert: true });
+
+  if (uploadError) throw new Error(uploadError.message);
+
+  const { data: publicUrlData } = supabase.storage.from('clips').getPublicUrl(fileName);
+  const publicUrl = publicUrlData.publicUrl;
+
+  const { error: insertError } = await supabase.from('clips').insert({
+    title,
+    discord_handle: discordHandle,
+    creator_handle: discordHandle || '@Anonymous',
+    heist_tag: `${region} · ${mode} · ${category}`,
+    region,
+    mode,
+    category,
+    video_url: publicUrl,
+    upvotes: 0
+  });
+
+  if (insertError) throw new Error(insertError.message);
+
+  if (clipId) {
+    const library = getLibrary();
+    const clip = library.find((c: any) => c.id === clipId);
+    if (clip) {
+      clip.publishedUrl = publicUrl;
+      saveLibrary(library);
+    }
+  }
+
+  if (webhookUrl) {
+    const formData = new FormData();
+    formData.append('file', fileBuffer, 'clip.mp4');
+    formData.append('payload_json', JSON.stringify({
+      embeds: [{
+        title: title,
+        description: `New clip by ${discordHandle}\nRegion: ${region}\nMode: ${mode}\nCategory: ${category}`,
+        url: publicUrl
+      }]
+    }));
+
+    try {
+      await axios.post(webhookUrl, formData, {
+        headers: formData.getHeaders()
+      });
+    } catch (err: any) {
+      console.error('Webhook failed:', err.message);
+    }
+  }
+
+  return { success: true, publicUrl };
+});
+
+ipcMain.handle('library:list', async () => {
+  const clips = getLibrary();
+  let totalSize = 0;
+  clips.forEach((c: any) => {
+    if (fs.existsSync(c.filePath)) {
+      totalSize += fs.statSync(c.filePath).size;
+    }
+  });
+  return {
+    clips,
+    storageUsedMb: Math.round(totalSize / (1024 * 1024))
+  };
+});
+
+ipcMain.handle('library:save-clip', async (_, { filePath, title, durationSec, source }) => {
+  const id = Date.now().toString();
+  const destPath = join(CLIPS_DIR, `${id}.mp4`);
+  fs.copyFileSync(filePath, destPath);
+  const entry = {
+    id,
+    title,
+    filePath: destPath,
+    durationSec,
+    createdAt: new Date().toISOString(),
+    publishedUrl: null,
+    favorite: false,
+    source // 'capture' | 'replay' | 'import'
+  };
+  const library = getLibrary();
+  library.push(entry);
+  saveLibrary(library);
+  return entry;
+});
+
+ipcMain.handle('library:toggle-favorite', async (_, id) => {
+  const library = getLibrary();
+  const clip = library.find((c: any) => c.id === id);
+  if (clip) {
+    clip.favorite = !clip.favorite;
+    saveLibrary(library);
+  }
+  return getLibrary();
+});
+
+ipcMain.handle('library:delete', async (_, id) => {
+  const library = getLibrary();
+  const index = library.findIndex((c: any) => c.id === id);
+  if (index !== -1) {
+    const clip = library[index];
+    if (fs.existsSync(clip.filePath)) fs.unlinkSync(clip.filePath);
+    library.splice(index, 1);
+    saveLibrary(library);
+  }
+  return getLibrary();
+});
+
+ipcMain.handle('library:import-dialog', async () => {
+  const { canceled, filePaths } = await dialog.showOpenDialog({
+    filters: [{ name: 'Videos', extensions: ['mp4', 'webm', 'mov'] }],
+    properties: ['openFile']
+  });
+  if (canceled || filePaths.length === 0) return null;
+  
+  const inputPath = filePaths[0];
+  const id = Date.now().toString();
+  const destPath = join(CLIPS_DIR, `${id}.mp4`);
+  fs.copyFileSync(inputPath, destPath);
+  
+  const entry = {
+    id,
+    title: path.basename(inputPath),
+    filePath: destPath,
+    durationSec: 0,
+    createdAt: new Date().toISOString(),
+    publishedUrl: null,
+    favorite: false,
+    source: 'import'
+  };
+
+  try {
+    const duration: number = await new Promise((resolve) => {
+      ffmpeg.ffprobe(destPath, (err, metadata) => {
+        if (err) resolve(0);
+        else resolve(Math.round(metadata.format.duration || 0));
+      });
+    });
+    entry.durationSec = duration;
+  } catch (e) {}
+
+  const library = getLibrary();
+  library.push(entry);
+  saveLibrary(library);
+  return entry;
+});
+

@@ -1,0 +1,1275 @@
+import React, { useEffect, useState, useRef } from "react";
+import { 
+  Video, 
+  Library, 
+  Settings, 
+  Download, 
+  Star, 
+  Trash2, 
+  Share2, 
+  Play, 
+  CheckCircle2, 
+  AlertCircle, 
+  Zap, 
+  Search,
+  LayoutGrid,
+  FileVideo,
+  Monitor,
+  ExternalLink,
+  ChevronRight,
+  HardDrive,
+  Globe,
+  LogOut,
+  LogIn,
+  RefreshCw,
+  ArrowDownToLine,
+  Scissors
+} from "lucide-react";
+import WelcomeScreen from "./components/WelcomeScreen";
+import CommunityFeed from "./components/CommunityFeed";
+import ClipTrimmer from "./components/ClipTrimmer";
+import logoSvg from "./assets/logo.svg";
+import { supabase } from "./lib/supabase";
+
+
+declare global {
+  interface Window {
+    __testUpdater?: (state: 'idle' | 'available' | 'downloading' | 'downloaded', percent?: number) => void;
+    electronAPI?: {
+      getSources: () => Promise<any[]>;
+      compressVideo: (data: any) => Promise<any>;
+      saveVideo: (data: any) => Promise<any>;
+      onRecordingStatus: (callback: (isRecording: boolean) => void) => void;
+      checkForUpdates: () => Promise<any>;
+      downloadUpdate: () => Promise<any>;
+      installUpdate: () => void;
+      onUpdaterStatus: (callback: (status: { state: 'idle' | 'available' | 'downloading' | 'downloaded'; version?: string; percent?: number; message?: string }) => void) => () => void;
+      onUpdateStatus: (callback: (status: any) => void) => () => void;
+      sendRecordingStarted: () => void;
+      sendRecordingStopped: () => void;
+      installUpdateNow: () => void;
+      publishClip: (data: any) => Promise<any>;
+      onSaveReplayHotkey: (callback: () => void) => () => void;
+      notifyReplaySaved: (seconds: number) => void;
+      listLibrary: () => Promise<any>;
+      saveClip: (data: any) => Promise<any>;
+      toggleFavorite: (id: string) => Promise<any>;
+      deleteClip: (id: string) => Promise<any>;
+      importClip: () => Promise<any>;
+      quitApp: () => void;
+      detectGame?: () => Promise<any>;
+      trimClip?: (data: { inputPath: string; startSec: number; endSec: number }) => Promise<any>;
+      onAuthCallback?: (callback: (url: string) => void) => () => void;
+      startOAuth?: (url: string) => Promise<any>;
+    };
+    api?: {
+      checkForUpdates?: () => Promise<any>;
+      downloadUpdate?: () => Promise<any>;
+      installUpdate?: () => void;
+      onUpdaterStatus?: (callback: (status: { state: 'idle' | 'available' | 'downloading' | 'downloaded'; version?: string; percent?: number; message?: string }) => void) => () => void;
+      onAuthCallback?: (callback: (url: string) => void) => () => void;
+      startOAuth?: (url: string) => Promise<any>;
+    };
+  }
+}
+
+
+function LeftRail({ activeView, setActiveView, handleImport }: any) {
+  return (
+    <div className="w-[56px] flex-shrink-0 bg-[#060709] border-r border-[#1A1C23] flex flex-col items-center py-4 gap-4">
+      <div className="w-10 h-10 bg-gradient-to-br from-[#FF4655] to-[#FF8E97] rounded-xl flex items-center justify-center mb-2 cursor-pointer hover:scale-105 transition-transform" title="HypeDrop">
+        <div dangerouslySetInnerHTML={{ __html: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 text-white"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>` }} />
+      </div>
+      <button onClick={() => setActiveView('studio')} className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all ${activeView === 'studio' ? 'bg-[#FF4655] text-white shadow-[0_0_15px_rgba(255,70,85,0.4)]' : 'text-[#5E626F] hover:bg-[#1A1C23] hover:text-[#E1E1E1]'}`} title="Studio"><Video size={20} /></button>
+      <button onClick={() => setActiveView('library')} className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all ${activeView === 'library' ? 'bg-[#FF4655] text-white shadow-[0_0_15px_rgba(255,70,85,0.4)]' : 'text-[#5E626F] hover:bg-[#1A1C23] hover:text-[#E1E1E1]'}`} title="Library"><Library size={20} /></button>
+      <button onClick={() => setActiveView('community')} className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all ${activeView === 'community' ? 'bg-[#FF4655] text-white shadow-[0_0_15px_rgba(255,70,85,0.4)]' : 'text-[#5E626F] hover:bg-[#1A1C23] hover:text-[#E1E1E1]'}`} title="Community Feed"><Globe size={20} /></button>
+      <button onClick={handleImport} className="w-10 h-10 rounded-xl flex items-center justify-center text-[#5E626F] hover:bg-[#1A1C23] hover:text-[#E1E1E1] transition-all" title="Import"><Download size={20} /></button>
+      <div className="mt-auto flex flex-col gap-2">
+        <button onClick={() => window.electronAPI?.quitApp?.()} className="w-10 h-10 rounded-xl flex items-center justify-center text-[#FF4655] hover:bg-[#FF4655]/10 transition-all" title="Quit HypeDrop"><Trash2 size={20} className="rotate-180" /></button>
+        <button onClick={() => setActiveView('settings')} className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all ${activeView === 'settings' ? 'bg-[#1A1C23] text-white' : 'text-[#5E626F] hover:bg-[#1A1C23] hover:text-[#E1E1E1]'}`} title="Settings"><Settings size={20} /></button>
+      </div>
+    </div>
+  );
+}
+
+function TopBar({ isRecording, replayEnabled, replayDurationSec, session, isModerator, isPro, onUpgrade, onSignIn, onSignOut, updateState, downloadPercent, onDownloadUpdate, onInstallUpdate, detectedGame }: any) {
+  return (
+    <div className="h-[44px] flex-shrink-0 bg-[#060709] border-b border-[#1A1C23] flex items-center justify-between px-4">
+      <div className="flex items-center gap-3">
+        {detectedGame?.detected && (
+          <div className="flex items-center gap-2 px-2.5 py-1 bg-gradient-to-r from-emerald-900/40 to-cyan-900/40 border border-emerald-500/40 rounded-full shadow-[0_0_12px_rgba(16,185,129,0.3)] animate-pulse">
+            <span className="text-[12px]">🎮</span>
+            <span className="text-[11px] font-bold text-emerald-300 tracking-wider">{detectedGame.game} Detected</span>
+          </div>
+        )}
+
+        {isRecording ? (
+          <div className="flex items-center gap-2 px-2 py-1 bg-red-900/20 rounded-md">
+            <div className="w-2 h-2 bg-red-500 rounded-full animate-pulse" />
+            <span className="text-[11px] font-bold text-red-400 tracking-wider">RECORDING</span>
+          </div>
+        ) : replayEnabled ? (
+          <div className="flex items-center gap-2 px-2 py-1 bg-cyan-900/20 rounded-md">
+            <Zap size={12} className="text-cyan-400 fill-cyan-400" />
+            <span className="text-[11px] font-bold text-cyan-400 tracking-wider">REPLAY ACTIVE</span>
+          </div>
+        ) : !detectedGame?.detected && (
+          <div className="flex items-center gap-2 px-2 py-1 bg-emerald-900/20 rounded-md">
+            <div className="w-2 h-2 bg-emerald-500 rounded-full" />
+            <span className="text-[11px] font-bold text-emerald-400 tracking-wider">READY</span>
+          </div>
+        )}
+      </div>
+      <div className="flex items-center gap-4">
+        {/* Top-Bar Update Pill */}
+        {updateState === 'available' && (
+          <button
+            onClick={onDownloadUpdate}
+            className="flex items-center gap-2 px-3 py-1 bg-amber-500/20 border border-amber-500/50 hover:bg-amber-500/30 rounded-full text-amber-300 text-[11px] font-bold tracking-wide shadow-[0_0_12px_rgba(245,158,11,0.3)] animate-pulse transition-all cursor-pointer"
+            title="Click to download update"
+          >
+            <ArrowDownToLine size={13} className="text-amber-400" />
+            <span>UPDATE REQUIRED - INSTALL</span>
+          </button>
+        )}
+
+        {updateState === 'downloading' && (
+          <div className="relative flex items-center gap-2 px-3 py-1 bg-blue-900/30 border border-blue-500/40 rounded-full text-blue-300 text-[11px] font-bold tracking-wide overflow-hidden select-none">
+            <div
+              className="absolute inset-0 bg-blue-500/20 transition-all duration-300 pointer-events-none"
+              style={{ width: `${downloadPercent}%` }}
+            />
+            <RefreshCw size={13} className="text-blue-400 animate-spin relative z-10" />
+            <span className="relative z-10">INSTALLING {downloadPercent}%</span>
+          </div>
+        )}
+
+        {updateState === 'downloaded' && (
+          <button
+            onClick={onInstallUpdate}
+            className="flex items-center gap-2 px-3 py-1 bg-emerald-500/20 border border-emerald-500/50 hover:bg-emerald-500/30 rounded-full text-emerald-300 text-[11px] font-bold tracking-wide shadow-[0_0_12px_rgba(16,185,129,0.3)] transition-all cursor-pointer"
+            title="Click to restart and install update"
+          >
+            <RefreshCw size={13} className="text-emerald-400" />
+            <span>RESTART APP</span>
+          </button>
+        )}
+      </div>
+      <div className="flex items-center gap-4">
+        <div className="flex items-center gap-2 text-[#5E626F] text-[12px] font-medium">
+          <span className="px-1.5 py-0.5 bg-[#1A1C23] rounded border border-[#2D3039] text-[#E1E1E1]">F9</span>
+          <span>Clip {replayDurationSec}s</span>
+        </div>
+        <div className="flex items-center gap-2 text-[#5E626F] text-[12px] font-medium">
+          <span className="px-1.5 py-0.5 bg-[#1A1C23] rounded border border-[#2D3039] text-[#E1E1E1]">F8</span>
+          <span>Record</span>
+        </div>
+      </div>
+      <div className="flex items-center gap-3">
+        <a href="https://hyped-rob-run-tracker.pages.dev/clips/" target="_blank" rel="noreferrer" className="text-[#5E626F] hover:text-[#E1E1E1] transition-colors flex items-center gap-1 text-[12px]">
+          <span>/clips/</span><ExternalLink size={14} />
+        </a>
+        {!session ? (
+          <button onClick={onSignIn} className="flex items-center gap-1.5 px-3 py-1 bg-[#FF4655] hover:bg-[#FF4655]/80 text-white rounded-lg text-xs font-semibold transition-colors">
+            <LogIn size={13} /><span>Sign In</span>
+          </button>
+        ) : (
+          <div className="flex items-center gap-2 bg-[#1A1C23] border border-[#2D3039] px-2.5 py-1 rounded-lg">
+            <div className="w-2 h-2 bg-emerald-500 rounded-full" />
+            <span className="text-xs text-white font-medium truncate max-w-[120px]">{session.user.user_metadata?.full_name || session.user.email || 'User'}</span>
+            {isPro ? (
+              <span className="px-1.5 py-0.5 rounded text-[10px] font-extrabold tracking-wider text-black bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 shadow-[0_0_10px_rgba(251,191,36,0.35)]">PRO</span>
+            ) : (
+              <button onClick={onUpgrade} className="px-2 py-0.5 rounded-full text-[10px] font-bold text-amber-300 bg-amber-500/10 border border-amber-500/40 hover:bg-amber-500/20 transition-colors">
+                Upgrade PRO
+              </button>
+            )}
+            {isModerator && (
+              <span className="px-1.5 py-0.2 bg-amber-500/20 border border-amber-500/40 text-amber-400 text-[10px] font-bold rounded">MOD</span>
+            )}
+            <button onClick={onSignOut} className="text-[#5E626F] hover:text-[#FF4655] transition-colors ml-1" title="Sign Out">
+              <LogOut size={14} />
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+
+function LibrarySidebar({ libraryFilter, setLibraryFilter, handleImport, libraryData }: any) {
+  return (
+    <div className="w-[220px] flex-shrink-0 bg-[#060709] border-r border-[#1A1C23] flex flex-col py-4">
+      <div className="px-4 mb-6">
+        <h2 className="text-[11px] font-bold text-[#5E626F] tracking-widest uppercase mb-4">Library</h2>
+        <div className="flex flex-col gap-1">
+          {[
+            { id: 'all', icon: LayoutGrid, label: 'All Clips' },
+            { id: 'drafts', icon: FileVideo, label: 'Drafts' },
+            { id: 'published', icon: Share2, label: 'Published' },
+            { id: 'favorites', icon: Star, label: 'Favorites' }
+          ].map(f => (
+            <button key={f.id} onClick={() => setLibraryFilter(f.id)} className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors ${libraryFilter === f.id ? 'bg-[#1A1C23] text-white' : 'text-[#A1A4B0] hover:bg-[#1A1C23]/50'}`}>
+              <f.icon size={18} /><span className="text-[13px] font-medium">{f.label}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="px-4 mt-4">
+        <button onClick={handleImport} className="w-full flex items-center justify-center gap-2 py-2.5 bg-[#1A1C23] hover:bg-[#252832] border border-[#2D3039] rounded-lg transition-colors text-[13px] font-semibold">
+          <Download size={16} /><span>Import from PC</span>
+        </button>
+      </div>
+      <div className="mt-auto px-4 pb-4">
+        <div className="p-3 bg-[#0D0E12] rounded-xl border border-[#1A1C23]">
+          <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center gap-2 text-[#5E626F]"><HardDrive size={14} /><span className="text-[11px] font-bold uppercase tracking-wider">PC Storage</span></div>
+            <span className="text-[11px] text-[#A1A4B0] font-medium">{libraryData.storageUsedMb} MB</span>
+          </div>
+          <div className="h-1.5 bg-[#1A1C23] rounded-full overflow-hidden">
+            <div className="h-full bg-gradient-to-r from-blue-500 to-indigo-500 transition-all duration-500" style={{ width: `${Math.min(100, (libraryData.storageUsedMb / 5000) * 100)}%` }} />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
+}
+
+export default function App() {
+  const [activeView, setActiveView] = useState<'studio' | 'library' | 'community' | 'settings'>('studio');
+  const [session, setSession] = useState<any>(null);
+  const [isModerator, setIsModerator] = useState(false);
+  const [sources, setSources] = useState<any[]>([]);
+  const [isRecording, setIsRecording] = useState(false);
+  const [selectedSource, setSelectedSource] = useState<any>(null);
+  const [compressedVideo, setCompressedVideo] = useState<any>(null);
+  const [statusMessage, setStatusMessage] = useState<string>("");
+  const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [successBanner, setSuccessBanner] = useState<string | null>(null);
+  const [updateState, setUpdateState] = useState<'idle' | 'available' | 'downloading' | 'downloaded'>('idle');
+  const [downloadPercent, setDownloadPercent] = useState<number>(0);
+  const [updateVersion, setUpdateVersion] = useState<string | null>(null);
+  const [trimmingClip, setTrimmingClip] = useState<any>(null);
+  const [isPro, setIsPro] = useState(false);
+  const [showProModal, setShowProModal] = useState(false);
+  const [captureQuality, setCaptureQuality] = useState<'1080p' | '1440p' | '4k'>('1080p');
+
+  // Replay Buffer state & refs
+  const [replayEnabled, setReplayEnabled] = useState(false);
+  const [replayDurationSec, setReplayDurationSec] = useState<number>(30);
+  const [replayBufferedSec, setReplayBufferedSec] = useState(0);
+
+  const [showWelcome, setShowWelcome] = useState<boolean>(() => {
+    return !localStorage.getItem('hypedrop_seen_welcome') && !localStorage.getItem('hd_guest');
+  });
+  const [isGuest, setIsGuest] = useState<boolean>(() => {
+    return !!localStorage.getItem('hd_guest');
+  });
+  // Library state
+  const [libraryData, setLibraryData] = useState<{ clips: any[], storageUsedMb: number }>({ clips: [], storageUsedMb: 0 });
+  const [libraryFilter, setLibraryFilter] = useState<'all' | 'drafts' | 'published' | 'favorites'>('all');
+  const [isLibraryCollapsed, setIsLibraryCollapsed] = useState(false);
+
+
+  const startTimeRef = useRef<number>(0);
+  const selectedSourceRef = useRef<any>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const streamRef = useRef<MediaStream | null>(null);
+
+  const replayRecorderRef = useRef<MediaRecorder | null>(null);
+  const replayStreamRef = useRef<MediaStream | null>(null);
+  const headerChunkRef = useRef<Blob | null>(null);
+  const rollingChunksRef = useRef<Blob[]>([]);
+  const replayEnabledRef = useRef(false);
+  const replayDurationSecRef = useRef<number>(30);
+  const isRecordingRef = useRef(false);
+
+  const [formData, setFormData] = useState({
+    title: "",
+    discordHandle: localStorage.getItem("discordHandle") || "",
+    region: "EU",
+    mode: "Veterans",
+    category: "Bank Vault",
+    webhookUrl: localStorage.getItem("webhookUrl") || ""
+  });
+  
+  useEffect(() => {
+    refreshLibrary();
+    // Check supabase session if any
+    void (async () => {
+      try {
+        const { data } = await supabase.auth.getSession();
+        if (data?.session) {
+          setSession(data.session);
+          checkModerator(data.session.user.id);
+        }
+      } catch (err) {
+        console.error('Failed to restore Supabase session:', err);
+      }
+    })();
+
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event: any, sess: any) => {
+      setSession(prev => {
+        if (
+          prev?.access_token === sess?.access_token &&
+          prev?.user?.id === sess?.user?.id
+        ) {
+          return prev;
+        }
+        return sess;
+      });
+      if (sess?.user?.id) {
+        checkModerator(sess.user.id);
+      } else {
+        setIsModerator(false);
+      }
+    });
+
+    const handleAuthCallback = async (callbackUrl: string) => {
+      console.log('[AuthCallback]', callbackUrl);
+      try {
+        const url = new URL(callbackUrl);
+        const code = url.searchParams.get('code');
+        if (code) {
+          const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+          if (error) throw error;
+          if (data?.session) {
+            setSession(data.session);
+            setShowWelcome(false);
+            setIsGuest(false);
+            checkModerator(data.session.user.id);
+            localStorage.setItem('hypedrop_seen_welcome', 'true');
+            localStorage.removeItem('hd_guest');
+          }
+        } else if (url.hash) {
+          const hashParams = new URLSearchParams(url.hash.slice(1));
+          const access_token = hashParams.get('access_token');
+          const refresh_token = hashParams.get('refresh_token');
+          if (access_token && refresh_token) {
+            const { data, error } = await supabase.auth.setSession({ access_token, refresh_token });
+            if (error) throw error;
+            if (data?.session) {
+              setSession(data.session);
+              setShowWelcome(false);
+              setIsGuest(false);
+              checkModerator(data.session.user.id);
+              localStorage.setItem('hypedrop_seen_welcome', 'true');
+              localStorage.removeItem('hd_guest');
+            }
+          }
+        }
+      } catch (err) {
+        console.error("Auth callback error:", err);
+      }
+    };
+
+    const cleanupElectronAPI = (window as any).electronAPI?.onAuthCallback ? (window as any).electronAPI.onAuthCallback(handleAuthCallback) : undefined;
+    const cleanupApi = (window as any).api?.onAuthCallback ? (window as any).api.onAuthCallback(handleAuthCallback) : undefined;
+    const cleanupElectronAPI2 = (window as any).electronAPI?.onAuthCallback ? (window as any).electronAPI.onAuthCallback(handleAuthCallback) : undefined;
+    const cleanupApi2 = (window as any).api?.onAuthCallback ? (window as any).api.onAuthCallback(handleAuthCallback) : undefined;
+
+    window.electronAPI.getSources().then(sources => {
+      setSources(sources);
+      if (sources.length > 0) {
+        setSelectedSource(sources[0]);
+        selectedSourceRef.current = sources[0];
+      }
+    });
+
+    window.electronAPI.onRecordingStatus((status: boolean) => {
+      if (status) startRecording();
+      else stopRecording();
+    });
+
+    const handleUpdaterStatus = (status: { state: 'idle' | 'available' | 'downloading' | 'downloaded'; version?: string; percent?: number }) => {
+      if (status.state) setUpdateState(status.state);
+      if (typeof status.percent === 'number') setDownloadPercent(status.percent);
+      if (status.version) setUpdateVersion(status.version);
+    };
+
+    const cleanupUpdate = window.electronAPI?.onUpdaterStatus 
+      ? window.electronAPI.onUpdaterStatus(handleUpdaterStatus)
+      : (window.electronAPI?.onUpdateStatus ? window.electronAPI.onUpdateStatus((s: any) => {
+          if (s.state === 'ready') setUpdateState('downloaded');
+          else if (s.state) setUpdateState(s.state);
+          if (s.percent) setDownloadPercent(s.percent);
+          if (s.version) setUpdateVersion(s.version);
+        }) : () => {});
+
+    if (import.meta.env.DEV) {
+      (window as any).__testUpdater = (state: 'idle' | 'available' | 'downloading' | 'downloaded', percent = 0) => {
+        setUpdateState(state);
+        setDownloadPercent(percent);
+        console.log('[TestUpdater] set state:', state, percent);
+      };
+
+      const handleKeyDown = (e: KeyboardEvent) => {
+        if (e.ctrlKey && e.shiftKey && e.code === 'KeyU') {
+          e.preventDefault();
+          setUpdateState(prev => {
+            if (prev === 'idle') return 'available';
+            if (prev === 'available') {
+              setDownloadPercent(64);
+              return 'downloading';
+            }
+            if (prev === 'downloading') return 'downloaded';
+            return 'idle';
+          });
+        }
+      };
+      window.addEventListener('keydown', handleKeyDown);
+
+      var cleanupDevUpdater = () => {
+        window.removeEventListener('keydown', handleKeyDown);
+      };
+    } else {
+      var cleanupDevUpdater = () => {};
+    }
+
+    const cleanupReplayHotkey = window.electronAPI.onSaveReplayHotkey(() => {
+      saveReplayBuffer();
+    });
+
+    return () => {
+      cleanupUpdate();
+      cleanupReplayHotkey();
+      cleanupElectronAPI?.();
+      cleanupApi?.();
+      cleanupElectronAPI2?.();
+      cleanupApi2?.();
+      authListener?.subscription?.unsubscribe();
+      stopReplayBuffer();
+      cleanupDevUpdater();
+    };
+  }, []);
+
+  useEffect(() => {
+    const userId = session?.user?.id;
+    if (!userId) {
+      setIsPro(false);
+      return;
+    }
+
+    let cancelled = false;
+    void (async () => {
+      try {
+        const { data } = await supabase
+          .from('subscriptions')
+          .select('tier, status')
+          .eq('user_id', userId)
+          .maybeSingle();
+        if (!cancelled) {
+          setIsPro(data?.tier === 'pro' && data?.status === 'active');
+        }
+      } catch (err) {
+        console.error('Failed to load subscription tier:', err);
+        if (!cancelled) setIsPro(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [session]);
+
+  useEffect(() => {
+    // Poll game detection every 15000ms
+    const gameInterval = setInterval(async () => {
+      try {
+        const res = await window.electronAPI?.detectGame?.();
+        if (res) setDetectedGame(res);
+      } catch (e) {}
+    }, 15000);
+    Promise.resolve(window.electronAPI?.detectGame?.())
+      .then(res => { if (res) setDetectedGame(res); })
+      .catch(() => {});
+    return () => clearInterval(gameInterval);
+  }, []);
+
+  useEffect(() => {
+    replayEnabledRef.current = replayEnabled;
+    replayDurationSecRef.current = replayDurationSec;
+
+    if (replayEnabled && !isRecording) {
+      startReplayBuffer();
+    } else {
+      stopReplayBuffer();
+    }
+
+    return () => {
+      stopReplayBuffer();
+    };
+  }, [replayEnabled, replayDurationSec, isRecording, captureQuality]);
+
+  useEffect(() => {
+    selectedSourceRef.current = selectedSource;
+  }, [selectedSource]);
+
+  async function checkModerator(userId: string) {
+    try {
+      const { data, error } = await supabase
+        .from('moderators')
+        .select('user_id')
+        .eq('user_id', userId)
+        .maybeSingle();
+      if (!error && data) {
+        setIsModerator(true);
+      } else {
+        setIsModerator(false);
+      }
+    } catch {
+      setIsModerator(false);
+    }
+  }
+
+  async function handleSignOut() {
+    try {
+      await supabase.auth.signOut();
+    } catch (err) {
+      console.error('Failed to sign out from Supabase:', err);
+    }
+    setSession(null);
+    setIsModerator(false);
+    setIsPro(false);
+    localStorage.removeItem('hd_guest');
+    setShowWelcome(true);
+  }
+
+  async function refreshLibrary() {
+    const data = await window.electronAPI.listLibrary();
+    setLibraryData(data);
+  }
+
+  async function startReplayBuffer() {
+    stopReplayBuffer();
+    const source = selectedSourceRef.current;
+    if (!source) return;
+
+    try {
+      const dimensions = captureQuality === '4k'
+        ? { width: 3840, height: 2160 }
+        : captureQuality === '1440p'
+          ? { width: 2560, height: 1440 }
+          : { width: 1920, height: 1080 };
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { mandatory: { chromeMediaSource: "desktop", chromeMediaSourceId: source.id } } as any,
+        video: {
+          mandatory: {
+            chromeMediaSource: "desktop",
+            chromeMediaSourceId: source.id,
+            minWidth: dimensions.width,
+            maxWidth: dimensions.width,
+            minHeight: dimensions.height,
+            maxHeight: dimensions.height,
+            minFrameRate: 60,
+            maxFrameRate: 60
+          }
+        } as any
+      }).catch(async () => {
+        return await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: {
+            mandatory: {
+              chromeMediaSource: "desktop",
+              chromeMediaSourceId: source.id,
+              minWidth: dimensions.width,
+              maxWidth: dimensions.width,
+              minHeight: dimensions.height,
+              maxHeight: dimensions.height,
+              minFrameRate: 60,
+              maxFrameRate: 60
+            }
+          } as any
+        });
+      });
+
+      if (stream.getVideoTracks().length === 0) {
+        stream.getTracks().forEach(t => t.stop());
+        return;
+      }
+
+      replayStreamRef.current = stream;
+      headerChunkRef.current = null;
+      rollingChunksRef.current = [];
+      setReplayBufferedSec(0);
+
+      const hasAudio = stream.getAudioTracks().length > 0;
+      const candidates = hasAudio
+        ? ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp9', 'video/webm;codecs=h264', 'video/webm']
+        : ['video/webm;codecs=vp9', 'video/webm;codecs=h264', 'video/webm'];
+      const mimeType = candidates.find((t) => MediaRecorder.isTypeSupported(t)) || '';
+      const videoBitsPerSecond = captureQuality === '4k' ? 24_000_000 : captureQuality === '1440p' ? 16_000_000 : 8_000_000;
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType, videoBitsPerSecond }) : new MediaRecorder(stream, { videoBitsPerSecond });
+      replayRecorderRef.current = recorder;
+
+      recorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) {
+          if (!headerChunkRef.current) {
+            headerChunkRef.current = e.data;
+          } else {
+            rollingChunksRef.current.push(e.data);
+            const maxChunks = replayDurationSecRef.current;
+            while (rollingChunksRef.current.length > maxChunks) {
+              rollingChunksRef.current.shift();
+            }
+          }
+          const buffered = Math.min(rollingChunksRef.current.length, replayDurationSecRef.current);
+          setReplayBufferedSec(buffered);
+        }
+      playCaptureChime();
+      };
+
+      recorder.start(1000);
+    } catch (err: any) {
+      console.error("Failed to start replay buffer:", err);
+    }
+  }
+
+  function stopReplayBuffer() {
+    if (replayRecorderRef.current && replayRecorderRef.current.state !== "inactive") {
+      try {
+        replayRecorderRef.current.stop();
+      } catch {}
+    }
+    replayRecorderRef.current = null;
+    if (replayStreamRef.current) {
+      replayStreamRef.current.getTracks().forEach(t => t.stop());
+      replayStreamRef.current = null;
+    }
+    setReplayBufferedSec(0);
+  }
+
+  async function saveReplayBuffer() {
+    if (!replayEnabledRef.current) return;
+    if (isRecordingRef.current) return;
+    if (!headerChunkRef.current || rollingChunksRef.current.length === 0) {
+      setErrorBanner("Replay buffer not ready yet (buffering...)");
+      return;
+    }
+
+    try {
+      playF8Chime('start');
+      const mimeType = replayRecorderRef.current?.mimeType || 'video/webm';
+      const blob = new Blob([headerChunkRef.current, ...rollingChunksRef.current], { type: mimeType });
+
+  const playCaptureChime = () => {
+    try {
+      const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
+      const now = audioCtx.currentTime;
+
+      const playTone = (freq: number, start: number) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0, start);
+        gain.gain.linearRampToValueAtTime(0.2, start + 0.03);
+        gain.gain.linearRampToValueAtTime(0, start + 0.15);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(start);
+        osc.stop(start + 0.16);
+      };
+
+      playTone(523.25, now);     // C5
+      playTone(659.25, now + 0.1); // E5
+      playTone(783.99, now + 0.2); // G5
+    } catch (e) {}
+  };
+      if (blob.size < 1000) {
+        setErrorBanner("Replay buffer too small");
+        return;
+      }
+
+      const duration = rollingChunksRef.current.length;
+      setStatusMessage("SAVING REPLAY...");
+      const array = Array.from(new Uint8Array(await blob.arrayBuffer()));
+
+      const result = await window.electronAPI.saveVideo({
+        buffer: array,
+        fileName: "replay_" + Date.now() + ".webm",
+        duration
+      });
+
+      playCaptureChime();
+
+      window.electronAPI.notifyReplaySaved(duration);
+
+      setStatusMessage("COMPRESSING REPLAY...");
+      const compressed = await window.electronAPI.compressVideo({
+        inputPath: result.filePath,
+        outputPath: result.filePath.replace(".webm", ".mp4"),
+        duration: result.duration
+      });
+
+      const libraryEntry = await window.electronAPI.saveClip({
+        filePath: compressed.path,
+        title: `Replay ${new Date().toLocaleTimeString()}`,
+        durationSec: Math.round(duration),
+        source: 'replay'
+      });
+      
+      setCompressedVideo({ ...compressed, libraryId: libraryEntry.id });
+      setStatusMessage("READY TO PREVIEW & PUBLISH");
+      refreshLibrary();
+      setActiveView('studio');
+    } catch (err: any) {
+      setErrorBanner("Error saving replay: " + (err?.message || String(err)));
+      setStatusMessage("");
+    }
+  }
+
+  const playF8Chime = (type: 'start' | 'stop') => {
+    const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
+    const now = audioCtx.currentTime;
+
+    const playNote = (freq: number, time: number) => {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0, time);
+      gain.gain.linearRampToValueAtTime(0.15, time + 0.02);
+      gain.gain.linearRampToValueAtTime(0, time + 0.09);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(time);
+      osc.stop(time + 0.1);
+    };
+
+    if (type === 'start') {
+      playNote(587.33, now);
+      playNote(880, now + 0.1);
+    } else {
+      playNote(880, now);
+      playNote(587.33, now + 0.1);
+    }
+  };
+
+  useEffect(() => {
+    selectedSourceRef.current = selectedSource;
+  }, [selectedSource]);
+
+
+  async function startRecording() {
+    playF8Chime('start');
+    window.electronAPI.sendRecordingStarted();
+    setErrorBanner(null);
+    setStatusMessage("RECORDING...");
+    startTimeRef.current = Date.now();
+    const source = selectedSourceRef.current;
+    if (!source) {
+      setErrorBanner("No source selected");
+      return;
+    }
+    try {
+      const dimensions = captureQuality === '4k'
+        ? { width: 3840, height: 2160 }
+        : captureQuality === '1440p'
+          ? { width: 2560, height: 1440 }
+          : { width: 1920, height: 1080 };
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { mandatory: { chromeMediaSource: "desktop", chromeMediaSourceId: source.id } } as any,
+        video: {
+          mandatory: {
+            chromeMediaSource: "desktop",
+            chromeMediaSourceId: source.id,
+            minWidth: dimensions.width,
+            maxWidth: dimensions.width,
+            minHeight: dimensions.height,
+            maxHeight: dimensions.height,
+            minFrameRate: 60,
+            maxFrameRate: 60
+          }
+        } as any
+      }).catch(async () => {
+        return await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: {
+            mandatory: {
+              chromeMediaSource: "desktop",
+              chromeMediaSourceId: source.id,
+              minWidth: dimensions.width,
+              maxWidth: dimensions.width,
+              minHeight: dimensions.height,
+              maxHeight: dimensions.height,
+              minFrameRate: 60,
+              maxFrameRate: 60
+            }
+          } as any
+        });
+      });
+      
+      if (stream.getVideoTracks().length === 0) {
+        setErrorBanner("No video track found");
+        stream.getTracks().forEach(t => t.stop());
+        return;
+      }
+      
+      streamRef.current = stream;
+      chunksRef.current = [];
+      const hasAudio = stream.getAudioTracks().length > 0;
+      const candidates = hasAudio
+        ? ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp9', 'video/webm;codecs=h264', 'video/webm']
+        : ['video/webm;codecs=vp9', 'video/webm;codecs=h264', 'video/webm'];
+      const mimeType = candidates.find((t) => MediaRecorder.isTypeSupported(t)) || '';
+      const videoBitsPerSecond = captureQuality === '4k' ? 24_000_000 : captureQuality === '1440p' ? 16_000_000 : 8_000_000;
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType, videoBitsPerSecond }) : new MediaRecorder(stream, { videoBitsPerSecond });
+      mediaRecorderRef.current = recorder;
+      
+      recorder.ondataavailable = (e) => { if (e.data.size > 0) chunksRef.current.push(e.data); };
+      
+      recorder.onstop = async () => {
+        stream.getTracks().forEach(t => t.stop());
+        streamRef.current = null;
+        
+        if (chunksRef.current.length > 0) {
+          const blob = new Blob(chunksRef.current, { type: "video/webm" });
+          if (blob.size > 1000) {
+            try {
+              setStatusMessage("SAVING RAW CAPTURE...");
+              const array = Array.from(new Uint8Array(await blob.arrayBuffer()));
+              const duration = (Date.now() - startTimeRef.current) / 1000;
+              
+              const result = await window.electronAPI.saveVideo({ 
+                buffer: array, 
+                fileName: "raw_" + Date.now() + ".webm",
+                duration 
+              });
+              
+              playCaptureChime();
+              
+              setStatusMessage("COMPRESSING...");
+              const compressed = await window.electronAPI.compressVideo({ 
+                inputPath: result.filePath, 
+                outputPath: result.filePath.replace(".webm", ".mp4"),
+                duration: result.duration
+              });
+
+              const libraryEntry = await window.electronAPI.saveClip({
+                filePath: compressed.path,
+                title: `Capture ${new Date().toLocaleTimeString()}`,
+                durationSec: Math.round(duration),
+                source: 'capture'
+              });
+
+              setCompressedVideo({ ...compressed, libraryId: libraryEntry.id });
+              setStatusMessage("READY TO PREVIEW & PUBLISH");
+              refreshLibrary();
+              setActiveView('studio');
+            } catch (err: any) {
+              setErrorBanner("Error: " + (err?.message || String(err)));
+              setStatusMessage("");
+            }
+          } else {
+            setErrorBanner("Recording failed: Validation checks failed.");
+            setStatusMessage("");
+          }
+        }
+      };
+      
+      recorder.start(500);
+      isRecordingRef.current = true;
+      setIsRecording(true);
+    } catch (err: any) {
+      setErrorBanner("Failed to start recording: " + err.message);
+      isRecordingRef.current = false;
+      setIsRecording(false);
+    }
+  }
+
+  function toggleRecording() {
+    if (isRecording) {
+      stopRecording();
+    } else {
+      startRecording();
+    }
+
+    function selectCaptureQuality(quality: '1080p' | '1440p' | '4k') {
+      if (quality !== '1080p' && !isPro) {
+        setShowProModal(true);
+        return;
+      }
+      setCaptureQuality(quality);
+    }
+  }
+
+  function stopRecording() {
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+      playF8Chime('stop');
+      window.electronAPI.sendRecordingStopped();
+      mediaRecorderRef.current.stop();
+      isRecordingRef.current = false;
+      setIsRecording(false);
+    }
+  }
+
+  async function handlePublish() {
+    localStorage.setItem("discordHandle", formData.discordHandle);
+    localStorage.setItem("webhookUrl", formData.webhookUrl);
+    setErrorBanner(null);
+    setSuccessBanner(null);
+    try {
+      await window.electronAPI.publishClip({ 
+        filePath: compressedVideo.path, 
+        fileName: "clip.mp4", 
+        clipId: compressedVideo.libraryId,
+        ...formData 
+      });
+      setSuccessBanner("Published to HypeDrop & Discord!");
+      refreshLibrary();
+          detectedGame={detectedGame}
+    } catch (err: any) {
+      setErrorBanner("Publishing failed: " + err.message);
+    }
+  }
+
+  async function handleImport() {
+    const entry = await window.electronAPI.importClip();
+    if (entry) {
+      refreshLibrary();
+      setCompressedVideo({ path: entry.filePath, size: 0, libraryId: entry.id });
+      setFormData({ ...formData, title: entry.title });
+      setActiveView('studio');
+    }
+  }
+
+  async function toggleFavorite(id: string) {
+    await window.electronAPI.toggleFavorite(id);
+    refreshLibrary();
+  }
+
+  async function deleteClip(id: string) {
+    if (confirm("Are you sure you want to delete this clip?")) {
+      await window.electronAPI.deleteClip(id);
+      if (compressedVideo?.libraryId === id) setCompressedVideo(null);
+      refreshLibrary();
+    }
+  }
+
+  const filteredClips = libraryData.clips.filter(clip => {
+    if (libraryFilter === 'favorites') return clip.favorite;
+    if (libraryFilter === 'published') return !!clip.publishedUrl;
+    if (libraryFilter === 'drafts') return !clip.publishedUrl;
+    return true;
+  }).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+  if (showWelcome) {
+    return (
+      <WelcomeScreen 
+        onGetStarted={() => {
+          localStorage.setItem('hypedrop_seen_welcome', 'true');
+          localStorage.setItem('hd_guest', '1');
+          setShowWelcome(false);
+        }} 
+      />
+    );
+  }
+
+  return (
+    <div className="flex h-screen w-screen bg-[#0D0E12] text-white overflow-hidden select-none pt-8">
+      <div className="absolute top-0 left-0 right-0 h-8 z-50 flex items-center justify-between px-3" style={{ WebkitAppRegion: 'drag' } as any}>
+        <div className="flex items-center gap-2 text-xs font-semibold text-[#5E626F]">HypeDrop Studio</div>
+        <div className="flex items-center gap-2" style={{ WebkitAppRegion: 'no-drag' } as any}>
+          {/* Window controls or titlebar buttons if needed */}
+        </div>
+      </div>
+      <LeftRail activeView={activeView} setActiveView={setActiveView} handleImport={handleImport} />
+      <div className="flex-1 flex flex-col min-w-0">
+        <TopBar 
+          isRecording={isRecording} 
+          replayEnabled={replayEnabled} 
+          replayDurationSec={replayDurationSec} 
+          session={session} 
+          isModerator={isModerator} 
+          isPro={isPro}
+          onUpgrade={() => setShowProModal(true)}
+          updateState={updateState}
+          downloadPercent={downloadPercent}
+          onDownloadUpdate={async () => {
+            setUpdateState('downloading');
+            setDownloadPercent(0);
+            try {
+              await window.electronAPI?.downloadUpdate?.();
+            } catch (e) {
+              console.error('Download update error:', e);
+            }
+          }}
+          onInstallUpdate={() => {
+            window.electronAPI?.installUpdate?.();
+          }}
+          onSignIn={() => {
+            localStorage.removeItem('hd_guest');
+            localStorage.removeItem('hypedrop_seen_welcome');
+            setShowWelcome(true);
+          }} 
+          onSignOut={handleSignOut} 
+        />
+        <div className="flex-1 overflow-y-auto p-6">
+          {activeView === 'studio' && (
+            <div className="max-w-4xl mx-auto space-y-6">
+              <div className="p-4 rounded-lg bg-gray-900">
+                {errorBanner && <div className="bg-red-900 text-white p-2 rounded mb-2">{errorBanner}</div>}
+                {successBanner && <div className="bg-emerald-900 text-white p-2 rounded mb-2">{successBanner}</div>}
+                <p className="mb-4">Status: {isRecording ? "RECORDING (F8 to Stop)" : (statusMessage || "READY (F8 to Start)")}</p>
+                <button onClick={toggleRecording} className={isRecording ? "bg-red-600 px-4 py-2 rounded" : "bg-blue-600 px-4 py-2 rounded"}>
+                  {isRecording ? "Stop Recording (F8)" : "Start Recording"}
+                </button>
+                <div className="mt-4 flex items-center gap-2">
+                  <span className="text-xs font-semibold text-gray-400 mr-1">Capture quality</span>
+                  {([
+                    { value: '1080p', label: '1080p 60fps' },
+                    { value: '1440p', label: '1440p 60fps PRO' },
+                    { value: '4k', label: '4K 60fps PRO' }
+                  ] as const).map(option => (
+                    <button
+                      key={option.value}
+                      onClick={() => selectCaptureQuality(option.value)}
+                      className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-colors ${captureQuality === option.value ? 'bg-cyan-600 text-white' : 'bg-gray-800 text-gray-300 hover:bg-gray-700'}`}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="p-4 rounded-lg bg-gray-900 mt-4 border border-gray-800">
+                <div className="flex items-center justify-between mb-3">
+                  <div className="flex items-center gap-2">
+                  {filteredClips.map(clip => (
+                    <div key={clip.id} className="bg-[#1A1C23] border border-[#2D3039] rounded-xl overflow-hidden p-3 flex flex-col gap-2">
+                      <div className="aspect-video bg-black rounded-lg overflow-hidden relative group">
+                        <div className="w-full h-full bg-[#0d0f14] flex items-center justify-center">
+                          <Play size={20} className="text-[#5E626F]" />
+                        </div>
+                        <button onClick={() => toggleFavorite(clip.id)} className={`absolute top-2 right-2 p-1.5 rounded-lg bg-black/60 backdrop-blur-sm transition-colors ${clip.favorite ? 'text-yellow-400' : 'text-white/60 hover:text-white'}`}>
+                          <Star size={16} fill={clip.favorite ? 'currentColor' : 'none'} />
+                        </button>
+                      </div>
+                      <div>
+                        <h3 className="font-semibold text-sm truncate text-white">{clip.title || 'Untitled Clip'}</h3>
+                        <p className="text-[11px] text-[#5E626F]">{new Date(clip.createdAt).toLocaleDateString()}</p>
+                      </div>
+                      <div className="flex items-center gap-1.5 mt-auto pt-2 border-t border-[#2D3039]">
+                        <button onClick={() => setTrimmingClip(clip)} className="px-2.5 py-1.5 bg-[#252832] hover:bg-[#2D3039] rounded-lg text-xs font-medium transition-colors flex items-center gap-1 text-cyan-400" title="Trim Clip">
+                          <Scissors size={14} /><span>Trim</span>
+                        </button>
+                        <button onClick={() => { setCompressedVideo({ path: clip.filePath, size: clip.size || 0, libraryId: clip.id }); setActiveView('studio'); }} className="flex-1 py-1.5 bg-[#252832] hover:bg-[#2D3039] rounded-lg text-xs font-medium transition-colors">Studio</button>
+                        {clip.publishedUrl && (
+                          <button
+                            onClick={() => {
+                              navigator.clipboard.writeText(clip.publishedUrl);
+                              setSuccessBanner('Published link copied to clipboard!');
+                              setTimeout(() => setSuccessBanner(null), 2500);
+                            }}
+                            className="p-1.5 bg-[#252832] hover:bg-cyan-900/40 text-cyan-400 rounded-lg transition-colors"
+                            title="Copy Link"
+                          >
+                            <Share2 size={16} />
+                          </button>
+                        )}
+                        <button onClick={() => deleteClip(clip.id)} className="p-1.5 bg-[#252832] hover:bg-red-900/40 text-red-400 rounded-lg transition-colors"><Trash2 size={16} /></button>
+                      </div>
+                    </div>
+                  ))}
+                    <span className="text-lg font-semibold text-white">⚡ Replay Buffer</span>
+                    <span className="text-xs px-2 py-0.5 rounded bg-gray-800 text-gray-300">
+                      {replayEnabled ? (replayBufferedSec >= replayDurationSec ? `${replayDurationSec}s ready` : `Buffering: ${replayBufferedSec}s / ${replayDurationSec}s`) : "OFF"}
+                    </span>
+                  </div>
+                  <label className="relative inline-flex items-center cursor-pointer">
+                    <input 
+                      type="checkbox" 
+                      checked={replayEnabled} 
+                      onChange={e => setReplayEnabled(e.target.checked)} 
+                      className="sr-only peer"
+                    />
+                    <div className="w-11 h-6 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-cyan-600"></div>
+                  </label>
+                </div>
+
+                <div className="flex items-center justify-between gap-4">
+                  <div className="flex gap-2">
+                    {([15, 30, 60, 120, 300] as const).map(sec => (
+                      <button
+                        key={sec}
+                        onClick={() => {
+                          if ((sec === 120 || sec === 300) && !isPro) {
+                            setShowProModal(true);
+                            return;
+                          }
+                          setReplayDurationSec(sec);
+                        }}
+                        className={`px-3 py-1 text-sm rounded ${replayDurationSec === sec ? 'bg-cyan-600 text-white font-bold' : 'bg-gray-800 text-gray-300 hover:bg-gray-700'}`}
+                      >
+                        {sec === 120 ? '2m' : sec === 300 ? '5m' : `${sec}s`}
+                        {(sec === 120 || sec === 300) && <span className="ml-1 text-[9px] text-amber-300">PRO</span>}
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    onClick={saveReplayBuffer}
+                    disabled={!replayEnabled || replayBufferedSec === 0}
+                    className={`px-4 py-2 rounded text-sm font-semibold flex items-center gap-2 ${replayEnabled && replayBufferedSec > 0 ? 'bg-cyan-600 hover:bg-cyan-500 text-white shadow-[0_0_12px_rgba(0,255,200,0.3)]' : 'bg-gray-800 text-gray-500 cursor-not-allowed'}`}
+                  >
+                    <span>⚡ Save Last {replayDurationSec}s [F9]</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeView === 'library' && (
+            <div className="max-w-6xl mx-auto flex gap-6">
+              <LibrarySidebar libraryFilter={libraryFilter} setLibraryFilter={setLibraryFilter} handleImport={handleImport} libraryData={libraryData} />
+              <div className="flex-1">
+                {successBanner && <div className="bg-emerald-900 text-white p-2 rounded mb-3">{successBanner}</div>}
+                <div className="grid grid-cols-3 gap-4">
+                  {filteredClips.map(clip => (
+                    <div key={clip.id} className="bg-[#1A1C23] border border-[#2D3039] rounded-xl overflow-hidden p-3 flex flex-col gap-2">
+                      <div className="aspect-video bg-black rounded-lg overflow-hidden relative group">
+                        <div className="w-full h-full bg-[#0d0f14] flex items-center justify-center">
+                          <Play size={20} className="text-[#5E626F]" />
+                        </div>
+                        <button onClick={() => toggleFavorite(clip.id)} className={`absolute top-2 right-2 p-1.5 rounded-lg bg-black/60 backdrop-blur-sm transition-colors ${clip.favorite ? 'text-yellow-400' : 'text-white/60 hover:text-white'}`}>
+                          <Star size={16} fill={clip.favorite ? 'currentColor' : 'none'} />
+                        </button>
+                      </div>
+                      <div>
+                        <h3 className="font-semibold text-sm truncate text-white">{clip.title || 'Untitled Clip'}</h3>
+                        <p className="text-[11px] text-[#5E626F]">{new Date(clip.createdAt).toLocaleDateString()}</p>
+                      </div>
+                      <div className="flex items-center gap-2 mt-auto pt-2 border-t border-[#2D3039]">
+                        <button onClick={() => setTrimmingClip(clip)} className="p-1.5 bg-[#252832] hover:bg-[#2D3039] rounded-lg text-cyan-400 transition-colors" title="Trim Clip">
+                          <Scissors size={16} />
+                        </button>
+                        <button onClick={() => { setCompressedVideo({ path: clip.filePath, size: clip.size || 0, libraryId: clip.id }); setActiveView('studio'); }} className="flex-1 py-1.5 bg-[#252832] hover:bg-[#2D3039] rounded-lg text-xs font-medium transition-colors">Open in Studio</button>
+                        {clip.publishedUrl && (
+                          <button
+                            onClick={() => {
+                              navigator.clipboard.writeText(clip.publishedUrl);
+                              setSuccessBanner('Published link copied to clipboard!');
+                              setTimeout(() => setSuccessBanner(null), 2500);
+                            }}
+                            className="p-1.5 bg-[#252832] hover:bg-cyan-900/40 text-cyan-400 rounded-lg transition-colors"
+                            title="Copy Link"
+                          >
+                            <Share2 size={16} />
+                          </button>
+                        )}
+                        <button onClick={() => deleteClip(clip.id)} className="p-1.5 bg-[#252832] hover:bg-red-900/40 text-red-400 rounded-lg transition-colors"><Trash2 size={16} /></button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeView === 'community' && (
+            <CommunityFeed session={session} isModerator={isModerator} />
+          )}
+
+          
+      {trimmingClip && (
+        <ClipTrimmer
+          clip={trimmingClip}
+          onClose={() => setTrimmingClip(null)}
+          onTrimmed={() => {
+            refreshLibrary();
+            setSuccessBanner('Clip trimmed successfully!');
+            setTimeout(() => setSuccessBanner(null), 3000);
+          }}
+        />
+      )}
+
+          {activeView === 'settings' && (
+            <div className="max-w-2xl mx-auto space-y-6">
+              <h2 className="text-xl font-bold">Settings</h2>
+              <div className="p-4 bg-[#1A1C23] rounded-xl border border-[#2D3039]">
+                <h3 className="font-semibold text-sm mb-1">App Version & Updates</h3>
+                <p className="text-xs text-[#5E626F] mb-3">Current Version: v1.3.4</p>
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={async () => {
+                      try {
+                        await window.electronAPI?.checkForUpdates?.();
+                      } catch (e) {
+                        console.error('Check for updates error:', e);
+                      }
+                    }}
+                    className="px-4 py-2 bg-cyan-600 hover:bg-cyan-500 rounded-lg text-xs font-semibold text-white transition-all cursor-pointer"
+                  >
+                    Check for Updates
+                  </button>
+                  {updateState === 'available' && (
+                    <span className="text-xs text-amber-400 font-medium">Update Available! Click update pill in Top Bar.</span>
+                  )}
+                  {updateState === 'idle' && (
+                    <span className="text-xs text-emerald-400 font-medium">App is up to date.</span>
+                  )}
+                </div>
+              </div>
+              <div className="p-4 bg-[#1A1C23] rounded-xl border border-[#2D3039] space-y-4">
+                <div>
+                  <h3 className="font-semibold text-sm mb-1">Discord Handle</h3>
+                  <input type="text" value={formData.discordHandle} onChange={e => { setFormData({...formData, discordHandle: e.target.value}); localStorage.setItem("discordHandle", e.target.value); }} className="w-full bg-[#0D0E12] border border-[#2D3039] rounded-lg p-2 text-sm text-white" />
+                </div>
+                <div>
+                  <h3 className="font-semibold text-sm mb-1">Webhook URL</h3>
+                  <input type="text" value={formData.webhookUrl} onChange={e => { setFormData({...formData, webhookUrl: e.target.value}); localStorage.setItem("webhookUrl", e.target.value); }} className="w-full bg-[#0D0E12] border border-[#2D3039] rounded-lg p-2 text-sm text-white" />
+                </div>
+              </div>
+              <div className="p-4 bg-[#1A1C23] rounded-xl border border-[#2D3039]">
+                <h3 className="font-semibold text-sm mb-1">Application Control</h3>
+                <p className="text-xs text-[#5E626F] mb-3">Close the application completely and exit system tray.</p>
+                <button onClick={() => window.electronAPI?.quitApp?.()} className="px-4 py-2 bg-[#FF4655] hover:bg-[#FF4655]/80 text-white rounded-lg text-xs font-semibold">Quit HypeDrop</button>
+              </div>
+
+            </div>
+          )}
+        </div>
+        {showProModal && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm p-6" onClick={() => setShowProModal(false)}>
+            <div className="w-full max-w-xl rounded-2xl border border-[#343844] bg-[#111318] shadow-2xl p-6" onClick={e => e.stopPropagation()}>
+              <div className="flex items-start justify-between mb-5">
+                <div>
+                  <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-black tracking-widest text-white bg-gradient-to-r from-amber-400 via-orange-500 to-fuchsia-500 mb-2">PRO</span>
+                  <h2 className="text-xl font-bold">HypeDrop Pro</h2>
+                  <p className="text-sm text-[#8B909D] mt-1">Capture every moment at the quality it deserves.</p>
+                </div>
+                <button onClick={() => setShowProModal(false)} className="text-[#8B909D] hover:text-white text-xl" aria-label="Close">×</button>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-xl border border-[#2D3039] bg-[#0D0E12] p-4">
+                  <h3 className="font-semibold mb-3">Free</h3>
+                  <ul className="space-y-2 text-sm text-[#A1A4B0]">
+                    <li>1080p 60fps capture</li>
+                    <li>60-second replay buffer</li>
+                    <li>Standard encoding</li>
+                  </ul>
+                </div>
+                <div className="rounded-xl border border-amber-500/40 bg-gradient-to-b from-amber-500/10 to-[#0D0E12] p-4">
+                  <h3 className="font-semibold mb-3 text-amber-300">Pro</h3>
+                  <ul className="space-y-2 text-sm text-[#D4D7DE]">
+                    <li>1440p / 4K 60fps capture</li>
+                    <li>High-bitrate encoding</li>
+                    <li>2-minute / 5-minute replay buffers</li>
+                  </ul>
+                </div>
+              </div>
+              <div className="mt-5 flex items-center justify-between gap-4">
+                <span className="text-lg font-bold text-white">$4.99 <span className="text-sm font-normal text-[#8B909D]">/ month</span></span>
+                <button onClick={() => setShowProModal(false)} className="px-5 py-2.5 rounded-lg bg-gradient-to-r from-amber-500 to-fuchsia-500 text-white font-semibold hover:brightness-110 transition">Upgrade to HypeDrop Pro</button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

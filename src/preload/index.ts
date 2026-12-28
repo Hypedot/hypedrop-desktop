@@ -1,0 +1,39 @@
+import { contextBridge, ipcRenderer } from 'electron';
+
+contextBridge.exposeInMainWorld('electronAPI', {
+  detectGame: () => ipcRenderer.invoke('game:detect'),
+  trimClip: (data: { inputPath: string; startSec: number; endSec: number }) => ipcRenderer.invoke('clip:trim', data),
+  getSources: () => ipcRenderer.invoke('get-sources'),
+  compressVideo: (data: any) => ipcRenderer.invoke('compress-video', data),
+  saveVideo: (data: any) => ipcRenderer.invoke('save-video', data),
+  onRecordingStatus: (callback: (isRecording: boolean) => void) => ipcRenderer.on('recording-status', (_, data) => callback(data)),
+  checkForUpdates: () => ipcRenderer.invoke('updater:check'),
+  downloadUpdate: () => ipcRenderer.invoke('updater:download'),
+  installUpdate: () => ipcRenderer.send('updater:install'),
+  onUpdaterStatus: (callback: (status: { state: 'idle' | 'available' | 'downloading' | 'downloaded'; version?: string; percent?: number; message?: string }) => void) => {
+    const handler = (_: any, status: any) => callback(status);
+    ipcRenderer.on('update:status', handler);
+    return () => ipcRenderer.removeListener('update:status', handler);
+  },
+  sendRecordingStarted: () => ipcRenderer.send('recording:started'),
+  sendRecordingStopped: () => ipcRenderer.send('recording:stopped'),
+  installUpdateNow: () => ipcRenderer.send('update:install-now'),
+  publishClip: (data: any) => ipcRenderer.invoke('publish-clip', data),
+  listLibrary: () => ipcRenderer.invoke('library:list'),
+  saveClip: (data: any) => ipcRenderer.invoke('library:save-clip', data),
+  toggleFavorite: (id: string) => ipcRenderer.invoke('library:toggle-favorite', id),
+  deleteClip: (id: string) => ipcRenderer.invoke('library:delete', id),
+  importClip: () => ipcRenderer.invoke('library:import-dialog'),
+  onSaveReplayHotkey: (callback: () => void) => {
+    const handler = () => callback();
+    ipcRenderer.on('hotkey:save-replay', handler);
+    return () => ipcRenderer.removeListener('hotkey:save-replay', handler);
+  },
+  startOAuth: (url: string) => ipcRenderer.invoke('auth:start-oauth', url),
+  quitApp: () => ipcRenderer.send('app:quit'),
+  onAuthCallback: (callback: (url: string) => void) => {
+    const handler = (_: any, url: string) => callback(url);
+    ipcRenderer.on('auth:callback', handler);
+    return () => ipcRenderer.removeListener('auth:callback', handler);
+  },
+});
