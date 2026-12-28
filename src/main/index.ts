@@ -375,6 +375,56 @@ function createWindow() {
     }, 5000);
   }
 
+  ipcMain.handle('clip:trim', async (_e, { inputPath, startSec, endSec }) => {
+    const dir = path.dirname(inputPath);
+    const ext = path.extname(inputPath);
+    const base = path.basename(inputPath, ext);
+    const outputPath = join(dir, `${base}-trimmed${ext}`);
+    const duration = Math.max(0.1, endSec - startSec);
+    const ffmpegBinary = ffmpegPath ? ffmpegPath.replace('app.asar', 'app.asar.unpacked') : undefined;
+
+    const runTrim = (reencode: boolean) => new Promise<{ ok: true; outputPath: string }>((resolve, reject) => {
+      if (fs.existsSync(outputPath)) {
+        try {
+          fs.unlinkSync(outputPath);
+        } catch (err) {
+          reject(err);
+          return;
+        }
+      }
+
+      const command = ffmpeg()
+        .input(inputPath)
+        .inputOptions(['-ss', String(startSec)]);
+      if (ffmpegBinary) command.setFfmpegPath(ffmpegBinary);
+      command
+        .outputOptions([
+          '-t', String(duration),
+          ...(reencode
+            ? ['-c:v', 'libx264', '-preset', 'veryfast', '-c:a', 'aac']
+            : ['-c', 'copy']),
+          '-movflags', '+faststart'
+        ])
+        .output(outputPath)
+        .on('end', () => {
+          if (fs.existsSync(outputPath)) resolve({ ok: true, outputPath });
+          else reject(new Error('Trimmed file not created'));
+        })
+        .on('error', (err, _stdout, stderr) => {
+          reject(new Error(`FFmpeg trim error: ${err.message}. Stderr: ${stderr}`));
+        })
+        .run();
+    });
+
+    try {
+      return await runTrim(false);
+    } catch (copyError) {
+      console.warn('[Main] Fast trim failed; retrying with re-encode:', copyError);
+      if (fs.existsSync(outputPath)) fs.unlinkSync(outputPath);
+      return await runTrim(true);
+    }
+  });
+
   app.whenReady().then(() => {
     createWindow();
     tray = new Tray(appIcon);
@@ -556,37 +606,6 @@ ipcMain.handle('game:detect', async () => {
   } catch (e) {
     return { detected: false, game: 'Desktop' };
   }
-});
-
-ipcMain.handle('clip:trim', async (_e, { inputPath, startSec, endSec }) => {
-  return new Promise((resolve, reject) => {
-    const dir = path.dirname(inputPath);
-    const ext = path.extname(inputPath);
-    const base = path.basename(inputPath, ext);
-    const outputPath = join(dir, `${base}-trimmed${ext}`);
-
-    const duration = Math.max(0.1, endSec - startSec);
-    ffmpeg(inputPath)
-      .setFfmpegPath(ffmpegPath ? ffmpegPath.replace('app.asar', 'app.asar.unpacked') : '')
-      .outputOptions([
-        '-ss', String(startSec),
-        '-t', String(duration),
-        '-c', 'copy',
-        '-movflags', '+faststart'
-      ])
-      .output(outputPath)
-      .on('end', () => {
-        if (fs.existsSync(outputPath)) {
-          resolve({ ok: true, outputPath });
-        } else {
-          reject(new Error('Trimmed file not created'));
-        }
-      })
-      .on('error', (err, _stdout, stderr) => {
-        reject(new Error(`FFmpeg trim error: ${err.message}. Stderr: ${stderr}`));
-      })
-      .run();
-  });
 });
 
   const fileBuffer = fs.readFileSync(filePath);

@@ -23,7 +23,8 @@ import {
   LogIn,
   RefreshCw,
   ArrowDownToLine,
-  Scissors
+  Scissors,
+  Sparkles
 } from "lucide-react";
 import WelcomeScreen from "./components/WelcomeScreen";
 import CommunityFeed from "./components/CommunityFeed";
@@ -1078,12 +1079,22 @@ export default function App() {
               <LibrarySidebar libraryFilter={libraryFilter} setLibraryFilter={setLibraryFilter} handleImport={handleImport} libraryData={libraryData} />
               <div className="flex-1">
                 {successBanner && <div className="bg-emerald-900 text-white p-2 rounded mb-3">{successBanner}</div>}
+                {errorBanner && <div className="bg-red-900 text-white p-2 rounded mb-3">{errorBanner}</div>}
                 <div className="grid grid-cols-3 gap-4">
                   {filteredClips.map(clip => (
                     <div key={clip.id} className="bg-[#1A1C23] border border-[#2D3039] rounded-xl overflow-hidden p-3 flex flex-col gap-2">
                       <div className="aspect-video bg-black rounded-lg overflow-hidden relative group">
-                        <div className="w-full h-full bg-[#0d0f14] flex items-center justify-center">
-                          <Play size={20} className="text-[#5E626F]" />
+                        <video
+                          src={`file://${clip.filePath}`}
+                          preload="metadata"
+                          muted
+                          className="w-full h-full object-cover"
+                          onLoadedMetadata={e => {
+                            e.currentTarget.currentTime = Math.min(0.5, e.currentTarget.duration || 0.5);
+                          }}
+                        />
+                        <div className="absolute inset-0 flex items-center justify-center pointer-events-none bg-black/10">
+                          <Play size={20} className="text-white/80 drop-shadow" />
                         </div>
                         <button onClick={() => toggleFavorite(clip.id)} className={`absolute top-2 right-2 p-1.5 rounded-lg bg-black/60 backdrop-blur-sm transition-colors ${clip.favorite ? 'text-yellow-400' : 'text-white/60 hover:text-white'}`}>
                           <Star size={16} fill={clip.favorite ? 'currentColor' : 'none'} />
@@ -1097,20 +1108,28 @@ export default function App() {
                         <button onClick={() => setTrimmingClip(clip)} className="p-1.5 bg-[#252832] hover:bg-[#2D3039] rounded-lg text-cyan-400 transition-colors" title="Trim Clip">
                           <Scissors size={16} />
                         </button>
-                        <button onClick={() => { setCompressedVideo({ path: clip.filePath, size: clip.size || 0, libraryId: clip.id }); setActiveView('studio'); }} className="flex-1 py-1.5 bg-[#252832] hover:bg-[#2D3039] rounded-lg text-xs font-medium transition-colors">Open in Studio</button>
-                        {clip.publishedUrl && (
-                          <button
-                            onClick={() => {
+                        <button onClick={() => { setCompressedVideo({ path: clip.filePath, size: clip.size || 0, libraryId: clip.id }); setActiveView('studio'); }} className="flex-1 py-1.5 bg-[#252832] hover:bg-[#2D3039] rounded-lg text-xs font-medium transition-colors flex items-center justify-center gap-1.5">
+                          <Sparkles size={14} /><span>Open in Studio</span>
+                        </button>
+                        <button
+                          onClick={() => {
+                            if (!session || isGuest) {
+                              setErrorBanner('Sign in to share');
+                              return;
+                            }
+                            if (clip.publishedUrl) {
                               navigator.clipboard.writeText(clip.publishedUrl);
                               setSuccessBanner('Published link copied to clipboard!');
                               setTimeout(() => setSuccessBanner(null), 2500);
-                            }}
-                            className="p-1.5 bg-[#252832] hover:bg-cyan-900/40 text-cyan-400 rounded-lg transition-colors"
-                            title="Copy Link"
-                          >
-                            <Share2 size={16} />
-                          </button>
-                        )}
+                            } else {
+                              setErrorBanner('This clip has not been published yet');
+                            }
+                          }}
+                          className="p-1.5 bg-[#252832] hover:bg-cyan-900/40 text-cyan-400 rounded-lg transition-colors"
+                          title={!session || isGuest ? 'Sign in to share' : clip.publishedUrl ? 'Copy Link' : 'Clip not published'}
+                        >
+                          <Share2 size={16} />
+                        </button>
                         <button onClick={() => deleteClip(clip.id)} className="p-1.5 bg-[#252832] hover:bg-red-900/40 text-red-400 rounded-lg transition-colors"><Trash2 size={16} /></button>
                       </div>
                     </div>
