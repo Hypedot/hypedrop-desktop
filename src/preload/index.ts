@@ -1,6 +1,8 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
 contextBridge.exposeInMainWorld('electronAPI', {
+  getAppVersion: () => ipcRenderer.invoke('app:getVersion'),
+  getClipThumbnail: (filePath: string) => ipcRenderer.invoke('clip:thumbnail', filePath),
   detectGame: () => ipcRenderer.invoke('game:detect'),
   trimClip: (data: { inputPath: string; startSec: number; endSec: number }) => ipcRenderer.invoke('clip:trim', data),
   getSources: () => ipcRenderer.invoke('get-sources'),

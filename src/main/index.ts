@@ -7,6 +7,7 @@ import ffmpeg from 'fluent-ffmpeg';
 import ffmpegPath from 'ffmpeg-static';
 import ffprobeStatic from 'ffprobe-static';
 import os from 'os';
+import { createHash } from 'crypto';
 import axios from 'axios';
 import FormData from 'form-data';
 import { createClient } from '@supabase/supabase-js';
@@ -375,6 +376,63 @@ function createWindow() {
     }, 5000);
   }
 
+  ipcMain.handle('game:detect', async () => {
+    try {
+      const { execFile } = require('child_process');
+      return new Promise((resolve) => {
+        execFile('tasklist', ['/FI', 'IMAGENAME eq RobloxPlayerBeta.exe', '/FO', 'CSV', '/NH'], { windowsHide: true, timeout: 2500 }, (err: any, stdout: string) => {
+          if (err || !stdout) {
+            resolve({ detected: false, game: 'Desktop' });
+            return;
+          }
+          const lower = stdout.toLowerCase();
+          resolve(lower.includes('robloxplayerbeta.exe')
+            ? { detected: true, game: 'ROB RUN' }
+            : { detected: false, game: 'Desktop' });
+        });
+      });
+    } catch (e) {
+      return { detected: false, game: 'Desktop' };
+    }
+  });
+
+  ipcMain.handle('app:getVersion', () => app.getVersion());
+
+  ipcMain.handle('clip:thumbnail', async (_e, filePath: string) => {
+    try {
+      if (!filePath || !fs.existsSync(filePath)) return null;
+      const stat = fs.statSync(filePath);
+      const cacheDir = join(app.getPath('userData'), 'thumbnails');
+      fs.mkdirSync(cacheDir, { recursive: true });
+      const hash = createHash('md5').update(`${filePath}:${stat.mtimeMs}:${stat.size}`).digest('hex');
+      const thumbnailPath = join(cacheDir, `${hash}.jpg`);
+
+      if (fs.existsSync(thumbnailPath)) {
+        return `data:image/jpeg;base64,${fs.readFileSync(thumbnailPath).toString('base64')}`;
+      }
+
+      await new Promise<void>((resolve, reject) => {
+        const command = ffmpeg(filePath);
+        const ffmpegBinary = ffmpegPath ? ffmpegPath.replace('app.asar', 'app.asar.unpacked') : undefined;
+        if (ffmpegBinary) command.setFfmpegPath(ffmpegBinary);
+        command
+          .seekInput(0.5)
+          .frames(1)
+          .outputOptions(['-vf', 'scale=480:-1', '-q:v', '4'])
+          .output(thumbnailPath)
+          .on('end', () => resolve())
+          .on('error', (err) => reject(err))
+          .run();
+      });
+
+      if (!fs.existsSync(thumbnailPath)) return null;
+      return `data:image/jpeg;base64,${fs.readFileSync(thumbnailPath).toString('base64')}`;
+    } catch (err) {
+      console.error('[Main] Failed to create clip thumbnail:', err);
+      return null;
+    }
+  });
+
   ipcMain.handle('clip:trim', async (_e, { inputPath, startSec, endSec }) => {
     const dir = path.dirname(inputPath);
     const ext = path.extname(inputPath);
@@ -586,28 +644,6 @@ ipcMain.handle('compress-video', async (_, { inputPath, outputPath, duration }) 
 });
 
 ipcMain.handle('publish-clip', async (_, { filePath, title, discordHandle, region, mode, category, webhookUrl, clipId }) => {
-ipcMain.handle('game:detect', async () => {
-  try {
-    const { execFile } = require('child_process');
-    return new Promise((resolve) => {
-      execFile('tasklist', ['/FI', 'IMAGENAME eq RobloxPlayerBeta.exe', '/FO', 'CSV', '/NH'], { windowsHide: true, timeout: 2500 }, (err: any, stdout: string) => {
-        if (err || !stdout) {
-          resolve({ detected: false, game: 'Desktop' });
-          return;
-        }
-        const lower = stdout.toLowerCase();
-        if (lower.includes('robloxplayerbeta.exe')) {
-          resolve({ detected: true, game: 'ROB RUN' });
-        } else {
-          resolve({ detected: false, game: 'Desktop' });
-        }
-      });
-    });
-  } catch (e) {
-    return { detected: false, game: 'Desktop' };
-  }
-});
-
   const fileBuffer = fs.readFileSync(filePath);
   const fileName = `desktop/${Date.now()}.mp4`;
 

@@ -24,7 +24,8 @@ import {
   RefreshCw,
   ArrowDownToLine,
   Scissors,
-  Sparkles
+  Sparkles,
+  Film
 } from "lucide-react";
 import WelcomeScreen from "./components/WelcomeScreen";
 import CommunityFeed from "./components/CommunityFeed";
@@ -38,6 +39,8 @@ declare global {
   interface Window {
     __testUpdater?: (state: 'idle' | 'available' | 'downloading' | 'downloaded', percent?: number) => void;
     electronAPI?: {
+      getAppVersion: () => Promise<string>;
+      getClipThumbnail: (filePath: string) => Promise<string | null>;
       getSources: () => Promise<any[]>;
       compressVideo: (data: any) => Promise<any>;
       saveVideo: (data: any) => Promise<any>;
@@ -73,6 +76,41 @@ declare global {
       startOAuth?: (url: string) => Promise<any>;
     };
   }
+}
+
+function ClipThumbnail({ filePath }: { filePath: string }) {
+  const [thumbnail, setThumbnail] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setThumbnail(null);
+    window.electronAPI?.getClipThumbnail(filePath)
+      .then(data => {
+        if (!cancelled) setThumbnail(data);
+      })
+      .catch(() => {
+        if (!cancelled) setThumbnail(null);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [filePath]);
+
+  return (
+    <div className="w-full h-full bg-gradient-to-br from-[#181B22] to-[#0D0E12] flex items-center justify-center relative">
+      {thumbnail ? (
+        <img src={thumbnail} alt="Clip thumbnail" className="w-full h-full object-cover" />
+      ) : (
+        <Film size={28} className="text-[#5E626F]" />
+      )}
+      {loading && <div className="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent animate-pulse" />}
+    </div>
+  );
 }
 
 
@@ -253,6 +291,7 @@ export default function App() {
   const [updateState, setUpdateState] = useState<'idle' | 'available' | 'downloading' | 'downloaded'>('idle');
   const [downloadPercent, setDownloadPercent] = useState<number>(0);
   const [updateVersion, setUpdateVersion] = useState<string | null>(null);
+  const [appVersion, setAppVersion] = useState('...');
   const [detectedGame, setDetectedGame] = useState<any>(null);
   const [trimmingClip, setTrimmingClip] = useState<any>(null);
   const [isPro, setIsPro] = useState(false);
@@ -300,6 +339,10 @@ export default function App() {
   });
   
   useEffect(() => {
+    window.electronAPI?.getAppVersion()
+      .then(version => setAppVersion(version))
+      .catch(() => setAppVersion('unknown'));
+
     refreshLibrary();
     // Check supabase session if any
     void (async () => {
@@ -1082,17 +1125,9 @@ export default function App() {
                 {errorBanner && <div className="bg-red-900 text-white p-2 rounded mb-3">{errorBanner}</div>}
                 <div className="grid grid-cols-3 gap-4">
                   {filteredClips.map(clip => (
-                    <div key={clip.id} className="bg-[#1A1C23] border border-[#2D3039] rounded-xl overflow-hidden p-3 flex flex-col gap-2">
+                    <div key={clip.id} className="h-full bg-[#1A1C23] border border-[#2D3039] rounded-xl overflow-hidden p-3 flex flex-col gap-2">
                       <div className="aspect-video bg-black rounded-lg overflow-hidden relative group">
-                        <video
-                          src={`file://${clip.filePath}`}
-                          preload="metadata"
-                          muted
-                          className="w-full h-full object-cover"
-                          onLoadedMetadata={e => {
-                            e.currentTarget.currentTime = Math.min(0.5, e.currentTarget.duration || 0.5);
-                          }}
-                        />
+                        <ClipThumbnail filePath={clip.filePath} />
                         <div className="absolute inset-0 flex items-center justify-center pointer-events-none bg-black/10">
                           <Play size={20} className="text-white/80 drop-shadow" />
                         </div>
@@ -1101,7 +1136,7 @@ export default function App() {
                         </button>
                       </div>
                       <div>
-                        <h3 className="font-semibold text-sm truncate text-white">{clip.title || 'Untitled Clip'}</h3>
+                        <h3 className="font-semibold text-sm truncate text-white whitespace-nowrap">{clip.title || 'Untitled Clip'}</h3>
                         <p className="text-[11px] text-[#5E626F]">{new Date(clip.createdAt).toLocaleDateString()}</p>
                       </div>
                       <div className="flex items-center gap-2 mt-auto pt-2 border-t border-[#2D3039]">
@@ -1161,7 +1196,7 @@ export default function App() {
               <h2 className="text-xl font-bold">Settings</h2>
               <div className="p-4 bg-[#1A1C23] rounded-xl border border-[#2D3039]">
                 <h3 className="font-semibold text-sm mb-1">App Version & Updates</h3>
-                <p className="text-xs text-[#5E626F] mb-3">Current Version: v1.3.4</p>
+                <p className="text-xs text-[#5E626F] mb-3">Current Version: v{appVersion}</p>
                 <div className="flex items-center gap-3">
                   <button
                     onClick={async () => {
