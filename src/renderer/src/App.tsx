@@ -1034,11 +1034,9 @@ export default function App() {
                 <div className="flex items-center justify-between mb-3">
                   <div className="flex items-center gap-2">
                   {filteredClips.map(clip => (
-                    <div key={clip.id} className="bg-[#1A1C23] border border-[#2D3039] rounded-xl overflow-hidden p-3 flex flex-col gap-2">
+                    <div key={clip.id} className="h-full min-w-0 bg-[#1A1C23] border border-[#2D3039] rounded-xl overflow-hidden p-3 flex flex-col gap-2">
                       <div className="aspect-video bg-black rounded-lg overflow-hidden relative group">
-                        <div className="w-full h-full bg-[#0d0f14] flex items-center justify-center">
-                          <Play size={20} className="text-[#5E626F]" />
-                        </div>
+                        <ClipThumbnail filePath={clip.filePath} />
                         <button onClick={() => toggleFavorite(clip.id)} className={`absolute top-2 right-2 p-1.5 rounded-lg bg-black/60 backdrop-blur-sm transition-colors ${clip.favorite ? 'text-yellow-400' : 'text-white/60 hover:text-white'}`}>
                           <Star size={16} fill={clip.favorite ? 'currentColor' : 'none'} />
                         </button>

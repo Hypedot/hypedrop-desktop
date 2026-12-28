@@ -436,10 +436,16 @@ function createWindow() {
           .run();
       });
 
-      if (!fs.existsSync(thumbnailPath)) return null;
+      if (!fs.existsSync(thumbnailPath)) {
+        throw new Error('FFmpeg produced no thumbnail');
+      }
       return `data:image/jpeg;base64,${fs.readFileSync(thumbnailPath).toString('base64')}`;
     } catch (err) {
-      console.error('[Main] Failed to create clip thumbnail:', err);
+      console.error(
+        '[Main] Failed to create clip thumbnail:',
+        'filePath:', filePath,
+        'error:', err instanceof Error ? err.message : String(err)
+      );
       return null;
     }
   });
