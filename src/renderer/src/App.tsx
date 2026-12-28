@@ -81,6 +81,7 @@ declare global {
 function ClipThumbnail({ filePath }: { filePath: string }) {
   const [thumbnail, setThumbnail] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [isHovered, setIsHovered] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -102,13 +103,32 @@ function ClipThumbnail({ filePath }: { filePath: string }) {
   }, [filePath]);
 
   return (
-    <div className="w-full h-full bg-gradient-to-br from-[#181B22] to-[#0D0E12] flex items-center justify-center relative">
+    <div
+      className="w-full h-full bg-gradient-to-br from-[#181B22] to-[#0D0E12] flex items-center justify-center relative"
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+    >
       {thumbnail ? (
         <img src={thumbnail} alt="Clip thumbnail" className="w-full h-full object-cover" />
       ) : (
         <Film size={28} className="text-[#5E626F]" />
       )}
       {loading && <div className="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent animate-pulse" />}
+      {isHovered && (
+        <video
+          src={`file://${filePath}`}
+          autoPlay
+          loop
+          muted
+          playsInline
+          className="absolute inset-0 w-full h-full object-cover"
+        />
+      )}
+      {!isHovered && (
+        <div className="absolute inset-0 flex items-center justify-center pointer-events-none bg-black/10">
+          <Play size={20} className="text-white/80 drop-shadow" />
+        </div>
+      )}
     </div>
   );
 }
@@ -1126,9 +1146,6 @@ export default function App() {
                     <div key={clip.id} className="h-full min-w-0 bg-[#1A1C23] border border-[#2D3039] rounded-xl overflow-hidden p-3 flex flex-col gap-2">
                       <div className="aspect-video bg-black rounded-lg overflow-hidden relative group">
                         <ClipThumbnail filePath={clip.filePath} />
-                        <div className="absolute inset-0 flex items-center justify-center pointer-events-none bg-black/10">
-                          <Play size={20} className="text-white/80 drop-shadow" />
-                        </div>
                         <button onClick={() => toggleFavorite(clip.id)} className={`absolute top-2 right-2 p-1.5 rounded-lg bg-black/60 backdrop-blur-sm transition-colors ${clip.favorite ? 'text-yellow-400' : 'text-white/60 hover:text-white'}`}>
                           <Star size={16} fill={clip.favorite ? 'currentColor' : 'none'} />
                         </button>

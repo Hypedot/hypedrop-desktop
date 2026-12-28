@@ -370,11 +370,11 @@ function createWindow() {
   ipcMain.handle('updater:download', () => autoUpdater.downloadUpdate().catch(() => null));
   ipcMain.on('updater:install', () => {
     prepareForQuit();
-    setImmediate(() => autoUpdater.quitAndInstall(false, true));
+    setImmediate(() => autoUpdater.quitAndInstall(true, true));
   });
   ipcMain.on('update:install-now', () => {
     prepareForQuit();
-    setImmediate(() => autoUpdater.quitAndInstall(false, true));
+    setImmediate(() => autoUpdater.quitAndInstall(true, true));
   });
 
   ipcMain.on('shell:open-external', (_e, url: string) => {
