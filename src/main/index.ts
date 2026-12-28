@@ -41,35 +41,61 @@ function saveLibrary(data: any) {
 let mainWindow: BrowserWindow;
 let isQuitting = false;
 let tray: Tray | null = null;
-const iconPath = join(__dirname, '../../build/icon.png');
+let overlayWindow: BrowserWindow | null = null;
 
+function getAppIcon(): ReturnType<typeof nativeImage.createFromPath> {
+  const candidates = app.isPackaged
+    ? [
+        join(process.resourcesPath, 'build', 'icon.ico'),
+        join(process.resourcesPath, 'app.asar', 'build', 'icon.ico'),
+        join(process.resourcesPath, 'app.asar', 'build', 'icon.png')
+      ]
+    : [
+        join(__dirname, '../../build/icon.ico'),
+        join(__dirname, '../../build/icon.png')
+      ];
+
+  for (const candidate of candidates) {
+    const image = nativeImage.createFromPath(candidate);
+    if (!image.isEmpty()) return image;
+  }
+
+  const fallback = nativeImage.createFromDataURL(
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
+  );
+  return fallback.isEmpty() ? nativeImage.createEmpty() : fallback.resize({ width: 16, height: 16 });
+}
+
+const appIcon = getAppIcon();
 
 let currentOAuthServer: http.Server | null = null;
 
 function createOverlayWindow() {
-  overlayWindow = new BrowserWindow({
-    width: 220,
-    height: 48,
-    transparent: true,
-    frame: false,
-    alwaysOnTop: true,
-    skipTaskbar: true,
-    focusable: false,
-    resizable: false,
-    webPreferences: {
-      nodeIntegration: false,
-      contextIsolation: true
-    }
-  });
+  try {
+    if (overlayWindow && !overlayWindow.isDestroyed()) return;
+    overlayWindow = new BrowserWindow({
+      width: 220,
+      height: 48,
+      transparent: true,
+      frame: false,
+      alwaysOnTop: true,
+      skipTaskbar: true,
+      focusable: false,
+      resizable: false,
+      webPreferences: {
+        nodeIntegration: false,
+        contextIsolation: true
+      }
+    });
 
-  const display = require('electron').screen.getPrimaryDisplay();
-  const { width } = display.workAreaSize;
-  overlayWindow.setPosition(Math.floor(width / 2 - 110), 20);
-  
-  overlayWindow.setIgnoreMouseEvents(true);
-  overlayWindow.setAlwaysOnTop(true, 'screen-saver');
+    const display = require('electron').screen.getPrimaryDisplay();
+    const { width } = display.workAreaSize;
+    overlayWindow.setPosition(Math.floor(width / 2 - 110), 20);
 
-  overlayWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(`
+    overlayWindow.setIgnoreMouseEvents(true);
+    overlayWindow.setAlwaysOnTop(true, 'screen-saver');
+
+    void overlayWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(`
     <style>
       body {
         margin: 0;
@@ -101,13 +127,33 @@ function createOverlayWindow() {
         document.getElementById('timer').innerText = \`\${m}:\${s}\`;
       }, 1000);
     </script>
-  `)}`);
+  `)}`).catch(err => console.error('[Main] Failed to load recording overlay:', err));
+  } catch (err) {
+    console.error('[Main] Failed to create recording overlay:', err);
+    closeOverlayWindow();
+  }
 }
 
 function closeOverlayWindow() {
-  if (overlayWindow) {
-    overlayWindow.close();
+  try {
+    if (overlayWindow && !overlayWindow.isDestroyed()) {
+      overlayWindow.close();
+    }
+  } catch (err) {
+    console.error('[Main] Failed to close recording overlay:', err);
+  } finally {
     overlayWindow = null;
+  }
+}
+
+function restoreMainWindow() {
+  try {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    mainWindow.show();
+    mainWindow.restore();
+    mainWindow.focus();
+  } catch (err) {
+    console.error('[Main] Failed to restore main window:', err);
   }
 }
 
@@ -123,7 +169,7 @@ function createWindow() {
       webSecurity: false 
     },
     backgroundColor: '#0D0E12',
-    icon: nativeImage.createFromPath(iconPath)
+    icon: appIcon
   });
   mainWindow.setMenuBarVisibility(false);
   Menu.setApplicationMenu(null);
@@ -330,9 +376,10 @@ function createWindow() {
   }
 
   app.whenReady().then(() => {
-    tray = new Tray(nativeImage.createFromPath(iconPath));
+    createWindow();
+    tray = new Tray(appIcon);
     const contextMenu = Menu.buildFromTemplate([
-      { label: 'Open HypeDrop', click: () => { mainWindow.show(); mainWindow.focus(); } },
+      { label: 'Open HypeDrop', click: restoreMainWindow },
       { label: 'Start / Stop Recording (F8)', click: () => {
           isRecording = !isRecording;
           if (isRecording) createOverlayWindow(); else closeOverlayWindow();
@@ -343,10 +390,9 @@ function createWindow() {
     ]);
     tray.setToolTip('HypeDrop — Press F8 to Record');
     tray.setContextMenu(contextMenu);
-    tray.on('double-click', () => { mainWindow.show(); mainWindow.focus(); });
-    tray.on('click', () => { mainWindow.show(); mainWindow.focus(); });
+    tray.on('double-click', restoreMainWindow);
+    tray.on('click', restoreMainWindow);
 
-    createWindow();
     globalShortcut.register('F8', () => {
       isRecording = !isRecording;
       if (isRecording) {
@@ -364,37 +410,35 @@ function createWindow() {
     let toastTimeout: NodeJS.Timeout | null = null;
     ipcMain.on('replay:saved-toast', (_e, seconds: number) => {
       if (isRecording) return;
-      if (overlayWindow) {
-        overlayWindow.close();
-        overlayWindow = null;
-      }
+      closeOverlayWindow();
       if (toastTimeout) {
         clearTimeout(toastTimeout);
         toastTimeout = null;
       }
 
-      overlayWindow = new BrowserWindow({
-        width: 260,
-        height: 48,
-        transparent: true,
-        frame: false,
-        alwaysOnTop: true,
-        skipTaskbar: true,
-        focusable: false,
-        resizable: false,
-        webPreferences: {
-          nodeIntegration: false,
-          contextIsolation: true
-        }
-      });
+      try {
+        overlayWindow = new BrowserWindow({
+          width: 260,
+          height: 48,
+          transparent: true,
+          frame: false,
+          alwaysOnTop: true,
+          skipTaskbar: true,
+          focusable: false,
+          resizable: false,
+          webPreferences: {
+            nodeIntegration: false,
+            contextIsolation: true
+          }
+        });
 
-      const display = require('electron').screen.getPrimaryDisplay();
-      const { width } = display.workAreaSize;
-      overlayWindow.setPosition(Math.floor(width / 2 - 130), 20);
-      overlayWindow.setIgnoreMouseEvents(true);
-      overlayWindow.setAlwaysOnTop(true, 'screen-saver');
+        const display = require('electron').screen.getPrimaryDisplay();
+        const { width } = display.workAreaSize;
+        overlayWindow.setPosition(Math.floor(width / 2 - 130), 20);
+        overlayWindow.setIgnoreMouseEvents(true);
+        overlayWindow.setAlwaysOnTop(true, 'screen-saver');
 
-      overlayWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(`
+        void overlayWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(`
         <style>
           body {
             margin: 0;
@@ -416,19 +460,22 @@ function createWindow() {
           .badge { color: #00ffc8; }
         </style>
         <div>⚡ <span class="badge">REPLAY SAVED (${seconds}s)</span></div>
-      `)}`);
+        `)}`).catch(err => console.error('[Main] Failed to load replay overlay:', err));
 
-      toastTimeout = setTimeout(() => {
-        if (overlayWindow && !isRecording) {
-          overlayWindow.close();
-          overlayWindow = null;
-        }
-        toastTimeout = null;
-      }, 2500);
+        toastTimeout = setTimeout(() => {
+          if (overlayWindow && !overlayWindow.isDestroyed() && !isRecording) {
+            closeOverlayWindow();
+          }
+          toastTimeout = null;
+        }, 2500);
+      } catch (err) {
+        console.error('[Main] Failed to create replay overlay:', err);
+        closeOverlayWindow();
+      }
     });
 
     ipcMain.on('recording:started', () => {
-      if (!overlayWindow) createOverlayWindow();
+      if (!overlayWindow || overlayWindow.isDestroyed()) createOverlayWindow();
     });
     
     ipcMain.on('recording:stopped', () => {
