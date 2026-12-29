@@ -171,6 +171,7 @@ declare global {
       quitApp: () => void;
       uninstallApp: () => Promise<{ success: boolean; message?: string }>;
       detectGame?: () => Promise<any>;
+      showReadyToClip?: (data: { game?: string; thumbnail?: string; bufferSeconds?: number }) => void;
       trimClip?: (data: { inputPath: string; startSec: number; endSec: number }) => Promise<any>;
       onAuthCallback?: (callback: (url: string) => void) => () => void;
       startOAuth?: (url: string) => Promise<any>;
@@ -310,6 +311,8 @@ export default function App() {
   const [downloadPercent, setDownloadPercent] = useState<number>(0);
   const [updateVersion, setUpdateVersion] = useState<string | null>(null);
   const [updateError, setUpdateError] = useState<string | null>(null);
+  const [updateStatusKnown, setUpdateStatusKnown] = useState(false);
+  const [updateChecking, setUpdateChecking] = useState(false);
   const [appVersion, setAppVersion] = useState('...');
   const [detectedGame, setDetectedGame] = useState<any>({
     detected: false,
@@ -356,6 +359,9 @@ export default function App() {
   });
   const [captureChimesEnabled, setCaptureChimesEnabled] = useState<boolean>(() => {
     return localStorage.getItem('hd_capture_chimes') !== 'false';
+  });
+  const [readyCardEnabled, setReadyCardEnabled] = useState<boolean>(() => {
+    return localStorage.getItem('hd_ready_to_clip') !== 'false';
   });
   const [librarySearch, setLibrarySearch] = useState('');
   const [librarySort, setLibrarySort] = useState<'newest' | 'oldest'>('newest');
@@ -476,6 +482,8 @@ export default function App() {
   const rollingChunksRef = useRef<Blob[]>([]);
   const replayEnabledRef = useRef(false);
   const replayDurationSecRef = useRef<number>(30);
+  // Last detected-game flag, so the "Ready to clip" card only fires on the false -> true edge.
+  const prevDetectedRef = useRef(false);
   const isRecordingRef = useRef(false);
   const isStartingRecordingRef = useRef(false);
   const liveStreamRef = useRef<MediaStream | null>(null);
@@ -634,6 +642,10 @@ export default function App() {
     });
 
     const handleUpdaterStatus = (status: { state: 'idle' | 'available' | 'downloading' | 'downloaded' | 'error'; version?: string; percent?: number; message?: string }) => {
+      setUpdateStatusKnown(true);
+      // An idle status that carries a message is the "checking for updates" ping: it resets stale
+      // states but must not count as a confirmed "Up to date".
+      setUpdateChecking(status.state === 'idle' && !!status.message);
       if (status.state) setUpdateState(status.state);
       if (typeof status.percent === 'number') setDownloadPercent(status.percent);
       if (status.version) setUpdateVersion(status.version);
@@ -644,6 +656,8 @@ export default function App() {
     const cleanupUpdate = window.electronAPI?.onUpdaterStatus 
       ? window.electronAPI.onUpdaterStatus(handleUpdaterStatus)
       : (window.electronAPI?.onUpdateStatus ? window.electronAPI.onUpdateStatus((s: any) => {
+          setUpdateStatusKnown(true);
+          setUpdateChecking(false);
           if (s.state === 'ready') setUpdateState('downloaded');
           else if (s.state) setUpdateState(s.state);
           if (s.percent) setDownloadPercent(s.percent);
@@ -903,17 +917,35 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    // Poll game detection every 15000ms
-    const gameInterval = setInterval(async () => {
+    let alive = true;
+    const check = async () => {
       try {
         const res = await window.electronAPI?.detectGame?.();
-        if (res) setDetectedGame(res);
+        if (!alive || !res) return;
+        const nowDetected = Boolean(res.detected);
+        // Edge trigger: only when a target comes up (false -> true), not on every poll.
+        if (nowDetected && !prevDetectedRef.current && localStorage.getItem('hd_ready_to_clip') !== 'false') {
+          let thumbnail: string | undefined;
+          try {
+            const latest = await window.electronAPI?.getSources?.();
+            const keywords: string[] = res.keywords || [];
+            const match = latest?.find((source: any) =>
+              source.id?.startsWith('window:') &&
+              keywords.some(keyword => source.name?.toLowerCase().includes(keyword.toLowerCase()))
+            );
+            thumbnail = match?.thumbnail;
+          } catch {}
+          if (alive) {
+            window.electronAPI?.showReadyToClip?.({ game: res.game, thumbnail, bufferSeconds: replayDurationSecRef.current });
+          }
+        }
+        prevDetectedRef.current = nowDetected;
+        setDetectedGame(res);
       } catch (e) {}
-    }, 15000);
-    Promise.resolve(window.electronAPI?.detectGame?.())
-      .then(res => { if (res) setDetectedGame(res); })
-      .catch(() => {});
-  return () => clearInterval(gameInterval);
+    };
+    const gameInterval = setInterval(check, 15000);
+    void check();
+    return () => { alive = false; clearInterval(gameInterval); };
   }, []);
 
   useEffect(() => {
@@ -2996,6 +3028,24 @@ export default function App() {
                 <div className="w-11 h-6 bg-raised rounded-full peer peer-checked:bg-iris after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full"></div>
               </label>
             </div>
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-xs font-semibold text-white">Ready to clip card</p>
+                <p className="text-2xs text-dim">Show your hotkeys for a few seconds when a game is detected.</p>
+              </div>
+              <label className="relative inline-flex items-center cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={readyCardEnabled}
+                  onChange={e => {
+                    setReadyCardEnabled(e.target.checked);
+                    localStorage.setItem('hd_ready_to_clip', String(e.target.checked));
+                  }}
+                  className="sr-only peer"
+                />
+                <div className="w-11 h-6 bg-raised rounded-full peer peer-checked:bg-iris after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full"></div>
+              </label>
+            </div>
             <EffectSettings />
             <p className="text-xs text-soft bg-well border border-line rounded-lg p-3">
               Recording overlay indicators appear during capture and instant replay actions.
@@ -3012,7 +3062,15 @@ export default function App() {
               <button
                 onClick={async () => {
                   try {
-                    await window.electronAPI?.checkForUpdates?.();
+                    const result = await window.electronAPI?.checkForUpdates?.();
+                    // Unpackaged dev builds have no update feed and resolve to null: keep a clean idle
+                    // state instead of surfacing a false "Update failed".
+                    if (result == null) {
+                      setUpdateState('idle');
+                      setUpdateError(null);
+                      setUpdateStatusKnown(true);
+                      setUpdateChecking(false);
+                    }
                   } catch (e) {
                     console.error('Check for updates error:', e);
                   }
@@ -3022,9 +3080,10 @@ export default function App() {
                 Check for Updates
               </button>
               <UpdatePill {...updateProps} />
-              <span className={`text-xs ${updateState === 'available' ? 'text-amber-400' : updateState === 'downloading' ? 'text-cyan-400' : 'text-emerald-400'}`}>
-                {updateState === 'available' ? 'Update available' : updateState === 'downloading' ? `Downloading ${downloadPercent}%` : updateState === 'downloaded' ? 'Ready to install' : 'Up to date'}
-              </span>
+              {updateState === 'idle' && updateStatusKnown && !updateChecking && !updateError && <span className="text-xs text-emerald-400">Up to date</span>}
+              {updateState === 'available' && <span className="text-xs text-amber-400">Update available</span>}
+              {updateState === 'downloading' && <span className="text-xs text-cyan-400">Downloading {downloadPercent}%</span>}
+              {updateState === 'downloaded' && <span className="text-xs text-emerald-400">Ready to install</span>}
             </div>
             <button onClick={() => window.electronAPI?.quitApp?.()} className="px-4 py-2 bg-signal hover:bg-signal/80 text-ink rounded-lg text-xs font-semibold">
               Quit HypeDrop
@@ -3074,7 +3133,7 @@ export default function App() {
       <PulseField quiet={quietApp} />
       <div className="absolute top-0 left-0 right-0 h-8 z-50 flex items-center justify-between px-3" style={{ WebkitAppRegion: 'drag' } as any}>
         <div className="pl-2 text-xs font-medium text-soft">HypeDrop Studio</div>
-        <div className="flex items-center gap-2" style={{ WebkitAppRegion: 'no-drag' } as any}>
+        <div className="flex items-center gap-2 pl-2" style={{ WebkitAppRegion: 'no-drag' } as any}>
           <UpdatePill {...updateProps} />
           <button onClick={() => window.electronAPI?.minimizeWindow?.()} className="w-7 h-7 flex items-center justify-center text-dim hover:text-white hover:bg-surface rounded-md" title="Minimize">
             <Minus size={14} />

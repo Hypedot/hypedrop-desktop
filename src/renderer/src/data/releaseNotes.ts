@@ -7,6 +7,19 @@ export type ReleaseNote = {
 
 export const releaseNotes: ReleaseNote[] = [
   {
+    version: 'v1.6.8',
+    date: 'December 2026',
+    title: 'Ready to Clip, Progression & Flexible Clips',
+    highlights: [
+      'A new In-Game "Ready to clip" Hotkey Overlay Card appears the moment HypeDrop Studio detects your game, listing your hotkeys on styled keycaps',
+      'The card shows the detected game thumbnail and title, then fades away on its own after a few seconds, and can be toggled in Settings',
+      'The borderless HypeDrop Studio recording and replay pill is now fully transparent with clean rounded corners and no stray edges',
+      'XP, Hype Points and the daily leaderboard now award and sync reliably across HypeDrop Studio and HypeDrop LIVE',
+      'Clip publishing is hardened end to end, so your clips only ever land under your own account',
+      'The auto-updater stays calm during local development and never shows a false update error'
+    ]
+  },
+  {
     version: 'v1.6.7',
     date: 'December 2026',
     title: 'HypeDrop Studio Visual Overhaul & Installer Polish',

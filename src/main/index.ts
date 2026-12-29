@@ -15,6 +15,7 @@ import { autoUpdater } from 'electron-updater';
 import { spawn } from 'child_process';
 import { registerMediaLibraryIpc, hasActiveLiveFfmpeg } from './mediaLibraryIpc';
 import { countdownPage } from './countdownPage';
+import { readyToastPage } from './readyToastPage';
 import { registerClipUtilsIpc } from './clipUtilsIpc';
 import { initDiscordRpc } from './discordRpc';
 
@@ -142,6 +143,8 @@ const sendUpdateStatus = (status: UpdaterStatus) => {
 
 let tray: Tray | null = null;
 let overlayWindow: BrowserWindow | null = null;
+// Kept apart from overlayWindow so the "Ready to clip" card never replaces a recording indicator.
+let readyToastWindow: BrowserWindow | null = null;
 let selectedCaptureSourceId: string | null = null;
 const IGNORED_WINDOW_TITLES = [
   'rzmonitorforegroundwindow',
@@ -191,6 +194,10 @@ function createOverlayWindow() {
       width: 220,
       height: 48,
       transparent: true,
+      // Fully transparent corners: no native background tint or shadow rectangle may peek out
+      // beyond the rounded pill.
+      backgroundColor: '#00000000',
+      hasShadow: false,
       frame: false,
       alwaysOnTop: true,
       skipTaskbar: true,
@@ -211,8 +218,10 @@ function createOverlayWindow() {
 
     void overlayWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(`
     <style>
+      /* The window is exactly the size of the pill: no margins, no padding and no scrollbars. */
+      html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
       body {
-        margin: 0;
+        box-sizing: border-box;
         background: rgba(12, 14, 18, 0.88);
         border: 1px solid rgba(255, 255, 255, 0.14);
         border-radius: 999px;
@@ -221,13 +230,13 @@ function createOverlayWindow() {
         display: flex;
         align-items: center;
         justify-content: center;
-        height: 48px;
+        height: 100vh;
         font-size: 14px;
         gap: 8px;
         user-select: none;
       }
-      .logo { width: 22px; height: 22px; border-radius: 6px; object-fit: contain; }
-      .dot { width: 8px; height: 8px; background: #FF4D5E; border-radius: 50%; animation: pulse 1.5s infinite; }
+      .logo { display: block; width: 22px; height: 22px; border-radius: 6px; object-fit: contain; }
+      .dot { display: block; flex: none; width: 8px; height: 8px; background: #FF4D5E; border-radius: 50%; animation: pulse 1.5s infinite; }
       @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.3; } 100% { opacity: 1; } }
     </style>
     <img class="logo" src="data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect rx='14' width='64' height='64' fill='%2306121b'/%3E%3Ccircle cx='32' cy='32' r='20' fill='none' stroke='%2306b6d4' stroke-width='7'/%3E%3Ccircle cx='32' cy='32' r='7' fill='%2310b981'/%3E%3C/svg%3E" />
@@ -257,6 +266,7 @@ function createCountdownWindow() {
     overlayWindow = new BrowserWindow({
       width: size, height: size, transparent: true, frame: false, alwaysOnTop: true,
       skipTaskbar: true, focusable: false, resizable: false, show: false,
+      backgroundColor: '#00000000', hasShadow: false,
       webPreferences: { nodeIntegration: false, contextIsolation: true }
     });
     const countdownWindow = overlayWindow;
@@ -290,6 +300,71 @@ function closeOverlayWindow() {
     console.error('[Main] Failed to close recording overlay:', err);
   } finally {
     overlayWindow = null;
+  }
+}
+
+/** How long the "Ready to clip" card lives, counting the fade in and out. */
+const READY_TOAST_MS = 5600;
+
+function closeReadyToast() {
+  try {
+    if (readyToastWindow && !readyToastWindow.isDestroyed()) {
+      readyToastWindow.close();
+    }
+  } catch (err) {
+    console.error('[Main] Failed to close the ready-to-clip card:', err);
+  } finally {
+    readyToastWindow = null;
+  }
+}
+
+/**
+ * A click-through, always-on-top toast that appears for a moment when a game or capture target is
+ * detected, showing the user's own hotkeys and the detected game's thumbnail and title.
+ */
+function createReadyToastWindow(payload: { game?: string; thumbnail?: string; bufferSeconds?: number }) {
+  try {
+    if (readyToastWindow && !readyToastWindow.isDestroyed()) readyToastWindow.close();
+    const card = new BrowserWindow({
+      width: 380,
+      height: 268,
+      transparent: true,
+      frame: false,
+      alwaysOnTop: true,
+      skipTaskbar: true,
+      focusable: false,
+      resizable: false,
+      hasShadow: false,
+      backgroundColor: '#00000000',
+      show: false,
+      webPreferences: { nodeIntegration: false, contextIsolation: true }
+    });
+    readyToastWindow = card;
+
+    const display = screen.getPrimaryDisplay();
+    const { width } = display.workAreaSize;
+    // Sits under the recording indicator (which lives at y=20 with a 48px height).
+    card.setPosition(Math.floor(width / 2 - 190), 78);
+    card.setIgnoreMouseEvents(true);
+    card.setAlwaysOnTop(true, 'screen-saver');
+    card.once('ready-to-show', () => { if (!card.isDestroyed()) card.showInactive(); });
+
+    const html = readyToastPage({
+      game: payload.game,
+      thumbnail: payload.thumbnail,
+      bufferSeconds: payload.bufferSeconds,
+      hotkeys,
+      holdMs: READY_TOAST_MS - 600
+    });
+    void card.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
+      .catch(err => console.error('[Main] Failed to load the ready-to-clip card:', err));
+
+    setTimeout(() => {
+      if (readyToastWindow === card) closeReadyToast();
+    }, READY_TOAST_MS);
+  } catch (err) {
+    console.error('[Main] Failed to create the ready-to-clip card:', err);
+    closeReadyToast();
   }
 }
 
@@ -670,10 +745,9 @@ function createWindow() {
   // Not silent, so Windows shows the installer's progress window; it relaunches HypeDrop when done.
   const installUpdate = () => {
     if (isQuittingForUpdate || isRecording || isLive || hasActiveLiveFfmpeg()) return;
-    if (!app.isPackaged) {
-      sendUpdateStatus({ state: 'error', message: 'Updates can only be installed from an installed build.' });
-      return;
-    }
+    // Unpackaged builds have no app-update.yml, so there is nothing to install. Stay silent: a red
+    // "update failed" banner during local development would be a false alarm.
+    if (!app.isPackaged) return;
     isQuittingForUpdate = true;
     prepareForQuit();
     app.releaseSingleInstanceLock();
@@ -697,6 +771,11 @@ function createWindow() {
     sendUpdateStatus({ state: 'downloading', version: lastUpdateStatus.version, percent });
   });
 
+  autoUpdater.on('update-not-available', () => {
+    // Settles the "checking" state: nothing to install, so the renderer can show "Up to date".
+    sendUpdateStatus({ state: 'idle' });
+  });
+
   autoUpdater.on('update-downloaded', (info) => {
     mainWindow?.setProgressBar(-1);
     sendUpdateStatus({ state: 'downloaded', version: info.version, percent: 100 });
@@ -706,8 +785,14 @@ function createWindow() {
 
   autoUpdater.on('error', (err) => {
     const message = err?.message || String(err) || 'Update failed';
-    console.error('Auto-updater error:', message);
     mainWindow?.setProgressBar(-1);
+    // Unpackaged builds have no app-update.yml (ENOENT), which is expected. Never let that surface as a
+    // red "update failed" banner in local development; only real, packaged update errors are reported.
+    if (!app.isPackaged) {
+      console.warn('Auto-updater unavailable in development:', message);
+      return;
+    }
+    console.error('Auto-updater error:', message);
     // Never fail silently: surface the exact reason so the renderer can show it and offer a manual download.
     sendUpdateStatus({ state: 'error', message });
   });
@@ -715,6 +800,8 @@ function createWindow() {
   // Lets a renderer that mounted after the startup check catch up on the current status.
   ipcMain.handle('updater:status', () => lastUpdateStatus);
   ipcMain.handle('updater:check', async () => {
+    // Unpackaged builds have nothing to check against: report nothing instead of a false error.
+    if (!app.isPackaged) return null;
     try {
       return await autoUpdater.checkForUpdates();
     } catch (err: any) {
@@ -723,6 +810,8 @@ function createWindow() {
     }
   });
   ipcMain.handle('updater:download', async () => {
+    // Only an installed build can download an update; development stays silent.
+    if (!app.isPackaged) return { ok: false, message: 'Updates are only available in an installed build.' };
     try {
       await autoUpdater.downloadUpdate();
       return { ok: true };
@@ -799,6 +888,10 @@ function createWindow() {
           width: 260,
           height: 48,
           transparent: true,
+          // Fully transparent corners: no native background tint or shadow rectangle may peek out
+          // beyond the rounded pill.
+          backgroundColor: '#00000000',
+          hasShadow: false,
           frame: false,
           alwaysOnTop: true,
           skipTaskbar: true,
@@ -818,8 +911,10 @@ function createWindow() {
 
         void overlayWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(`
         <style>
+          /* The window is exactly the size of the pill: no margins, no padding and no scrollbars. */
+          html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
           body {
-            margin: 0;
+            box-sizing: border-box;
             background: rgba(12, 14, 18, 0.92);
             border: 1px solid rgba(255, 255, 255, 0.14);
             border-radius: 999px;
@@ -828,7 +923,7 @@ function createWindow() {
             display: flex;
             align-items: center;
             justify-content: center;
-            height: 48px;
+            height: 100vh;
             font-size: 14px;
             font-weight: 600;
             gap: 8px;
@@ -866,6 +961,13 @@ function createWindow() {
     ipcMain.on('recording:stopped', () => {
       isRecording = false;
       closeOverlayWindow();
+    });
+
+    // The renderer tells us a game/capture target just came up, along with its thumbnail.
+    ipcMain.on('overlay:ready-to-clip', (_e, payload: { game?: string; thumbnail?: string; bufferSeconds?: number }) => {
+      // Never draw over an active livestream.
+      if (isLive) return;
+      createReadyToastWindow(payload || {});
     });
   });
 

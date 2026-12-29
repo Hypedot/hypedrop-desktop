@@ -12,7 +12,7 @@ type Props = {
   onDownloadInstaller: () => void;
 };
 
-const base = 'flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-2xs font-bold';
+const base = 'flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-2xs font-bold';
 
 export default function UpdatePill({ state, version, percent, blocked, error, onDownload, onInstall, onDownloadInstaller }: Props) {
   if (state === 'available') {

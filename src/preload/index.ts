@@ -65,6 +65,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     return () => ipcRenderer.removeListener('hotkey:save-replay', handler);
   },
   notifyReplaySaved: (seconds: number) => ipcRenderer.send('replay:saved-toast', seconds),
+  showReadyToClip: (data: { game?: string; thumbnail?: string; bufferSeconds?: number }) => ipcRenderer.send('overlay:ready-to-clip', data),
   startOAuth: (url: string) => ipcRenderer.invoke('auth:start-oauth', url),
   quitApp: () => ipcRenderer.send('app:quit'),
   uninstallApp: () => ipcRenderer.invoke('app:uninstall'),
