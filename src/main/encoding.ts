@@ -21,10 +21,12 @@ const HARDWARE: Record<string, Record<string, string>> = {
 };
 
 // Every encoder family has its own preset names: x264's "veryfast" is an error for NVENC.
+// yuv420p is accepted by all three GPU families and matches the scale filter's output, so the
+// encoder never rejects the frame format with EINVAL.
 const HARDWARE_ARGS: Record<string, string[]> = {
-  nvidia: ['-preset', 'p4', '-pix_fmt', 'nv12'],
-  amd: ['-quality', 'balanced', '-pix_fmt', 'nv12'],
-  intel: ['-preset', 'veryfast', '-pix_fmt', 'nv12']
+  nvidia: ['-preset', 'p4', '-pix_fmt', 'yuv420p'],
+  amd: ['-quality', 'balanced', '-pix_fmt', 'yuv420p'],
+  intel: ['-preset', 'veryfast', '-pix_fmt', 'yuv420p']
 };
 
 function vendorOf(gpu?: string) {
@@ -81,7 +83,8 @@ export async function encodeWithFallback(job: EncodeJob): Promise<string> {
           .output(job.outputPath)
           .on('end', () => resolve())
           .on('error', (err: Error, _stdout: any, stderr: any) => {
-            reject(new Error(`FFmpeg error: ${err.message}. ${String(stderr || '').slice(-600)}`));
+            // FFmpeg's banner (build/copyright header) fills the top of stderr; the real error is at the end.
+            reject(new Error(`FFmpeg error: ${err.message}. ${String(stderr || '').slice(-500)}`));
           });
         job.onCommand?.(command);
         command.run();

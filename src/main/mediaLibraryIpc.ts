@@ -247,8 +247,13 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
         inputPath,
         outputPath,
         quality,
-        // Never upscale: it only makes the file bigger.
-        beforeVideo: [...trim, '-vf', `scale=-2:trunc(min(${height}\\,ih)/2)*2`, '-r', String(fps)],
+        // Cap the height (never upscale) and force even width/height, then lock the pixel format to
+        // yuv420p: an odd dimension or a format the GPU encoder cannot take is what produced EINVAL (-22).
+        beforeVideo: [
+          ...trim,
+          '-vf', `scale=-2:trunc(min(${height}\\,ih)/2)*2,format=yuv420p`,
+          '-r', String(fps)
+        ],
         afterVideo: [
           '-b:v', `${targetBitrate}k`,
           '-maxrate', `${targetBitrate}k`,

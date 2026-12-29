@@ -29,6 +29,37 @@ const APP_SETTINGS_FILE = join(app.getPath('userData'), 'hypedrop-settings.json'
 let CLIPS_DIR = join(app.getPath('userData'), 'clips');
 let LIBRARY_FILE = join(CLIPS_DIR, 'library.json');
 
+// Where a user can get a fresh build if the app ever fails to start.
+const DOWNLOAD_PAGE = 'https://github.com/Hypedot/hypedrop-desktop/releases/latest';
+
+// A crash before the window is up must still be recoverable: try to update first, and if that is not
+// possible either, offer a direct download link instead of dying silently.
+async function offerUpdateOnCrash(reason: unknown) {
+  console.error('[Main] Uncaught exception during startup:', reason);
+  try {
+    await autoUpdater.checkForUpdates();
+    return;
+  } catch (err) {
+    console.warn('[Main] Update check after a startup crash failed:', err);
+  }
+  try {
+    const { response } = await dialog.showMessageBox({
+      type: 'error',
+      buttons: ['Open download page', 'Close'],
+      defaultId: 0,
+      cancelId: 1,
+      title: 'HypeDrop Studio failed to start',
+      message: 'HypeDrop Studio ran into a problem while starting.',
+      detail: 'You can download the latest HypeDrop Studio build from GitHub and try again.'
+    });
+    if (response === 0) openExternalSafely(DOWNLOAD_PAGE);
+  } catch (err) {
+    console.error('[Main] Could not show the crash dialog:', err);
+  }
+}
+
+process.on('uncaughtException', error => { void offerUpdateOnCrash(error); });
+
 function loadAppSettings() {
   try {
     return JSON.parse(fs.readFileSync(APP_SETTINGS_FILE, 'utf-8'));
@@ -643,15 +674,12 @@ function createWindow() {
     }
   });
 
-  if (app.isPackaged) {
-    setTimeout(() => {
-      autoUpdater.checkForUpdates().catch(() => {});
-    }, 5000);
-  }
-
   registerClipUtilsIpc();
 
   app.whenReady().then(async () => {
+    // Run the update check first, before any window or renderer code: a heavy or broken startup must
+    // never stop HypeDrop from discovering and installing a newer build.
+    if (app.isPackaged) void autoUpdater.checkForUpdates().catch(() => {});
     if (!(await isPrimaryInstance)) return;
     createWindow();
     tray = new Tray(appIcon);

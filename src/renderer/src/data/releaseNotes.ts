@@ -7,6 +7,17 @@ export type ReleaseNote = {
 
 export const releaseNotes: ReleaseNote[] = [
   {
+    version: 'v1.6.5',
+    date: 'December 2026',
+    title: 'Clip Compression & Startup Updater Fixes',
+    highlights: [
+      'Clip compression no longer fails with a GPU encoder error: it now forces yuv420p and even dimensions for HypeDrop Studio and HypeDrop LIVE clips',
+      'Clip compression retries on the CPU encoder if GPU encoding fails, so exports always complete',
+      'HypeDrop Studio now checks for updates the moment it starts, before any window or capture code can fail',
+      'A startup crash now triggers an update check and a direct download link instead of a silent failure'
+    ]
+  },
+  {
     version: 'v1.6.4',
     date: 'December 2026',
     title: 'Capture Engine & Replay Reliability',
