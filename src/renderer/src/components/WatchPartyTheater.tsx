@@ -22,7 +22,7 @@ type Props = {
 };
 
 function embedUrl(url: string) {
-  const value = url.trim();
+  const value = (url || "").trim();
   const youtube = value.match(/(?:v=|youtu\.be\/|embed\/)([A-Za-z0-9_-]{6,})/i);
   if (youtube?.[1]) return `https://www.youtube.com/embed/${youtube[1]}?enablejsapi=1&rel=0`;
   const vimeo = value.match(/vimeo\.com\/(?:video\/)?(\d+)/i);

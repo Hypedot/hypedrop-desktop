@@ -28,7 +28,7 @@ export function PreLiveLawsModal({ isOpen, onClose, onConfirm }: { isOpen: boole
 
 export function PreFlightChecklist({ onClose }: { onClose: () => void }) {
   return (
-    <div className="absolute left-4 top-4 w-64 bg-[#080a0f] border border-[#2D3039] rounded-xl p-4 pointer-events-auto">
+    <div className="w-full bg-[#080a0f] border border-[#2D3039] rounded-xl p-4 pointer-events-auto">
       <div className="flex items-center justify-between mb-3">
         <h3 className="text-xs font-bold text-white">Pre-Flight Checklist</h3>
         <button onClick={onClose}><span className="text-[#5E626F]">✕</span></button>

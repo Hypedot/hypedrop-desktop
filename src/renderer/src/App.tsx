@@ -3823,266 +3823,188 @@ export default function App() {
               </div>
 
               {liveTab === 'broadcast' ? (
-                <div className="grid grid-cols-1 xl:grid-cols-[1fr_340px] gap-5">
-                  <div className="relative">
-                    {!session && <GuestStreamWelcome />}
-                    <div className="absolute top-4 left-4 z-10 w-64 pointer-events-none">
-                      <PreFlightChecklist onClose={() => {}} />
+                <div className="space-y-4 pb-20">
+                  {!session && <GuestStreamWelcome />}
+
+                  <div className="bg-[#080a0f] border border-[#2D3039] rounded-xl p-3 flex flex-wrap items-center gap-3">
+                    <input
+                      value={liveTitle}
+                      onChange={e => setLiveTitle(e.target.value)}
+                      placeholder="Stream Title"
+                      className="flex-1 min-w-[180px] bg-[#0D0E12] border border-[#2D3039] rounded-lg px-3 py-2 text-xs text-white"
+                    />
+                    <select
+                      value={selectedSource?.id || ''}
+                      onMouseDown={() => void refreshCaptureSources()}
+                      onFocus={() => void refreshCaptureSources()}
+                      onChange={e => {
+                        const source = sources.find(s => s.id === e.target.value);
+                        if (source) {
+                          setSelectedSource(source);
+                          selectedSourceRef.current = source;
+                          window.electronAPI.setCaptureSource(source.id);
+                          if (isBroadcasting) void hotSwapCaptureSource(source);
+                        }
+                      }}
+                      className="bg-[#0D0E12] border border-[#2D3039] rounded-lg px-3 py-2 text-xs text-white"
+                    >
+                      {sources.map(source => <option key={source.id} value={source.id}>{source.name}</option>)}
+                    </select>
+                    <div className="flex items-center gap-1 p-1 bg-[#0D0E12] border border-[#2D3039] rounded-lg">
+                      {([
+                        ['stream', 'Gameplay / Screen'],
+                        ['watch_together', 'Watch Together']
+                      ] as const).map(([mode, label]) => (
+                        <button
+                          key={mode}
+                          onClick={() => setStreamMode(mode)}
+                          disabled={isBroadcasting}
+                          className={`px-2.5 py-1 rounded text-[11px] font-bold disabled:opacity-50 ${streamMode === mode ? 'bg-cyan-600 text-white' : 'text-[#A1A4B0]'}`}
+                        >
+                          {label}
+                        </button>
+                      ))}
                     </div>
-                    
-                    <div className="w-full bg-[#090d16] border border-[#2D3039] rounded-2xl overflow-hidden">
-                      <div className="h-12 border-b border-[#2D3039] flex items-center justify-between px-4">
-                        <div className="flex gap-4 items-center text-xs">
-                          <span className="text-white font-bold">{liveTitle || 'HypeDrop Live Studio'}</span>
-                          <span className="text-[#5E626F]">|</span>
-                          <span className="text-[#A1A4B0]">{streamMode === 'watch_together' ? 'Watch Party' : 'Gaming'}</span>
-                          <span className="text-[#A1A4B0]">{livePrivacy === 'public' ? 'Public' : 'Private'}</span>
-                        </div>
-                        <div className="flex gap-2">
-                          <button onClick={() => {
-                            const link = `https://hyped-rob-run-tracker.pages.dev/live/?user=${encodeURIComponent(liveUsername)}`;
-                            navigator.clipboard.writeText(link);
-                          }} className="text-[10px] bg-[#1A1C23] px-2 py-1 rounded">Copy Link</button>
-                          <button onClick={() => window.electronAPI.openExternal(`https://hyped-rob-run-tracker.pages.dev/live/?user=${encodeURIComponent(liveUsername)}`)} className="text-[10px] bg-cyan-600 px-2 py-1 rounded">Open Link</button>
-                        </div>
+                    <input
+                      value={liveGame}
+                      onChange={e => setLiveGame(e.target.value)}
+                      placeholder="Game (e.g. ROB RUN)"
+                      className="w-36 bg-[#0D0E12] border border-[#2D3039] rounded-lg px-3 py-2 text-xs text-white"
+                    />
+                    <select
+                      value={livePrivacy}
+                      onChange={e => setLivePrivacy(e.target.value as 'public' | 'private')}
+                      disabled={isBroadcasting}
+                      className="bg-[#0D0E12] border border-[#2D3039] rounded-lg px-2.5 py-2 text-xs text-white"
+                    >
+                      <option value="public">Public</option>
+                      <option value="private">Private</option>
+                    </select>
+                    {livePrivacy === 'private' && (
+                      <input
+                        type="password"
+                        value={livePassword}
+                        onChange={e => setLivePassword(e.target.value)}
+                        disabled={isBroadcasting}
+                        placeholder="Password"
+                        className="w-28 bg-[#0D0E12] border border-[#2D3039] rounded-lg px-2.5 py-2 text-xs text-white"
+                      />
+                    )}
+                    <div className="flex items-center gap-1">
+                      {(['720p', '1080p', '1440p'] as const).map(q => (
+                        <button
+                          key={q}
+                          onClick={() => setStreamQuality(q)}
+                          disabled={isBroadcasting}
+                          className={`px-2.5 py-1.5 rounded text-[11px] font-bold disabled:opacity-50 ${streamQuality === q ? 'bg-cyan-600 text-white' : 'bg-[#0D0E12] text-[#A1A4B0] border border-[#2D3039]'}`}
+                        >
+                          {q === '720p' ? '720p Free' : `${q} PRO`}
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      onClick={() => {
+                        const link = 'https://pages.dev' + encodeURIComponent(liveUsername);
+                        navigator.clipboard.writeText(link);
+                        setSuccessBanner('Watch link copied!');
+                        setTimeout(() => setSuccessBanner(null), 2500);
+                      }}
+                      className="px-2.5 py-2 rounded-lg bg-[#1A1C23] hover:bg-[#252832] text-[11px] font-semibold"
+                    >
+                      Copy Link
+                    </button>
+                    <button
+                      onClick={() => window.electronAPI.openExternal('https://pages.dev' + encodeURIComponent(liveUsername))}
+                      className="px-2.5 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-[11px] font-semibold"
+                    >
+                      Open Link
+                    </button>
+                    {!isBroadcasting ? (
+                      <button
+                        onClick={() => setShowLawsModal(true)}
+                        disabled={isStartingStream}
+                        className="ml-auto px-5 py-2 rounded-lg bg-gradient-to-r from-[#FF4655] to-amber-400 text-white text-xs font-black"
+                      >
+                        {isStartingStream ? 'Starting...' : 'Go LIVE'}
+                      </button>
+                    ) : (
+                      <button
+                        onClick={endBroadcast}
+                        className="ml-auto px-4 py-2 rounded-lg bg-[#FF4655] hover:bg-[#FF4655]/80 text-white text-xs font-bold"
+                      >
+                        End Stream
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex flex-col xl:flex-row gap-4 items-start">
+                    {showChecklist && (
+                      <div className="w-full xl:w-64 shrink-0">
+                        <PreFlightChecklist onClose={() => setShowChecklist(false)} />
                       </div>
-                      <div className="aspect-video w-full flex items-center justify-center bg-black">
-                        {streamMode === 'watch_together' ? <WatchPartyTheater /> : <video ref={livePreviewRef} autoPlay muted playsInline />}
+                    )}
+
+                    <div className="flex-1 w-full bg-[#090d16] border border-[#2D3039] rounded-2xl overflow-hidden">
+                      <div className="aspect-video w-full flex items-center justify-center bg-black relative">
+                        {streamMode === 'watch_together' ? (
+                          <WatchPartyTheater
+                            queue={watchQueue}
+                            currentUrl={watchQueue[0] || ''}
+                            sourceMode={watchSourceMode}
+                            isHost={true}
+                            allowViewerLinks={allowViewerLinks}
+                            screenPreview={livePreviewRef}
+                            inputUrl={watchUrlInput}
+                            onInputUrl={setWatchUrlInput}
+                            onPlayNow={playWatchUrlNow}
+                            onAdd={addWatchQueueItem}
+                            onAdvance={advanceWatchQueue}
+                            onSourceMode={changeWatchSourceMode}
+                            onPlayback={(action, currentTime, playbackRate) => broadcastPlayback(action, watchQueue[0] || '', currentTime, playbackRate)}
+                            onReaction={emitWatchReaction}
+                            onAllowViewerLinks={value => {
+                              setAllowViewerLinks(value);
+                              if (isBroadcasting) void supabase.from('live_streams').update({ allow_viewer_links: value }).eq('user_id', session?.user?.id);
+                            }}
+                            chat={isBroadcasting ? renderLiveChat(hostChatMessages, () => sendLiveChat(liveHostChatChannelRef.current, setHostChatMessages), 'h-[360px]', session?.user?.id, liveUsername, true) : <div />}
+                          />
+                        ) : (
+                          <video ref={livePreviewRef} autoPlay muted playsInline className="w-full h-full object-cover" />
+                        )}
                       </div>
+                    </div>
+
+                    <div className="w-full xl:w-80 shrink-0">
+                      {isBroadcasting && streamMode !== 'watch_together' ? (
+                        renderLiveChat(
+                          hostChatMessages,
+                          () => sendLiveChat(liveHostChatChannelRef.current, setHostChatMessages),
+                          'h-[420px]',
+                          session?.user?.id,
+                          liveUsername,
+                          true
+                        )
+                      ) : (
+                        <div className="p-4 bg-[#080a0f] border border-[#2D3039] rounded-2xl text-xs text-[#5E626F]">
+                          Live Chat activates automatically when you go LIVE.
+                        </div>
+                      )}
                     </div>
                   </div>
 
-                  <div className="fixed bottom-0 left-0 right-0 h-16 z-50">
-                    <BroadcastDock onGoLive={() => setShowLawsModal(true)} />
-                  </div>
+                  {isBroadcasting && (
+                    <div className="fixed bottom-0 left-16 right-0 h-16 z-40">
+                      <BroadcastDock onGoLive={() => setShowLawsModal(true)} />
+                    </div>
+                  )}
 
-                  <PreLiveLawsModal 
-                    isOpen={showLawsModal} 
-                    onClose={() => setShowLawsModal(false)} 
+                  <PreLiveLawsModal
+                    isOpen={showLawsModal}
+                    onClose={() => setShowLawsModal(false)}
                     onConfirm={() => {
                       setShowLawsModal(false);
                       startBroadcast();
-                    }} 
+                    }}
                   />
-                  <div className="space-y-4">
-                    <div className="p-5 bg-[#1A1C23] border border-[#2D3039] rounded-2xl">
-                      <h3 className="text-sm font-semibold mb-4">Stream Setup</h3>
-                      <div className="grid grid-cols-2 gap-4">
-                        <div>
-                          <label className="block text-xs text-[#A1A4B0] mb-1">Stream Title</label>
-                          <input
-                            value={liveTitle}
-                            onChange={e => setLiveTitle(e.target.value)}
-                            className="w-full bg-[#0D0E12] border border-[#2D3039] rounded-lg p-2.5 text-sm text-white"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-xs text-[#A1A4B0] mb-1">Capture Source</label>
-                          <select
-                            value={selectedSource?.id || ''}
-                            onMouseDown={() => void refreshCaptureSources()}
-                            onFocus={() => void refreshCaptureSources()}
-                            onChange={e => {
-                              const source = sources.find(s => s.id === e.target.value);
-                              if (source) {
-                                setSelectedSource(source);
-                                selectedSourceRef.current = source;
-                                window.electronAPI.setCaptureSource(source.id);
-                                if (isBroadcasting) void hotSwapCaptureSource(source);
-                              }
-                            }}
-                            className="w-full bg-[#0D0E12] border border-[#2D3039] rounded-lg p-2.5 text-sm text-white"
-                          >
-                            {sources.map(source => <option key={source.id} value={source.id}>{source.name}</option>)}
-                          </select>
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-3 mt-4">
-                        <div className="flex items-center gap-1 p-1 bg-[#0D0E12] border border-[#2D3039] rounded-lg">
-                          {([
-                            ['stream', 'Gameplay / Screen'],
-                            ['watch_together', 'Watch Together']
-                          ] as const).map(([mode, label]) => (
-                            <button
-                              key={mode}
-                              onClick={() => setStreamMode(mode)}
-                              disabled={isBroadcasting}
-                              className={`px-3 py-1.5 rounded-md text-[10px] font-bold disabled:opacity-50 ${streamMode === mode ? 'bg-cyan-600 text-white' : 'text-[#A1A4B0]'}`}
-                            >
-                              {label}
-                            </button>
-                          ))}
-                        </div>
-                        <select
-                          value={livePrivacy}
-                          onChange={e => setLivePrivacy(e.target.value as 'public' | 'private')}
-                          disabled={isBroadcasting}
-                          title={isBroadcasting ? 'Locked while live — set before going live' : undefined}
-                          className="bg-[#0D0E12] border border-[#2D3039] rounded-lg px-3 py-2 text-xs"
-                        >
-                          <option value="public">Public</option>
-                          <option value="private">Private (Password)</option>
-                        </select>
-                        {livePrivacy === 'private' && (
-                          <input
-                            type="password"
-                            value={livePassword}
-                            onChange={e => setLivePassword(e.target.value)}
-                            disabled={isBroadcasting}
-                            title={isBroadcasting ? 'Locked while live — set before going live' : undefined}
-                            placeholder="Stream password"
-                            className="w-44 bg-[#0D0E12] border border-[#2D3039] rounded-lg px-3 py-2 text-xs"
-                          />
-                        )}
-                        <div className="flex items-center gap-2">
-                          <input
-                            value={liveGame}
-                            onChange={e => setLiveGame(e.target.value)}
-                            placeholder="Game name (e.g. VALORANT, Minecraft, Roblox...)"
-                            className="w-40 bg-[#0D0E12] border border-[#2D3039] rounded-lg px-3 py-2 text-xs text-white"
-                          />
-                          {detectedGame?.detected && detectedGame.game !== 'Desktop' && (
-                            <button
-                              onClick={() => setLiveGame(detectedGame.game)}
-                              className="px-2 py-1.5 rounded-lg border border-cyan-500/30 bg-cyan-500/10 text-cyan-300 text-[10px] font-bold"
-                            >
-                              Use Detected
-                            </button>
-                          )}
-                        </div>
-                        {streamMode !== 'watch_together' && (['720p', '1080p', '1440p'] as const).map(quality => (
-                          <button
-                            key={quality}
-                            onClick={() => void applyLiveQuality(quality)}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${streamQuality === quality ? 'bg-cyan-600 text-white' : 'bg-[#0D0E12] border border-[#2D3039] text-[#A1A4B0]'}`}
-                          >
-                            {quality} 60fps{quality !== '720p' ? ' PRO' : ' Free'}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {streamMode === 'watch_together' ? (
-                      <WatchPartyTheater
-                        queue={watchQueue}
-                        currentUrl={watchQueue[0] || ''}
-                        sourceMode={watchSourceMode}
-                        isHost
-                        allowViewerLinks={allowViewerLinks}
-                        screenPreview={livePreviewRef}
-                        inputUrl={watchUrlInput}
-                        onInputUrl={setWatchUrlInput}
-                        onPlayNow={playWatchUrlNow}
-                        onAdd={addWatchQueueItem}
-                        onAdvance={advanceWatchQueue}
-                        onSourceMode={mode => void changeWatchSourceMode(mode)}
-                        onPlayback={(action, time, rate) => broadcastPlayback(action, watchQueue[0] || '', time, rate)}
-                        onReaction={emitWatchReaction}
-                        onAllowViewerLinks={setAllowViewerLinks}
-                        sourceControls={(
-                          <div className="flex flex-wrap gap-2">
-                            <select value={selectedSource?.id || ''} onFocus={() => void refreshCaptureSources()} onChange={e => { const source = sources.find(item => item.id === e.target.value); if (source) { setSelectedSource(source); selectedSourceRef.current = source; window.electronAPI.setCaptureSource(source.id); } }} className="rounded-lg border border-[#2D3039] bg-[#060709] px-2 py-1.5 text-[10px]">
-                              {sources.map(source => <option key={source.id} value={source.id}>{source.name}</option>)}
-                            </select>
-                            {(['720p', '1080p', '1440p'] as const).map(quality => <button key={quality} onClick={() => void applyLiveQuality(quality)} className={`rounded-lg px-2 py-1.5 text-[9px] font-bold ${streamQuality === quality ? 'bg-cyan-600' : 'bg-[#252832]'}`}>{quality}{quality !== '720p' ? ' PRO' : ''}</button>)}
-                          </div>
-                        )}
-                        chat={isBroadcasting ? renderLiveChat(hostChatMessages, () => sendLiveChat(liveHostChatChannelRef.current, setHostChatMessages), 'h-[360px]', session?.user?.id, liveUsername, true) : <div />}
-                      />
-                    ) : <div data-player className="aspect-video bg-black rounded-2xl border border-[#2D3039] overflow-hidden relative [&:fullscreen]:rounded-none [&:fullscreen]:border-0">
-                      {isBroadcasting ? (
-                        <video ref={livePreviewRef} autoPlay muted={true} playsInline className="w-full h-full object-cover [:fullscreen>&]:object-contain" />
-                      ) : (
-                        <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-[#0D0E12] to-[#1A1C23]">
-                          <Radio size={42} className="text-[#5E626F]" />
-                          <p className="mt-3 text-sm font-semibold text-[#A1A4B0]">Ready to Go Live</p>
-                          <p className="text-[11px] text-[#5E626F]">Choose a source and quality, then start your stream.</p>
-                        </div>
-                      )}
-                      {isBroadcasting && (
-                        <div className="absolute bottom-4 right-4">
-                          <FullscreenButton />
-                        </div>
-                      )}
-                    </div>}
-                  </div>
-
-                  <div className="space-y-4">
-                  <div className="p-5 bg-[#1A1C23] border border-[#2D3039] rounded-2xl h-fit">
-                    <h3 className="text-sm font-semibold">Broadcast Controls</h3>
-                    {isBroadcasting ? (
-                      <div className="space-y-4 mt-5">
-                        <div className="text-center p-4 bg-[#0D0E12] rounded-xl">
-                          <p className="text-3xl font-mono font-black text-[#FF4655]">{formatLiveElapsed(liveElapsed)}</p>
-                          <p className="text-[10px] text-[#5E626F] mt-1">LIVE TIMER</p>
-                        </div>
-                        <div className="grid grid-cols-2 gap-2">
-                          <button
-                            onClick={toggleStreamMute}
-                            className={`py-2.5 rounded-lg text-xs font-bold ${streamMuted ? 'bg-amber-500/20 border border-amber-500/50 text-amber-300' : 'bg-[#252832] hover:bg-[#2D3039]'}`}
-                          >
-                            {streamMuted ? 'Unmute Stream' : 'Mute Stream'}
-                          </button>
-                          <button
-                            onClick={toggleMicMute}
-                            disabled={!hasMic}
-                            className={`py-2.5 rounded-lg text-xs font-bold disabled:opacity-50 ${micMuted ? 'bg-amber-500/20 border border-amber-500/50 text-amber-300' : 'bg-[#252832] hover:bg-[#2D3039]'}`}
-                          >
-                            {micMuted ? 'Unmute Mic' : 'Mute Mic'}
-                          </button>
-                        </div>
-                        {!hasMic && (
-                          <p className="text-[10px] text-amber-300">Microphone unavailable. Viewers hear game audio only.</p>
-                        )}
-                        {streamMode === 'watch_together' && watchQueue[0] && (
-                          <div className="grid grid-cols-2 gap-2">
-                            <button
-                              onClick={() => broadcastPlayback('play', watchQueue[0], 0)}
-                              className="py-2 rounded-lg bg-[#252832] text-xs font-bold"
-                            >
-                              ▶ Play
-                            </button>
-                            <button
-                              onClick={() => broadcastPlayback('pause', watchQueue[0], 0)}
-                              className="py-2 rounded-lg bg-[#252832] text-xs font-bold"
-                            >
-                              Ⅱ Pause
-                            </button>
-                          </div>
-                        )}
-                        <button
-                          onClick={() => {
-                            const link = `https://hyped-rob-run-tracker.pages.dev/live/?user=${encodeURIComponent(liveUsername)}`;
-                            navigator.clipboard.writeText(link);
-                            setSuccessBanner('Watch link copied!');
-                            setTimeout(() => setSuccessBanner(null), 2500);
-                          }}
-                          className="w-full py-2.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-xs font-bold"
-                        >
-                          Copy Watch Link
-                        </button>
-                        <button onClick={endBroadcast} className="w-full py-2.5 rounded-lg bg-[#FF4655] hover:bg-[#FF4655]/80 text-xs font-bold">
-                          End Stream
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="mt-5">
-                        <p className="text-xs text-[#A1A4B0] leading-relaxed">Start a live room for viewers to join. Your capture source, title, and quality will be shared with the HypeDrop Live directory.</p>
-                        <button onClick={startBroadcast} disabled={isStartingStream} className="mt-5 w-full py-3 rounded-xl bg-gradient-to-r from-[#FF4655] to-amber-400 text-white font-black shadow-[0_0_22px_rgba(255,70,85,0.25)] disabled:opacity-60">
-                          {isStartingStream ? 'Starting Stream...' : streamMode === 'watch_together' ? 'Start Watch Party' : 'Go Live'}
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                  {isBroadcasting && streamMode !== 'watch_together' && renderLiveChat(
-                    hostChatMessages,
-                    () => sendLiveChat(liveHostChatChannelRef.current, setHostChatMessages),
-                    'h-[420px]',
-                    session?.user?.id,
-                    liveUsername,
-                    true
-                  )}
-                  </div>
                 </div>
               ) : (
                 <div className="space-y-5">
@@ -4590,8 +4512,6 @@ export default function App() {
 
   );
 }
-
-
 
 
 
