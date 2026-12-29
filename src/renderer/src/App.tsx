@@ -60,6 +60,7 @@ import AdSlot from "./components/AdSlot";
 import StreakWidget from "./components/StreakWidget";
 import { playCaptureChime, playChatChime } from "./utils/sound";
 import { awardProgress, loadProfileProgress, saveProfileProgress, type ProfileProgress } from "./lib/profileProgress";
+import { releaseNotes } from "./data/releaseNotes";
 import { getActivity, markActivity, type ActivitySnapshot } from "./lib/activity";
 
 
@@ -105,6 +106,7 @@ declare global {
       deleteClip: (id: string) => Promise<any>;
       importClip: () => Promise<any>;
       quitApp: () => void;
+      uninstallApp: () => Promise<{ success: boolean; message?: string }>;
       detectGame?: () => Promise<any>;
       trimClip?: (data: { inputPath: string; startSec: number; endSec: number }) => Promise<any>;
       onAuthCallback?: (callback: (url: string) => void) => () => void;
@@ -223,6 +225,31 @@ function ClipThumbnail({ filePath }: { filePath: string }) {
       ) : (
         <Film size={28} className="text-[#5E626F]" />
       )}
+      {watchingStream.stream_mode === 'watch_together' && (
+        <>
+          <div className="absolute top-4 right-4 z-[3] px-3 py-1.5 rounded-full border border-violet-400/50 bg-violet-950/80 text-[10px] font-black text-violet-200">
+            WATCH PARTY • Synced • Host Controls
+          </div>
+          <div className="absolute bottom-16 left-4 z-[4] flex gap-2">
+            {['😂', '🔥', '💀', '👏'].map(emoji => (
+              <button
+                key={emoji}
+                onClick={e => {
+                  const reaction = document.createElement('span');
+                  reaction.textContent = emoji;
+                  reaction.className = 'absolute bottom-16 text-2xl animate-bounce';
+                  reaction.style.left = `${20 + Math.random() * 60}%`;
+                  e.currentTarget.parentElement?.parentElement?.appendChild(reaction);
+                  setTimeout(() => reaction.remove(), 1800);
+                }}
+                className="w-8 h-8 rounded-full bg-black/60 border border-violet-400/30 hover:scale-110"
+              >
+                {emoji}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
       {loading && <div className="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent animate-pulse" />}
       {isHovered && (
         <video
@@ -311,7 +338,7 @@ function LeftRail({ activeView, setActiveView, onPro, isBroadcasting, activeLive
   );
 }
 
-function TopBar({ isRecording, recordingElapsed = 0, replayEnabled, replayDurationSec, session, isModerator, isPro, onUpgrade, onSignIn, onSignOut, updateState, downloadPercent, onDownloadUpdate, onInstallUpdate, detectedGame, clipKey = 'F8', replayKey = 'F9' }: any) {
+function TopBar({ isRecording, recordingElapsed = 0, replayEnabled, replayDurationSec, session, isModerator, isPro, onUpgrade, onSignIn, onSignOut, updateState, downloadPercent, onDownloadUpdate, onInstallUpdate, detectedGame, clipKey = 'F8', replayKey = 'F9', profileProgress }: any) {
   return (
     <div className="h-[44px] flex-shrink-0 bg-[#060709] border-b border-[#1A1C23] flex items-center justify-between px-4">
       <div className="flex items-center gap-3">
@@ -405,6 +432,13 @@ function TopBar({ isRecording, recordingElapsed = 0, replayEnabled, replayDurati
           <div className="flex items-center gap-2 bg-[#1A1C23] border border-[#2D3039] px-2.5 py-1 rounded-lg">
             <div className="w-2 h-2 bg-emerald-500 rounded-full" />
             <span className="text-xs text-white font-medium truncate max-w-[120px]">{session.user.user_metadata?.username || session.user.email || 'User'}</span>
+            <div className="flex items-center gap-1.5" title={`${profileProgress?.xp || 0} XP · ${profileProgress?.hypePoints || 0} HypePoints`}>
+              <span className="px-1.5 py-0.5 rounded bg-cyan-600/20 border border-cyan-500/30 text-[9px] font-black text-cyan-300">LVL {profileProgress?.level || 1}</span>
+              <div className="w-12 h-1.5 rounded-full bg-[#060709] overflow-hidden">
+                <div className="h-full bg-gradient-to-r from-cyan-500 to-emerald-400" style={{ width: `${(((profileProgress?.xp || 0) % 250) / 250) * 100}%` }} />
+              </div>
+              <span className="px-1.5 py-0.5 rounded text-[9px] font-bold text-amber-300 bg-amber-500/10 border border-amber-500/30">⚡ {profileProgress?.hypePoints || 0} HP</span>
+            </div>
             {isPro ? (
               <span className="px-1.5 py-0.5 rounded text-[10px] font-extrabold tracking-wider text-black bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 shadow-[0_0_10px_rgba(251,191,36,0.35)]">PRO</span>
             ) : (
@@ -521,7 +555,7 @@ export default function App() {
   });
   const [librarySearch, setLibrarySearch] = useState('');
   const [librarySort, setLibrarySort] = useState<'newest' | 'oldest'>('newest');
-  const [featuredGame, setFeaturedGame] = useState('ROB RUN');
+  const [featuredGame, setFeaturedGame] = useState('ANY GAME');
   const [challengeFilter, setChallengeFilter] = useState<'All' | 'Active' | 'Completed'>('All');
   const [challengeSearch, setChallengeSearch] = useState('');
   const [profileTab, setProfileTab] = useState<'Overview' | 'Published Clips' | 'Stats & Badges'>('Overview');
@@ -583,6 +617,7 @@ export default function App() {
     return !localStorage.getItem('hypedrop_seen_welcome') && !localStorage.getItem('hd_guest');
   });
   const [showWhatsNew, setShowWhatsNew] = useState(false);
+  const [showReleaseNotes, setShowReleaseNotes] = useState(false);
   const [isGuest, setIsGuest] = useState<boolean>(() => {
     return !!localStorage.getItem('hd_guest');
   });
@@ -2290,7 +2325,7 @@ export default function App() {
   const formatStorage = (mb: number) => mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${mb} MB`;
 
   const featuredGames = [
-    'ROB RUN', 'Roblox', 'VALORANT', 'Minecraft', 'Counter-Strike 2',
+    'ANY GAME', 'ROB RUN', 'Roblox', 'VALORANT', 'Minecraft', 'Counter-Strike 2',
     'Apex Legends', 'Rocket League', 'GTA V / FiveM'
   ];
   const challengeMilestones = [
@@ -2544,6 +2579,17 @@ export default function App() {
               <span className="text-cyan-300">{formatLiveElapsed(replayDurationSec)}</span>
               <span className="text-[#A1A4B0]">{captureQuality === '1080p' ? 'High' : captureQuality === '1440p' ? 'Ultra' : '4K'} • {captureQuality === '4k' ? '4K' : captureQuality} • {clipFps}fps</span>
             </div>
+            {watchingStream.stream_mode === 'watch_together' && (
+              <div className="p-3 rounded-xl border border-violet-500/30 bg-violet-950/20">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-bold text-violet-300">Shared Video Queue</p>
+                  <span className="text-[9px] text-[#A1A4B0]">Synced • Host Controls</span>
+                </div>
+                {(watchingStream.watch_queue || []).slice(0, 6).map((url: string, index: number) => (
+                  <p key={url} className="mt-2 truncate text-[10px] text-[#A1A4B0]">{index + 1}. {url}</p>
+                ))}
+              </div>
+            )}
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-xs font-semibold text-white">Clipping</p>
@@ -2866,6 +2912,22 @@ export default function App() {
             <button onClick={() => window.electronAPI?.quitApp?.()} className="px-4 py-2 bg-[#FF4655] hover:bg-[#FF4655]/80 text-white rounded-lg text-xs font-semibold">
               Quit HypeDrop
             </button>
+            <button onClick={() => setShowReleaseNotes(true)} className="px-4 py-2 rounded-lg border border-cyan-500/30 bg-cyan-500/10 text-cyan-300 text-xs font-semibold">
+              Release Notes / Changelog
+            </button>
+            <div className="pt-3 mt-3 border-t border-red-500/20">
+              <p className="mb-2 text-[10px] font-bold tracking-widest text-red-400">DANGER ZONE</p>
+              <button
+                onClick={async () => {
+                  if (!confirm('Are you sure you want to uninstall HypeDrop? Your saved clips folder will not be deleted unless you choose to remove it in the uninstaller.')) return;
+                  const result = await window.electronAPI?.uninstallApp?.();
+                  if (!result?.success) setErrorBanner(result?.message || 'Uninstaller not found.');
+                }}
+                className="px-4 py-2 border border-red-500/40 bg-red-900/20 hover:bg-red-900/40 text-red-300 rounded-lg text-xs font-semibold"
+              >
+                Uninstall HypeDrop
+              </button>
+            </div>
           </div>
         );
     }
@@ -2920,6 +2982,7 @@ export default function App() {
           replayDurationSec={replayDurationSec} 
           clipKey={clipHotkey}
           replayKey={longHotkey}
+          profileProgress={profileProgress}
           detectedGame={detectedGame}
           session={session} 
           isModerator={isModerator} 
@@ -2947,6 +3010,7 @@ export default function App() {
           onSignOut={handleSignOut} 
         />
         <div className="flex-1 overflow-y-auto p-6">
+          <div className="mx-auto w-full max-w-[1400px] px-6">
           {activeView === 'capture' && (
             <div className="max-w-4xl mx-auto space-y-6">
               <div className="p-4 rounded-lg bg-gray-900">
@@ -3194,7 +3258,7 @@ export default function App() {
               <div className="relative overflow-hidden rounded-3xl border border-cyan-500/30 bg-gradient-to-r from-[#1A1C23] via-[#0D0E12] to-amber-500/10 p-8">
                 <div className="absolute right-0 top-0 w-72 h-full bg-gradient-to-l from-cyan-500/10 to-transparent" />
                 <p className="text-[10px] tracking-widest font-bold text-cyan-400">FEATURED GAME SPOTLIGHT</p>
-                <h2 className="text-3xl font-black mt-2">{featuredGame}</h2>
+                <h2 className="text-3xl font-black mt-2">{featuredGame === 'ANY GAME' ? 'ANY GAME — Auto-detecting any active fullscreen or borderless game' : featuredGame}</h2>
                 <p className="text-sm text-[#A1A4B0] mt-2">{detectedGame?.detected ? `${detectedGame.game} detected live` : 'Ready for live game detection'}</p>
                 <div className="flex gap-3 mt-5">
                   <button onClick={() => setActiveView('capture')} className="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-xs font-bold">Open Recorder</button>
@@ -3481,6 +3545,8 @@ export default function App() {
                         <select
                           value={livePrivacy}
                           onChange={e => setLivePrivacy(e.target.value as 'public' | 'private')}
+                          disabled={isBroadcasting}
+                          title={isBroadcasting ? 'Locked while live — set before going live' : undefined}
                           className="bg-[#0D0E12] border border-[#2D3039] rounded-lg px-3 py-2 text-xs"
                         >
                           <option value="public">Public</option>
@@ -3491,6 +3557,8 @@ export default function App() {
                             type="password"
                             value={livePassword}
                             onChange={e => setLivePassword(e.target.value)}
+                            disabled={isBroadcasting}
+                            title={isBroadcasting ? 'Locked while live — set before going live' : undefined}
                             placeholder="Stream password"
                             className="w-44 bg-[#0D0E12] border border-[#2D3039] rounded-lg px-3 py-2 text-xs"
                           />
@@ -3712,7 +3780,12 @@ export default function App() {
                             >
                               <div className="aspect-video bg-gradient-to-br from-cyan-500/15 to-[#060709] relative flex items-center justify-center">
                                 <Radio size={30} className="text-[#FF4655]" />
-                                <span className="absolute top-3 left-3 px-2 py-1 rounded-full bg-[#FF4655] text-[9px] font-black">LIVE</span>
+                                <span className={`absolute top-3 left-3 px-2 py-1 rounded-full text-[9px] font-black ${stream.stream_mode === 'watch_together' ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600' : 'bg-[#FF4655]'}`}>
+                                  {stream.stream_mode === 'watch_together' ? 'WATCH PARTY' : 'LIVE'}
+                                </span>
+                                {stream.stream_mode === 'watch_together' && (
+                                  <span className="absolute top-3 left-16 px-2 py-1 rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-600 text-[9px] font-black">WATCH PARTY</span>
+                                )}
                                 <span className="absolute top-3 right-3 px-2 py-1 rounded-full bg-[#060709]/80 text-[9px] text-amber-300">{stream.quality}</span>
                               </div>
                               <div className="p-4">
@@ -3810,6 +3883,7 @@ export default function App() {
             </div>
           )}
         </div>
+        </div>
         {showWhatsNew && (
           <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/80 backdrop-blur-sm p-6">
             <div role="dialog" aria-modal="true" aria-labelledby="whats-new-title" className="w-full max-w-lg rounded-2xl border border-cyan-500/30 bg-[#12141C] shadow-[0_24px_80px_rgba(6,182,212,.18)] overflow-hidden">
@@ -3818,7 +3892,7 @@ export default function App() {
                 <button onClick={() => setShowWhatsNew(false)} className="absolute top-3 right-3 w-8 h-8 rounded-lg bg-black/40 text-lg" aria-label="Close">×</button>
                 <div className="absolute left-6 bottom-5">
                   <p className="text-[10px] font-black tracking-widest text-cyan-300">HYPEDROP UPDATE</p>
-                  <h2 id="whats-new-title" className="mt-1 text-xl font-black">WHAT'S NEW in v1.6.0</h2>
+                  <h2 id="whats-new-title" className="mt-1 text-xl font-black">WHAT'S NEW in v1.6.1</h2>
                 </div>
               </div>
               <div className="p-6">
@@ -3827,15 +3901,46 @@ export default function App() {
                   <li>• XP, Levels, HypePoints and glowing milestone name styles</li>
                   <li>• Private password-protected live streams</li>
                   <li>• Instant stream-to-clips saving after every broadcast</li>
+                  <li>• New installer wizard, clip FPS controls and custom storage</li>
                 </ul>
                 <a
-                  href="https://github.com/hypeab/hypedrop-desktop/releases"
-                  target="_blank"
-                  rel="noreferrer"
+                  href="#"
+                  onClick={event => {
+                    event.preventDefault();
+                    setShowWhatsNew(false);
+                    setShowReleaseNotes(true);
+                  }}
                   className="mt-5 flex justify-center w-full py-2.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-xs font-bold"
                 >
-                  View Release Notes
+                  View Full Release Notes
                 </a>
+              </div>
+            </div>
+          </div>
+        )}
+        {showReleaseNotes && (
+          <div className="fixed inset-0 z-[121] flex items-center justify-center bg-black/80 backdrop-blur-sm p-6">
+            <div role="dialog" aria-modal="true" aria-labelledby="release-notes-title" className="w-full max-w-2xl max-h-[80vh] overflow-y-auto rounded-2xl border border-cyan-500/30 bg-[#12141C] shadow-2xl p-6">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <p className="text-[10px] font-black tracking-widest text-cyan-300">HYPEDROP CHANGELOG</p>
+                  <h2 id="release-notes-title" className="mt-1 text-xl font-black">Release Notes</h2>
+                </div>
+                <button onClick={() => setShowReleaseNotes(false)} className="w-8 h-8 rounded-lg bg-[#252832]" aria-label="Close">×</button>
+              </div>
+              <div className="mt-5 space-y-3">
+                {releaseNotes.map(note => (
+                  <details key={note.version} open={note.version === 'v1.6.1'} className="rounded-xl border border-[#2D3039] bg-[#0D0E12] p-4">
+                    <summary className="cursor-pointer">
+                      <span className="font-bold text-cyan-300">{note.version}</span>
+                      <span className="ml-2 text-sm font-semibold">{note.title}</span>
+                      <span className="ml-2 text-[10px] text-[#5E626F]">{note.date}</span>
+                    </summary>
+                    <ul className="mt-3 space-y-1 text-xs text-[#A1A4B0]">
+                      {note.highlights.map(item => <li key={item}>• {item}</li>)}
+                    </ul>
+                  </details>
+                ))}
               </div>
             </div>
           </div>

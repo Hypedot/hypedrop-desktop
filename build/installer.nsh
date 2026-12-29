@@ -10,3 +10,7 @@
 
 !define MUI_BGCOLOR 0A0B0E
 !define MUI_TEXTCOLOR F1F5F9
+
+Function .onInstSuccess
+  Exec '"$INSTDIR\HypeDrop.exe"'
+FunctionEnd

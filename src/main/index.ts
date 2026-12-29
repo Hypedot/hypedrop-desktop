@@ -93,6 +93,9 @@ function getAppIcon(): ReturnType<typeof nativeImage.createFromPath> {
         join(process.resourcesPath, 'icon.ico')
       ]
     : [
+        join(__dirname, '../../resources/icon.ico'),
+        join(__dirname, '../../build/icon.ico'),
+        join(__dirname, '../renderer/public/icon.png'),
         join(__dirname, '../../resources/icon.png'),
         join(__dirname, '../../resources/icon.ico')
       ];
@@ -154,9 +157,11 @@ function createOverlayWindow() {
         gap: 8px;
         user-select: none;
       }
+      .logo { width: 22px; height: 22px; border-radius: 6px; object-fit: contain; }
       .dot { width: 8px; height: 8px; background: #ff4655; border-radius: 50%; animation: pulse 1.5s infinite; }
       @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.3; } 100% { opacity: 1; } }
     </style>
+    <img class="logo" src="data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect rx='14' width='64' height='64' fill='%2306121b'/%3E%3Ccircle cx='32' cy='32' r='20' fill='none' stroke='%2306b6d4' stroke-width='7'/%3E%3Ccircle cx='32' cy='32' r='7' fill='%2310b981'/%3E%3C/svg%3E" />
     <div class="dot"></div>
     <div id="timer">00:00</div>
     <div>[F8]</div>
@@ -401,6 +406,40 @@ function createWindow() {
       app.quit();
     });
 
+    ipcMain.handle('app:uninstall', async () => {
+      const installDir = path.dirname(process.execPath);
+      let uninstallerPath: string | null = null;
+      try {
+        const entries = fs.readdirSync(installDir);
+        const exact = entries.find(name => name.toLowerCase() === 'uninstall hypedrop.exe');
+        const fallback = entries.find(name => /^uninstall.*\.exe$/i.test(name));
+        uninstallerPath = exact
+          ? join(installDir, exact)
+          : fallback
+            ? join(installDir, fallback)
+            : null;
+      } catch {}
+
+      if (!uninstallerPath || !fs.existsSync(uninstallerPath)) {
+        return { success: false, message: 'Uninstaller not found in this build. Open Windows Settings → Apps → Installed Apps and uninstall HypeDrop there.' };
+      }
+
+      try {
+        const uninstaller = spawn(uninstallerPath, [], {
+          detached: true,
+          stdio: 'ignore',
+          windowsHide: false
+        });
+        uninstaller.unref();
+        isQuitting = true;
+        if (tray) { tray.destroy(); tray = null; }
+        app.quit();
+        return { success: true };
+      } catch (err: any) {
+        return { success: false, message: err?.message || 'Could not start the HypeDrop uninstaller.' };
+      }
+    });
+
     app.on('open-url', (event, url) => {
       event.preventDefault();
       if (mainWindow) {
@@ -546,7 +585,7 @@ $process=Get-Process -Id $pid -ErrorAction SilentlyContinue
             const processName = String(foreground.processName || '').toLowerCase();
             const title = String(foreground.title || '').trim();
             const ignoredProcesses = new Set([
-              'explorer', 'chrome', 'msedge', 'firefox', 'brave', 'opera', 'discord',
+              'explorer', 'msedge', 'firefox', 'brave', 'opera', 'discord',
               'code', 'devenv', 'hypedrop', 'electron', 'taskmgr', 'applicationframehost',
               'searchhost', 'shellexperiencehost', 'dwm', 'cmd', 'powershell', 'windowsterminal'
             ]);
@@ -564,8 +603,9 @@ $process=Get-Process -Id $pid -ErrorAction SilentlyContinue
               title &&
               !ignoredTitle &&
               !ignoredProcesses.has(processName) &&
-              width >= screenWidth &&
-              height >= screenHeight
+              width > 0 &&
+              height > 0 &&
+              (width >= screenWidth * 0.82 || height >= screenHeight * 0.82)
             ) {
               resolve({
                 detected: true,

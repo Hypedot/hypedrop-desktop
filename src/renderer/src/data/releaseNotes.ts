@@ -1,0 +1,53 @@
+export type ReleaseNote = {
+  version: string;
+  date: string;
+  title: string;
+  highlights: string[];
+};
+
+export const releaseNotes: ReleaseNote[] = [
+  {
+    version: 'v1.6.1',
+    date: 'December 2026',
+    title: 'Installer, Clipping & UX Refresh',
+    highlights: [
+      'Full guided Windows installer with choose-location support',
+      'Pause clipping, FPS presets and estimated disk usage',
+      'Custom clips storage, watermark and troubleshooting FAQ',
+      'Built-in release notes and update-ready launcher improvements'
+    ]
+  },
+  {
+    version: 'v1.6.0',
+    date: 'December 2026',
+    title: 'Watch Together & Player Progress',
+    highlights: [
+      'Watch Together parties with synced YouTube and direct video playback',
+      'XP, levels, HypePoints and milestone name cosmetics',
+      'Private password-protected streams',
+      'Instant Stream-to-Clips recording'
+    ]
+  },
+  {
+    version: 'v1.5.2',
+    date: 'December 2026',
+    title: 'Community & Capture Update',
+    highlights: [
+      'Live viewer counts and mid-stream quality switching',
+      'Permanent follow and clip user IDs',
+      'Post-stream recording summaries and save/discard controls',
+      'Installer relaunch and capture hot-swap improvements'
+    ]
+  },
+  {
+    version: 'v1.5.x',
+    date: 'December 2026',
+    title: 'Live, Ads & Daily Activity',
+    highlights: [
+      'HypeDrop Live chat, follows and Creator Profiles',
+      'Daily activity streak and ad-free Pro placements',
+      'Streamer health, volume and fullscreen controls',
+      'Stable installer and update handling'
+    ]
+  }
+];

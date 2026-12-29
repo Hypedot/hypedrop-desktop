@@ -49,6 +49,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   notifyReplaySaved: (seconds: number) => ipcRenderer.send('replay:saved-toast', seconds),
   startOAuth: (url: string) => ipcRenderer.invoke('auth:start-oauth', url),
   quitApp: () => ipcRenderer.send('app:quit'),
+  uninstallApp: () => ipcRenderer.invoke('app:uninstall'),
   onAuthCallback: (callback: (url: string) => void) => {
     const handler = (_: any, url: string) => callback(url);
     ipcRenderer.on('auth:callback', handler);
