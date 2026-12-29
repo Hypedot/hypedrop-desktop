@@ -22,7 +22,7 @@ export default function ChallengesView({ ctx }: { ctx: any }) {
               key={filter}
               aria-pressed={challengeFilter === filter}
               onClick={() => setChallengeFilter(filter)}
-              className={`rounded-lg px-4 py-1.5 text-sm font-medium transition-colors ${challengeFilter === filter ? 'bg-ice text-ink' : 'text-soft hover:text-chalk'}`}
+              className={`rounded-lg px-4 py-1.5 text-sm font-medium transition-colors ${challengeFilter === filter ? 'bg-iris text-white' : 'text-soft hover:text-chalk'}`}
             >
               {filter}
             </button>

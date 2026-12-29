@@ -79,7 +79,7 @@ export default function QuestsShop({
                           {quest.claimed && <CheckCircle2 size={18} className="shrink-0 text-emerald-400" />}
                         </div>
                         <div className="mt-4 h-2 overflow-hidden rounded-full bg-surface">
-                          <div className="h-full rounded-full bg-ice transition-all" style={{ width: `${percent}%` }} />
+                          <div className="h-full rounded-full bg-beam transition-all" style={{ width: `${percent}%` }} />
                         </div>
                         <div className="mt-2 flex items-center justify-between text-2xs text-dim">
                           <span>{quest.progress.toLocaleString()} / {quest.target.toLocaleString()}</span>

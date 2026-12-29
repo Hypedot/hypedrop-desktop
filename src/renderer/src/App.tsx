@@ -49,7 +49,7 @@ import AppModals from "./components/AppModals";
 
 
 import CommunityFeed from "./components/CommunityFeed";
-import Ambient from "./components/Ambient";
+import Backdrop from "./components/Backdrop";
 import CaptureBar from "./components/CaptureBar";
 import NavRail from "./components/NavRail";
 import ClipTrimmer from "./components/ClipTrimmer";
@@ -291,7 +291,6 @@ export default function App() {
   const [recordingElapsed, setRecordingElapsed] = useState(0);
   // The picture shown in the capture frame: whatever is being recorded or buffered right now.
   const [previewStream, setPreviewStream] = useState<MediaStream | null>(null);
-  const [ambientImage, setAmbientImage] = useState<string | null>(null);
   const [selectedSource, setSelectedSource] = useState<any>(null);
   const [compressedVideo, setCompressedVideo] = useState<any>(null);
   const [isPublishing, setIsPublishing] = useState(false);
@@ -2424,16 +2423,6 @@ export default function App() {
     return true;
   }).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
-  const newestClipPath = libraryData.clips.length
-    ? libraryData.clips.reduce((newest, clip) => (clip.createdAt > newest.createdAt ? clip : newest)).filePath
-    : null;
-  useEffect(() => {
-    let cancelled = false;
-    if (!newestClipPath) setAmbientImage(null);
-    else void window.electronAPI.getClipThumbnail(newestClipPath).then(image => { if (!cancelled) setAmbientImage(image); }).catch(() => {});
-    return () => { cancelled = true; };
-  }, [newestClipPath]);
-
   const liveUsername = session?.user?.user_metadata?.username || '';
   const proPassTimeLeft = profileProgress.isPro ? null : formatProTimeLeft(profileProgress.proExpiresAt);
 
@@ -2616,7 +2605,7 @@ export default function App() {
                 <span className="font-bold text-cyan-300">LVL {profileProgress.level}</span>
                 <p className="mt-1">{profileProgress.xp % 250} / 250 XP · {profileProgress.hypePoints} HypePoints</p>
                 <div className="mt-2 h-1.5 rounded-full bg-well overflow-hidden">
-                  <div className="h-full bg-ice text-ink" style={{ width: `${((profileProgress.xp % 250) / 250) * 100}%` }} />
+                  <div className="h-full bg-beam" style={{ width: `${((profileProgress.xp % 250) / 250) * 100}%` }} />
                 </div>
               </div>
               {profileProgress.level >= 3 && (
@@ -2638,7 +2627,7 @@ export default function App() {
                   onClick={() => {
                     void updateNameAura({ nameAuraEnabled: !profileProgress.nameAuraEnabled });
                   }}
-                  className={`px-3 py-2 rounded-lg text-xs font-bold ${profileProgress.nameAuraEnabled ? 'bg-ice text-ink' : 'bg-raised'}`}
+                  className={`px-3 py-2 rounded-lg text-xs font-bold ${profileProgress.nameAuraEnabled ? 'bg-iris text-white' : 'bg-raised'}`}
                 >
                   Name Aura {profileProgress.nameAuraEnabled ? 'On' : 'Off'}
                 </button>
@@ -2749,7 +2738,7 @@ export default function App() {
                       }
                       updateQualitySettings({ ...qualitySettings, preset: 'custom', fps });
                     }}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${clipFps === fps ? 'bg-ice text-ink ' : 'bg-well border border-line text-soft'}`}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${clipFps === fps ? 'bg-iris text-white ' : 'bg-well border border-line text-soft'}`}
                   >
                     {fps} FPS{fps >= 120 ? ' PRO' : ''}
                   </button>
@@ -2760,7 +2749,7 @@ export default function App() {
               <span className="text-xs text-soft">Replay Buffer</span>
               <label className="relative inline-flex items-center cursor-pointer">
                 <input type="checkbox" checked={replayEnabled} onChange={e => setReplayEnabled(e.target.checked)} className="sr-only peer" />
-                <div className="w-11 h-6 bg-raised rounded-full peer peer-checked:bg-cyan-500 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full"></div>
+                <div className="w-11 h-6 bg-raised rounded-full peer peer-checked:bg-iris after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full"></div>
               </label>
             </div>
             {(() => {
@@ -2808,7 +2797,7 @@ export default function App() {
                   </div>
                   <div>
                     <div className="flex h-2 overflow-hidden rounded-full bg-raised">
-                      <div className="bg-ice text-ink" style={{ width: `${clipsFraction}%` }} />
+                      <div className="bg-beam" style={{ width: `${clipsFraction}%` }} />
                       <div className="bg-emerald-500/70" style={{ width: `${freeFraction}%` }} />
                       <div className="bg-lift" style={{ width: `${restFraction}%` }} />
                     </div>
@@ -2830,7 +2819,7 @@ export default function App() {
                     }
                     setReplayDurationSec(sec);
                   }}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${replayDurationSec === sec ? 'bg-ice text-ink ' : 'bg-well text-soft border border-line'}`}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${replayDurationSec === sec ? 'bg-iris text-white ' : 'bg-well text-soft border border-line'}`}
                 >
                   {sec === 120 ? '2m PRO' : sec === 300 ? '5m PRO' : `${sec}s`}
                 </button>
@@ -2851,7 +2840,7 @@ export default function App() {
                   }}
                   className="sr-only peer"
                 />
-                <div className="w-11 h-6 bg-raised rounded-full peer peer-checked:bg-cyan-500 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full"></div>
+                <div className="w-11 h-6 bg-raised rounded-full peer peer-checked:bg-iris after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full"></div>
               </label>
             </div>
           </div>
@@ -2949,7 +2938,7 @@ export default function App() {
                   }}
                   className="sr-only peer"
                 />
-                <div className="w-11 h-6 bg-raised rounded-full peer peer-checked:bg-cyan-500 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full"></div>
+                <div className="w-11 h-6 bg-raised rounded-full peer peer-checked:bg-iris after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full"></div>
               </label>
             </div>
             <p className="text-xs text-soft bg-well border border-line rounded-lg p-3">
@@ -3025,7 +3014,7 @@ export default function App() {
 
   return (
     <div className="relative flex h-screen w-screen overflow-hidden select-none pt-8 text-chalk">
-      <Ambient stream={previewStream || (isBroadcasting ? liveStreamRef.current : null)} image={ambientImage} />
+      <Backdrop />
       <div className="absolute top-0 left-0 right-0 h-8 z-50 flex items-center justify-between px-3" style={{ WebkitAppRegion: 'drag' } as any}>
         <div className="pl-2 text-xs font-medium text-soft">HypeDrop Studio</div>
         <div className="flex items-center gap-2" style={{ WebkitAppRegion: 'no-drag' } as any}>

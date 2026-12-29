@@ -43,7 +43,7 @@ export default function BroadcastDock({
   clipKey: string;
 }) {
   return (
-    <div className="w-full h-16 rounded-2xl bg-sheet flex items-center justify-between px-4 gap-3">
+    <div className="w-full h-16 rounded-2xl bg-sheet ring-1 ring-line flex items-center justify-between px-4 gap-3">
       <div className="flex items-center gap-3">
         <button onClick={onToggleChecklist} className="p-2 hover:bg-surface rounded text-soft" title="Checklist"><ListChecks size={20} /></button>
         <div className="flex gap-1">
@@ -57,13 +57,13 @@ export default function BroadcastDock({
           <button onClick={onToggleStreamMute} className="text-soft">
             {streamMuted ? <VolumeX size={20} /> : <Volume2 size={20} />}
           </button>
-          <input type="range" min={0} max={100} value={streamLevel} onChange={e => onStreamLevel(Number(e.target.value))} aria-label="Game volume" className="w-20 h-1 bg-surface rounded-full appearance-none [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:bg-cyan-500 [&::-webkit-slider-thumb]:rounded-full" />
+          <input type="range" min={0} max={100} value={streamLevel} onChange={e => onStreamLevel(Number(e.target.value))} aria-label="Game volume" className="w-20 h-1 bg-surface rounded-full appearance-none [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:bg-cyan-400 [&::-webkit-slider-thumb]:rounded-full" />
         </div>
         <div className="flex items-center gap-2">
           <button onClick={onToggleMicMute} className="text-soft">
             {micMuted ? <MicOff size={20} /> : <Mic size={20} />}
           </button>
-          <input type="range" min={0} max={100} value={micLevel} onChange={e => onMicLevel(Number(e.target.value))} aria-label="Microphone volume" className="w-20 h-1 bg-surface rounded-full appearance-none [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:bg-emerald-500 [&::-webkit-slider-thumb]:rounded-full" />
+          <input type="range" min={0} max={100} value={micLevel} onChange={e => onMicLevel(Number(e.target.value))} aria-label="Microphone volume" className="w-20 h-1 bg-surface rounded-full appearance-none [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:bg-cyan-400 [&::-webkit-slider-thumb]:rounded-full" />
         </div>
       </div>
 

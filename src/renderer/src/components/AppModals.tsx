@@ -238,13 +238,13 @@ export default function AppModals({ ctx }: { ctx: any }) {
                 <div className="inline-flex p-1 rounded-full bg-surface border border-line">
                   <button
                     onClick={() => setBillingCycle('yearly')}
-                    className={`px-4 py-2 rounded-full text-xs font-bold transition-colors ${billingCycle === 'yearly' ? 'bg-ice text-ink' : 'text-soft hover:text-white'}`}
+                    className={`px-4 py-2 rounded-full text-xs font-bold transition-colors ${billingCycle === 'yearly' ? 'bg-iris text-white' : 'text-soft hover:text-white'}`}
                   >
                     Yearly · Save 20%
                   </button>
                   <button
                     onClick={() => setBillingCycle('monthly')}
-                    className={`px-4 py-2 rounded-full text-xs font-bold transition-colors ${billingCycle === 'monthly' ? 'bg-ice text-ink' : 'text-soft hover:text-white'}`}
+                    className={`px-4 py-2 rounded-full text-xs font-bold transition-colors ${billingCycle === 'monthly' ? 'bg-iris text-white' : 'text-soft hover:text-white'}`}
                   >
                     Monthly
                   </button>

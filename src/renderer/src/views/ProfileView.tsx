@@ -31,7 +31,7 @@ export default function ProfileView({ ctx }: { ctx: any }) {
           />
         </label>
         <div className="relative flex flex-wrap items-end gap-6">
-          <div className="grid h-24 w-24 flex-shrink-0 place-items-center overflow-hidden rounded-3xl bg-ice text-ink">
+          <div className="grid h-24 w-24 flex-shrink-0 place-items-center overflow-hidden rounded-3xl bg-iris text-white">
             {avatar ? <img src={avatar} alt="" className="h-full w-full object-cover" /> : <span className="display text-4xl uppercase">{name[0]}</span>}
           </div>
           <div className="min-w-0 flex-1">
@@ -54,7 +54,7 @@ export default function ProfileView({ ctx }: { ctx: any }) {
             key={tab}
             aria-pressed={profileTab === tab}
             onClick={() => setProfileTab(tab)}
-            className={`rounded-lg px-4 py-1.5 text-sm font-medium transition-colors ${profileTab === tab ? 'bg-ice text-ink' : 'text-soft hover:text-chalk'}`}
+            className={`rounded-lg px-4 py-1.5 text-sm font-medium transition-colors ${profileTab === tab ? 'bg-iris text-white' : 'text-soft hover:text-chalk'}`}
           >
             {tab === 'Published Clips' ? 'Published' : tab === 'Stats & Badges' ? 'Badges' : tab}
           </button>

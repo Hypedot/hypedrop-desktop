@@ -30,7 +30,7 @@ export default function LibraryView({ ctx }: { ctx: any }) {
               key={filter.id}
               aria-pressed={libraryFilter === filter.id}
               onClick={() => setLibraryFilter(filter.id)}
-              className={`rounded-lg px-4 py-1.5 text-sm font-medium transition-colors ${libraryFilter === filter.id ? 'bg-ice text-ink' : 'text-soft hover:text-chalk'}`}
+              className={`rounded-lg px-4 py-1.5 text-sm font-medium transition-colors ${libraryFilter === filter.id ? 'bg-iris text-white' : 'text-soft hover:text-chalk'}`}
             >
               {filter.label} <span className="ml-1 opacity-60">{count(filter.id)}</span>
             </button>

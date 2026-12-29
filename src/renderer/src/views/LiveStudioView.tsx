@@ -58,13 +58,13 @@ export default function LiveStudioView({ ctx }: { ctx: any }) {
                   <div className="flex p-1 rounded-xl bg-well">
                     <button
                       onClick={() => setLiveTab('watch')}
-                      className={`px-5 py-1.5 rounded-lg text-sm font-medium ${liveTab === 'watch' ? 'bg-ice text-ink ' : 'text-soft'}`}
+                      className={`px-5 py-1.5 rounded-lg text-sm font-medium ${liveTab === 'watch' ? 'bg-iris text-white ' : 'text-soft'}`}
                     >
                       Watch
                     </button>
                     <button
                       onClick={() => setLiveTab('broadcast')}
-                      className={`px-5 py-1.5 rounded-lg text-sm font-medium ${liveTab === 'broadcast' ? 'bg-ice text-ink' : 'text-soft'}`}
+                      className={`px-5 py-1.5 rounded-lg text-sm font-medium ${liveTab === 'broadcast' ? 'bg-iris text-white' : 'text-soft'}`}
                     >
                       Go live
                     </button>
@@ -150,7 +150,7 @@ export default function LiveStudioView({ ctx }: { ctx: any }) {
                   </div>
 
                   {isBroadcasting && (
-                    <div className="fixed bottom-4 left-[100px] right-6 z-40 h-16 lg:right-8 lg:left-[108px] xl:left-[248px]">
+                    <div className="sticky bottom-4 z-40 mt-6 h-16">
                       <BroadcastDock
                         isBroadcasting={isBroadcasting}
                         streamMuted={streamMuted}

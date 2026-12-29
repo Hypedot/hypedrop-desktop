@@ -112,7 +112,7 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed }: ClipTrimmerPro
                   step={0.1}
                   value={startSec}
                   onChange={e => handleStartChange(parseFloat(e.target.value))}
-                  className="w-full accent-[#DDF5F1] cursor-pointer"
+                  className="w-full accent-[#7F97FF] cursor-pointer"
                 />
               </div>
 
@@ -125,7 +125,7 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed }: ClipTrimmerPro
                   step={0.1}
                   value={endSec}
                   onChange={e => handleEndChange(parseFloat(e.target.value))}
-                  className="w-full accent-[#DDF5F1] cursor-pointer"
+                  className="w-full accent-[#7F97FF] cursor-pointer"
                 />
               </div>
             </div>

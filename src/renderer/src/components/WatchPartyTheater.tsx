@@ -57,7 +57,7 @@ export default function WatchPartyTheater(props: Props) {
             <button onClick={() => props.onAdd(props.inputUrl)} className="flex items-center gap-1 rounded-lg border border-line bg-surface px-3 text-xs font-bold"><Plus size={13} /> Add to Playlist</button>
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <button onClick={() => props.onSourceMode('link')} className={`flex items-center gap-1 rounded-lg px-3 py-2 text-2xs font-bold ${props.sourceMode === 'link' ? 'bg-ice text-ink' : 'bg-raised text-soft'}`}><Link2 size={13} /> Synced Link</button>
+            <button onClick={() => props.onSourceMode('link')} className={`flex items-center gap-1 rounded-lg px-3 py-2 text-2xs font-bold ${props.sourceMode === 'link' ? 'bg-iris text-white' : 'bg-raised text-soft'}`}><Link2 size={13} /> Synced Link</button>
             <button onClick={() => props.onSourceMode('screen')} className={`flex items-center gap-1 rounded-lg px-3 py-2 text-2xs font-bold ${props.sourceMode === 'screen' ? 'bg-party' : 'bg-raised text-soft'}`}><MonitorUp size={13} /> Stream Screen / Browser</button>
             {props.sourceMode === 'screen' && props.sourceControls}
           </div>
@@ -77,7 +77,7 @@ export default function WatchPartyTheater(props: Props) {
           <button onClick={() => playback('play')} className="rounded-lg bg-raised px-3 py-2 text-xs font-bold">▶ Play</button>
           <button onClick={() => playback('pause')} className="rounded-lg bg-raised px-3 py-2 text-xs font-bold">Ⅱ Pause</button>
           <span className="text-2xs text-soft">Seek</span>
-          <input ref={seekRef} type="range" min="0" max="7200" defaultValue="0" onChange={() => playback('seek')} className="min-w-24 flex-1 accent-[#DDF5F1]" />
+          <input ref={seekRef} type="range" min="0" max="7200" defaultValue="0" onChange={() => playback('seek')} className="min-w-24 flex-1 accent-[#7F97FF]" />
           <span className="text-2xs text-soft">1×</span>
         </div>
       </div>

@@ -23,7 +23,7 @@ export default function DiscoverView({ ctx }: { ctx: any }) {
           {latest ? (
             <>
               <ClipThumbnail filePath={latest.filePath} />
-              <div className="absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-4 p-7 pt-28" style={{ background: 'linear-gradient(transparent, rgba(8,13,15,.88))' }}>
+              <div className="absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-4 p-7 pt-28" style={{ background: 'linear-gradient(transparent, rgba(4,7,26,.9))' }}>
                 <div className="min-w-0">
                   <p className="text-sm text-soft">Your latest clip, {clipLength(latest.durationSec)}</p>
                   <h1 className="display mt-1 max-w-[20ch] text-3xl 2xl:text-[42px]">{latest.title || 'Untitled clip'}</h1>
@@ -86,7 +86,7 @@ export default function DiscoverView({ ctx }: { ctx: any }) {
         <div>
           <h3 className="text-sm font-medium text-soft">Level</h3>
           <p className="numerals mt-3 text-5xl">{profileProgress.level}</p>
-          <div className="mt-5 h-1.5 overflow-hidden rounded-full bg-raised"><div className="h-full rounded-full bg-ice" style={{ width: `${(xp / 250) * 100}%` }} /></div>
+          <div className="mt-5 h-1.5 overflow-hidden rounded-full bg-raised"><div className="h-full rounded-full bg-beam" style={{ width: `${(xp / 250) * 100}%` }} /></div>
           <p className="mt-2 text-xs text-soft">{250 - xp} XP to the next level, <span className="text-amber-300">{profileProgress.hypePoints} HypePoints</span></p>
         </div>
         <div>

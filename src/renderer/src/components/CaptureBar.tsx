@@ -14,7 +14,7 @@ export default function CaptureBar({ ctx }: { ctx: any }) {
 
   return (
     <div className="relative z-10 px-6 pb-4 lg:px-8">
-      <div className="mx-auto flex h-[72px] w-full max-w-[1520px] items-center gap-4 rounded-2xl bg-raised pl-2.5 pr-3" style={{ boxShadow: 'inset 0 1px 0 rgb(255 255 255 / .1)' }}>
+      <div className="mx-auto flex h-[72px] w-full max-w-[1520px] items-center gap-4 rounded-2xl bg-surface pl-2.5 pr-3" style={{ boxShadow: 'inset 0 0 0 1px rgb(138 160 255 / .2), inset 0 1px 0 rgb(190 204 255 / .2)' }}>
         <button onClick={() => setActiveView('capture')} aria-label="Open the recorder" className="flex min-w-0 items-center gap-4 rounded-xl text-left">
           <CaptureFrame
             small

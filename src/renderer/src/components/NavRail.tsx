@@ -1,5 +1,5 @@
-import React from 'react';
-import { Compass, Gamepad2, Gift, HelpCircle, Library, Radio, Settings, Trophy, UserRound, Video, Zap } from 'lucide-react';
+import React, { useState } from 'react';
+import { Compass, Gamepad2, Gift, HelpCircle, Library, PanelLeftClose, PanelLeftOpen, Radio, Settings, Trophy, UserRound, Video, Zap } from 'lucide-react';
 
 const groups = [
   [
@@ -31,9 +31,29 @@ type Props = {
 };
 
 export default function NavRail({ activeView, setActiveView, onPro, isPro, isBroadcasting, activeLiveStreams, unclaimedQuests }: Props) {
+  // Starts as icons; the choice is remembered.
+  const [open, setOpen] = useState(() => localStorage.getItem('hd_nav_open') === 'true');
+  const toggle = () => {
+    localStorage.setItem('hd_nav_open', String(!open));
+    setOpen(!open);
+  };
+  const Toggle = open ? PanelLeftClose : PanelLeftOpen;
+  const row = `flex flex-shrink-0 items-center gap-3 rounded-xl text-sm font-medium transition-colors h-10 [@media(min-height:760px)]:h-11 ${open ? 'px-3.5' : 'justify-center'}`;
+
   return (
-    <nav aria-label="Main" className="relative z-10 flex w-[76px] flex-shrink-0 flex-col gap-4 overflow-y-auto [@media(min-height:760px)]:gap-6 px-3 pb-4 pt-3 xl:w-[216px]">
-      <img src="./icon.png" alt="HypeDrop Studio" className="ml-1.5 h-10 w-10 rounded-xl object-cover" />
+    <nav aria-label="Main" className={`relative z-10 flex flex-shrink-0 flex-col gap-4 overflow-y-auto [@media(min-height:760px)]:gap-6 px-3 pb-4 pt-3 transition-[width] duration-200 ${open ? 'w-[216px]' : 'w-[76px]'}`}>
+      <div className={`flex flex-shrink-0 items-center gap-2 ${open ? 'justify-between pl-1.5' : 'flex-col'}`}>
+        <img src="./icon.png" alt="HypeDrop Studio" className="h-10 w-10 rounded-xl object-cover" />
+        <button
+          onClick={toggle}
+          aria-expanded={open}
+          aria-label={open ? 'Shrink the menu to icons' : 'Show menu names'}
+          title={open ? 'Shrink to icons' : 'Show names'}
+          className="grid h-9 w-9 place-items-center rounded-xl text-dim transition-colors hover:bg-surface hover:text-chalk"
+        >
+          <Toggle size={18} strokeWidth={1.8} />
+        </button>
+      </div>
       {groups.map((group, index) => (
         <div key={index} className={`flex flex-col gap-0.5 ${index === 2 ? 'mt-auto' : ''}`}>
           {group.map(({ id, icon: Icon, label, ...item }) => {
@@ -45,14 +65,16 @@ export default function NavRail({ activeView, setActiveView, onPro, isPro, isBro
                 onClick={() => setActiveView(id)}
                 title={label}
                 aria-current={active ? 'page' : undefined}
-                className={`relative flex h-10 [@media(min-height:760px)]:h-11 items-center justify-center gap-3 rounded-xl px-3.5 text-sm font-medium transition-colors xl:justify-start ${active ? 'bg-ice text-ink' : 'text-soft hover:bg-surface hover:text-chalk'}`}
+                className={`relative ${row} ${active ? 'bg-iris text-white' : 'text-soft hover:bg-surface hover:text-chalk'}`}
               >
                 <Icon size={19} strokeWidth={1.8} className="flex-shrink-0" />
-                <span className="hidden truncate xl:inline">{'short' in item ? (item as any).short : label}</span>
+                {open && <span className="truncate">{'short' in item ? (item as any).short : label}</span>}
                 {id === 'live' && isBroadcasting ? (
-                  <span className="absolute right-2 top-2 rounded-md bg-signal px-1.5 text-2xs font-semibold text-ink xl:static xl:ml-auto">On air</span>
+                  open
+                    ? <span className="ml-auto rounded-md bg-signal px-1.5 text-2xs font-semibold text-ink">On air</span>
+                    : <span role="img" aria-label="On air" className="absolute right-2 top-1.5 h-2.5 w-2.5 rounded-full bg-signal" />
                 ) : count > 0 && (
-                  <span className={`absolute right-1.5 top-1 text-2xs font-semibold xl:static xl:ml-auto ${active ? 'text-ink' : id === 'quests' ? 'text-amber-300' : 'text-cyan-300'}`}>
+                  <span className={`text-2xs font-semibold ${open ? 'ml-auto' : 'absolute right-1.5 top-0.5'} ${active ? 'text-white' : id === 'quests' ? 'text-amber-300' : 'text-cyan-300'}`}>
                     {count > 99 ? '99+' : count}
                   </span>
                 )}
@@ -60,9 +82,9 @@ export default function NavRail({ activeView, setActiveView, onPro, isPro, isBro
             );
           })}
           {index === 2 && !isPro && (
-            <button onClick={onPro} title="HypeDrop Pro" className="mt-2 flex h-11 items-center justify-center gap-3 rounded-xl bg-amber-300/10 px-3.5 text-sm font-medium text-amber-300 transition-colors hover:bg-amber-300/20 xl:justify-start">
+            <button onClick={onPro} title="HypeDrop Pro" className={`mt-2 ${row} bg-amber-300/15 text-amber-300 hover:bg-amber-300/25`}>
               <Zap size={19} strokeWidth={1.8} className="flex-shrink-0" />
-              <span className="hidden xl:inline">Get Pro</span>
+              {open && <span>Get Pro</span>}
             </button>
           )}
         </div>

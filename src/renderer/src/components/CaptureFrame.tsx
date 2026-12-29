@@ -1,4 +1,5 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useId, useRef } from 'react';
+import GameLight from './GameLight';
 import { useWindowFocused } from '../lib/useWindowFocused';
 
 type Props = {
@@ -24,6 +25,7 @@ export default function CaptureFrame({ stream, poster, filled, marks, recording,
     if (videoRef.current && videoRef.current.srcObject !== picture) videoRef.current.srcObject = picture;
   }, [picture]);
 
+  const beam = useId();
   const stroke = small ? 2 : 4;
   const radius = small ? 11 : 30;
   const mark = small ? '8.2 1.8' : '7.6 2.4';
@@ -34,15 +36,22 @@ export default function CaptureFrame({ stream, poster, filled, marks, recording,
   } as React.CSSProperties;
 
   return (
-    <div className={`relative ${className}`}>
+    <div className={`relative isolate ${className}`}>
+      {!small && <GameLight stream={stream} image={poster || null} />}
       <svg aria-hidden className="absolute inset-0 h-full w-full overflow-visible" fill="none" strokeWidth={stroke}>
-        <rect style={edge} pathLength={marks * 10} strokeDasharray={mark} stroke="rgba(255,255,255,.2)" />
+        <defs>
+          <linearGradient id={beam} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="100%" y2="100%">
+            <stop stopColor="#7F9BFF" />
+            <stop offset="1" stopColor="#C3AEFF" />
+          </linearGradient>
+        </defs>
+        <rect style={edge} pathLength={marks * 10} strokeDasharray={mark} stroke="rgba(138,160,255,.32)" />
         {lit > 0 && (
           <rect
             style={edge}
             pathLength={marks * 10}
             strokeDasharray={`${Array(lit).fill(mark).join(' ')} 0 ${marks * 10}`}
-            stroke={recording ? '#FF5D4A' : '#DDF5F1'}
+            stroke={recording ? '#FF4D5E' : `url(#${beam})`}
           />
         )}
       </svg>
