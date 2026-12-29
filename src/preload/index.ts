@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   stopLiveRecording: () => ipcRenderer.invoke('live-recording:stop'),
   saveLiveRecording: (data: any) => ipcRenderer.invoke('live-recording:save', data),
   discardLiveRecording: (tempPath: string) => ipcRenderer.invoke('live-recording:discard', tempPath),
+  cancelLiveSave: (tempPath: string) => ipcRenderer.invoke('live-recording:cancel-save', tempPath),
   compressVideo: (data: any) => ipcRenderer.invoke('compress-video', data),
   saveVideo: (data: any) => ipcRenderer.invoke('save-video', data),
   onRecordingStatus: (callback: (isRecording: boolean) => void) => ipcRenderer.on('recording-status', (_, data) => callback(data)),

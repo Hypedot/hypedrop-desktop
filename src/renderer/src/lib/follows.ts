@@ -11,7 +11,7 @@ export type FollowState = ReturnType<typeof useFollow>;
 const NOT_FOLLOWING = { count: null as number | null, following: false, notify: false };
 
 /** Follower count and the signed-in viewer's follow row for one streamer. */
-export function useFollow(username: string | undefined, userId: string | undefined) {
+export function useFollow(username: string | undefined, userId: string | undefined, streamerId?: string) {
   const [state, setState] = useState(NOT_FOLLOWING);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -22,9 +22,15 @@ export function useFollow(username: string | undefined, userId: string | undefin
     if (!username) return;
     const pattern = escapeLike(username);
     const [total, own] = await Promise.all([
-      db.from('follows').select('id', { count: 'exact', head: true }).ilike('streamer_username', pattern),
+      db.from('follows').select('id', { count: 'exact', head: true })
+        .or(streamerId
+          ? `streamer_id.eq.${streamerId},and(streamer_id.is.null,streamer_username.ilike.${pattern})`
+          : `streamer_username.ilike.${pattern}`),
       userId
-        ? db.from('follows').select('notify_live').eq('follower_id', userId).ilike('streamer_username', pattern)
+        ? db.from('follows').select('notify_live').eq('follower_id', userId)
+            .or(streamerId
+              ? `streamer_id.eq.${streamerId},and(streamer_id.is.null,streamer_username.ilike.${pattern})`
+              : `streamer_username.ilike.${pattern}`)
         : Promise.resolve({ data: [] })
     ]);
     if (request !== latestLoad.current) return;
@@ -34,7 +40,7 @@ export function useFollow(username: string | undefined, userId: string | undefin
       following: rows.length > 0,
       notify: rows.some(row => row.notify_live)
     });
-  }, [username, userId]);
+  }, [username, userId, streamerId]);
 
   useEffect(() => {
     setState(NOT_FOLLOWING);
@@ -67,11 +73,15 @@ export function useFollow(username: string | undefined, userId: string | undefin
     error,
     toggleFollow: () => state.following
       ? save({ following: false, notify: false, count: step(-1) }, pattern =>
-          db.from('follows').delete().eq('follower_id', userId).ilike('streamer_username', pattern))
+          streamerId
+            ? db.from('follows').delete().eq('follower_id', userId).eq('streamer_id', streamerId)
+            : db.from('follows').delete().eq('follower_id', userId).ilike('streamer_username', pattern))
       : save({ following: true, count: step(1) }, () =>
-          db.from('follows').insert({ follower_id: userId, streamer_username: username, notify_live: false })),
+          db.from('follows').insert({ follower_id: userId, streamer_id: streamerId, streamer_username: username, notify_live: false })),
     toggleNotify: () => save({ notify: !state.notify }, pattern =>
-      db.from('follows').update({ notify_live: !state.notify }).eq('follower_id', userId).ilike('streamer_username', pattern))
+      (streamerId
+        ? db.from('follows').update({ notify_live: !state.notify }).eq('follower_id', userId).eq('streamer_id', streamerId)
+        : db.from('follows').update({ notify_live: !state.notify }).eq('follower_id', userId).ilike('streamer_username', pattern)))
   };
 }
 
@@ -101,14 +111,14 @@ export function watchGoLiveAlerts(userId: string, onLive: (stream: any) => void)
     data?.forEach((row: any) => seen.set(row.user_id, Date.parse(row.started_at)));
     channel = db.channel(`go-live-alerts-${userId}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'live_streams' }, async ({ new: row }: any) => {
-        if (!row?.is_live || row.user_id === userId) return;
+        if (!row?.is_live || row.is_private === true || row.user_id === userId) return;
         const startedAt = Date.parse(row.started_at);
         if (seen.get(row.user_id) === startedAt) return;
         seen.set(row.user_id, startedAt);
         const { data: follows } = await db.from('follows').select('id')
           .eq('follower_id', userId)
           .eq('notify_live', true)
-          .ilike('streamer_username', escapeLike(row.username));
+          .or(`streamer_id.eq.${row.user_id},and(streamer_id.is.null,streamer_username.ilike.${escapeLike(row.username)})`);
         if (!cancelled && follows?.length) onLive(row);
       })
       .subscribe();

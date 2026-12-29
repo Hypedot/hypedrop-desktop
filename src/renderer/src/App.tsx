@@ -78,6 +78,7 @@ declare global {
       stopLiveRecording: () => Promise<{ tempPath: string | null; size: number }>;
       saveLiveRecording: (data: any) => Promise<any>;
       discardLiveRecording: (tempPath: string) => Promise<any>;
+      cancelLiveSave: (tempPath: string) => Promise<any>;
       compressVideo: (data: any) => Promise<any>;
       saveVideo: (data: any) => Promise<any>;
       onRecordingStatus: (callback: (isRecording: boolean) => void) => void;
@@ -304,7 +305,7 @@ function LeftRail({ activeView, setActiveView, onPro, isBroadcasting, activeLive
   );
 }
 
-function TopBar({ isRecording, replayEnabled, replayDurationSec, session, isModerator, isPro, onUpgrade, onSignIn, onSignOut, updateState, downloadPercent, onDownloadUpdate, onInstallUpdate, detectedGame, clipKey = 'F8', replayKey = 'F9' }: any) {
+function TopBar({ isRecording, recordingElapsed = 0, replayEnabled, replayDurationSec, session, isModerator, isPro, onUpgrade, onSignIn, onSignOut, updateState, downloadPercent, onDownloadUpdate, onInstallUpdate, detectedGame, clipKey = 'F8', replayKey = 'F9' }: any) {
   return (
     <div className="h-[44px] flex-shrink-0 bg-[#060709] border-b border-[#1A1C23] flex items-center justify-between px-4">
       <div className="flex items-center gap-3">
@@ -322,9 +323,12 @@ function TopBar({ isRecording, replayEnabled, replayDurationSec, session, isMode
         )}
 
         {isRecording ? (
-          <div className="flex items-center gap-2 px-2 py-1 bg-red-900/20 rounded-md">
-            <div className="w-2 h-2 bg-red-500 rounded-full animate-pulse" />
-            <span className="text-[11px] font-bold text-red-400 tracking-wider">RECORDING</span>
+          <div className="h-7 flex items-center gap-2 px-3 rounded-full bg-red-950/35 border border-red-500/25 tabular-nums overflow-hidden">
+            <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
+            <span className="text-[11px] font-bold text-red-300 tabular-nums">
+              {String(Math.floor(recordingElapsed / 60)).padStart(2, '0')}:{String(recordingElapsed % 60).padStart(2, '0')}
+            </span>
+            <kbd className="px-1.5 py-px rounded bg-black/30 border border-red-500/20 text-[9px] text-white">{clipKey}</kbd>
           </div>
         ) : replayEnabled ? (
           <div className="flex items-center gap-2 px-2 py-1 bg-cyan-900/20 rounded-md">
@@ -463,6 +467,7 @@ export default function App() {
   const [isModerator, setIsModerator] = useState(false);
   const [sources, setSources] = useState<any[]>([]);
   const [isRecording, setIsRecording] = useState(false);
+  const [recordingElapsed, setRecordingElapsed] = useState(0);
   const [selectedSource, setSelectedSource] = useState<any>(null);
   const [compressedVideo, setCompressedVideo] = useState<any>(null);
   const [statusMessage, setStatusMessage] = useState<string>("");
@@ -509,6 +514,11 @@ export default function App() {
   const [streamQuality, setStreamQuality] = useState<'720p' | '1080p' | '1440p'>('720p');
   const [liveTitle, setLiveTitle] = useState('Live Gameplay');
   const [liveGame, setLiveGame] = useState('Gaming');
+  const [livePrivacy, setLivePrivacy] = useState<'public' | 'private'>('public');
+  const [livePassword, setLivePassword] = useState('');
+  const [privateWatchPassword, setPrivateWatchPassword] = useState('');
+  const [privateWatchError, setPrivateWatchError] = useState('');
+  const [pendingPrivateStream, setPendingPrivateStream] = useState<any>(null);
   const [isStartingStream, setIsStartingStream] = useState(false);
   const [activeLiveStreams, setActiveLiveStreams] = useState<any[]>([]);
   const [watchingStream, setWatchingStream] = useState<any>(null);
@@ -526,12 +536,20 @@ export default function App() {
   const [liveAlert, setLiveAlert] = useState<any>(null);
   const [broadcastHealth, setBroadcastHealth] = useState<BroadcastHealth | null>(null);
   const [chatSoundMuted, setChatSoundMuted] = useState(() => localStorage.getItem('hd_chat_sound_muted') === 'true');
-  const [postStreamRecording, setPostStreamRecording] = useState<{ tempPath: string; title: string; durationSec: number } | null>(null);
+  const [postStreamRecording, setPostStreamRecording] = useState<{
+    tempPath: string;
+    title: string;
+    durationSec: number;
+    startedAt: string;
+    endedAt: string;
+    viewersWatched: number;
+  } | null>(null);
   const [isSavingLiveRecording, setIsSavingLiveRecording] = useState(false);
+  const [showExitSavingConfirm, setShowExitSavingConfirm] = useState(false);
   const followTarget = activeView === 'creator'
     ? creatorProfile
     : watchingStream && { username: watchingStream.username, userId: watchingStream.user_id };
-  const follow = useFollow(followTarget?.username, session?.user?.id);
+  const follow = useFollow(followTarget?.username, session?.user?.id, followTarget?.userId);
 
   // Replay Buffer state & refs
   const [replayEnabled, setReplayEnabled] = useState(false);
@@ -580,6 +598,9 @@ export default function App() {
   const livePeerRef = useRef<RTCPeerConnection | null>(null);
   const livePeersRef = useRef<Map<string, RTCPeerConnection>>(new Map());
   const liveStartedAtRef = useRef<number | null>(null);
+  const livePeakViewersRef = useRef(0);
+  const liveViewersWatchedRef = useRef<Set<string>>(new Set());
+  const isBroadcastingRef = useRef(false);
   const liveViewerIdRef = useRef(`viewer-${Date.now()}-${Math.random().toString(36).slice(2)}`);
 
   const [formData, setFormData] = useState({
@@ -681,8 +702,13 @@ export default function App() {
     });
 
     window.electronAPI.onRecordingStatus((status: boolean) => {
-      if (status) startRecording();
-      else stopRecording();
+      if (isBroadcastingRef.current) {
+        void saveLiveClipSnapshot();
+      } else if (status) {
+        startRecording();
+      } else {
+        stopRecording();
+      }
     });
 
     const handleUpdaterStatus = (status: { state: 'idle' | 'available' | 'downloading' | 'downloaded'; version?: string; percent?: number }) => {
@@ -753,6 +779,19 @@ export default function App() {
   }, [session?.user?.id]);
 
   useEffect(() => {
+    if (!isRecording) {
+      setRecordingElapsed(0);
+      return;
+    }
+    const interval = window.setInterval(() => {
+      if (startTimeRef.current) {
+        setRecordingElapsed(Math.floor((Date.now() - startTimeRef.current) / 1000));
+      }
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [isRecording]);
+
+  useEffect(() => {
     const owner = session?.user?.id || 'guest';
     setActivitySnapshot(markActivity(owner));
   }, [session?.user?.id]);
@@ -761,6 +800,22 @@ export default function App() {
     if (!session?.user) return;
     return watchGoLiveAlerts(session.user.id, setLiveAlert);
   }, [session?.user?.id]);
+
+  useEffect(() => {
+    isBroadcastingRef.current = isBroadcasting;
+  }, [isBroadcasting]);
+
+  useEffect(() => {
+    if (!isSavingLiveRecording) return;
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setShowExitSavingConfirm(true);
+      }
+    };
+    window.addEventListener('keydown', handleEscape);
+    return () => window.removeEventListener('keydown', handleEscape);
+  }, [isSavingLiveRecording]);
 
   useEffect(() => {
     if (!isBroadcasting) {
@@ -930,6 +985,7 @@ export default function App() {
         .from('live_streams')
         .select('*')
         .eq('is_live', true)
+        .or('is_private.is.false,is_private.is.null')
         .order('started_at', { ascending: false });
       if (error) throw error;
       setActiveLiveStreams(data || []);
@@ -950,13 +1006,102 @@ export default function App() {
     void channel.send({ type: 'broadcast', event: 'signal', payload });
   }
 
+  async function saveLiveClipSnapshot() {
+    const stream = liveStreamRef.current;
+    if (!stream || !stream.getVideoTracks().length) return;
+    try {
+      const candidates = ['video/webm;codecs=h264,opus', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+      const mimeType = candidates.find(type => MediaRecorder.isTypeSupported(type));
+      const recorder = mimeType
+        ? new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 8_000_000 })
+        : new MediaRecorder(stream, { videoBitsPerSecond: 8_000_000 });
+      const chunks: Blob[] = [];
+      recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
+      await new Promise<void>(resolve => {
+        recorder.onstop = () => resolve();
+        recorder.start(1000);
+        window.setTimeout(() => recorder.stop(), 3000);
+      });
+      if (!chunks.length) return;
+      const blob = new Blob(chunks, { type: recorder.mimeType || 'video/webm' });
+      const bytes = Array.from(new Uint8Array(await blob.arrayBuffer()));
+      const result = await window.electronAPI.saveVideo({
+        buffer: bytes,
+        fileName: `live_clip_${Date.now()}.webm`,
+        duration: 3
+      });
+      const compressed = await window.electronAPI.compressVideo({
+        inputPath: result.filePath,
+        outputPath: result.filePath.replace('.webm', '.mp4'),
+        duration: 3
+      });
+      await window.electronAPI.saveClip({
+        filePath: compressed.path,
+        title: `Live Clip ${new Date().toLocaleTimeString()}`,
+        durationSec: 3,
+        source: 'live'
+      });
+      await refreshLibrary();
+      setSuccessBanner('Clip saved! Edit & publish after stream');
+      setTimeout(() => setSuccessBanner(null), 3000);
+    } catch (err) {
+      console.error('[Live Clip] Background save failed:', err);
+      setErrorBanner('Live clip save failed. Your stream is still running.');
+    }
+  }
+
+  async function syncLiveViewerCount() {
+    if (!session?.user?.id) return;
+    const count = livePeersRef.current.size;
+    livePeakViewersRef.current = Math.max(livePeakViewersRef.current, count);
+    await supabase.from('live_streams').update({ viewer_count: count }).eq('user_id', session.user.id);
+  }
+
+  function liveQualitySpec(quality: '720p' | '1080p' | '1440p') {
+    if (quality === '1440p') return { width: 2560, height: 1440, maxBitrate: 12_000_000 };
+    if (quality === '1080p') return { width: 1920, height: 1080, maxBitrate: 6_000_000 };
+    return { width: 1280, height: 720, maxBitrate: 2_500_000 };
+  }
+
+  async function applyLiveQuality(quality: '720p' | '1080p' | '1440p') {
+    if (quality !== '720p' && !isPro) {
+      setShowProModal(true);
+      return;
+    }
+    setStreamQuality(quality);
+    if (!isBroadcasting) return;
+    const spec = liveQualitySpec(quality);
+    const videoTrack = liveStreamRef.current?.getVideoTracks()[0];
+    try {
+      await videoTrack?.applyConstraints({
+        width: { ideal: spec.width },
+        height: { ideal: spec.height },
+        frameRate: { ideal: 60 }
+      });
+    } catch (err) {
+      console.warn('[Live Quality] Capture constraint update failed:', err);
+    }
+    for (const peer of livePeersRef.current.values()) {
+      for (const sender of peer.getSenders()) {
+        if (sender.track?.kind !== 'video') continue;
+        const parameters = sender.getParameters();
+        parameters.encodings = parameters.encodings?.length
+          ? parameters.encodings.map(enc => ({ ...enc, maxBitrate: spec.maxBitrate }))
+          : [{ maxBitrate: spec.maxBitrate }];
+        void sender.setParameters(parameters).catch((err: any) =>
+          console.warn('[Live Quality] Sender bitrate update failed:', err)
+        );
+      }
+    }
+  }
+
   async function startLiveRecording(stream: MediaStream, title: string) {
     if (!window.electronAPI?.startLiveRecording) return;
     try {
       await window.electronAPI.startLiveRecording(title);
       const candidates = stream.getAudioTracks().length
-        ? ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9', 'video/webm']
-        : ['video/webm;codecs=vp9', 'video/webm'];
+        ? ['video/webm;codecs=h264,opus', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9', 'video/webm']
+        : ['video/webm;codecs=h264', 'video/webm;codecs=vp9', 'video/webm'];
       const mimeType = candidates.find(type => MediaRecorder.isTypeSupported(type));
       const recorder = mimeType
         ? new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 8_000_000 })
@@ -1005,6 +1150,10 @@ export default function App() {
       return;
     }
     if (isBroadcasting || isStartingStream) return;
+    if (livePrivacy === 'private' && !livePassword.trim()) {
+      setErrorBanner('Enter a password for the private stream.');
+      return;
+    }
     setIsStartingStream(true);
     setErrorBanner(null);
 
@@ -1012,11 +1161,7 @@ export default function App() {
       const username = await ensureUsername(session.user);
       const source = await resolveCaptureSource();
       if (!source) throw new Error('No capture source available');
-      const dimensions = streamQuality === '1440p'
-        ? { width: 2560, height: 1440 }
-        : streamQuality === '1080p'
-          ? { width: 1920, height: 1080 }
-          : { width: 1280, height: 720 };
+      const dimensions = liveQualitySpec(streamQuality);
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: captureAudioConstraint(source) as any,
         video: {
@@ -1055,7 +1200,9 @@ export default function App() {
           is_pro: isPro,
           is_live: true,
           started_at: startedAt,
-          viewer_count: 0
+          viewer_count: 0,
+          is_private: livePrivacy === 'private',
+          stream_password: livePrivacy === 'private' ? livePassword : null
         }, { onConflict: 'user_id' });
         if (error) throw error;
       } catch (err: any) {
@@ -1063,6 +1210,8 @@ export default function App() {
       }
 
       liveStartedAtRef.current = Date.now();
+      livePeakViewersRef.current = 0;
+      liveViewersWatchedRef.current = new Set();
       setLiveElapsed(0);
       setHostChatMessages([]);
       setIsBroadcasting(true);
@@ -1076,6 +1225,8 @@ export default function App() {
           if (payload.type === 'bye') {
             peer?.close();
             livePeersRef.current.delete(payload.from);
+            liveViewersWatchedRef.current.add(payload.from);
+            void syncLiveViewerCount();
             return;
           }
           // A new offer means the viewer rejoined with a fresh connection, so the old peer is dead.
@@ -1085,15 +1236,27 @@ export default function App() {
             const viewerPeer = peer;
             viewerPeer.oniceconnectionstatechange = () => {
               healthCheckRef.current?.();
+              if (viewerPeer.iceConnectionState === 'disconnected') void syncLiveViewerCount();
               if (viewerPeer.iceConnectionState !== 'failed') return;
               // Report the failure for a while, then forget the connection; it cannot recover.
               window.setTimeout(() => {
                 if (livePeersRef.current.get(payload.from) !== viewerPeer) return;
                 viewerPeer.close();
                 livePeersRef.current.delete(payload.from);
+                liveViewersWatchedRef.current.add(payload.from);
+                void syncLiveViewerCount();
               }, 10000);
             };
             liveStreamRef.current.getTracks().forEach(track => peer?.addTrack(track, liveStreamRef.current!));
+            const qualitySpec = liveQualitySpec(streamQuality);
+            peer?.getSenders().forEach(sender => {
+              if (sender.track?.kind !== 'video') return;
+              const parameters = sender.getParameters();
+              parameters.encodings = parameters.encodings?.length
+                ? parameters.encodings.map(enc => ({ ...enc, maxBitrate: qualitySpec.maxBitrate }))
+                : [{ maxBitrate: qualitySpec.maxBitrate }];
+              void sender.setParameters(parameters).catch(() => {});
+            });
             peer.onicecandidate = event => {
               if (event.candidate) sendLiveSignal(roomChannel, {
                 from: session.user.id,
@@ -1103,6 +1266,8 @@ export default function App() {
               });
             };
             livePeersRef.current.set(payload.from, peer);
+            liveViewersWatchedRef.current.add(payload.from);
+            void syncLiveViewerCount();
           }
           if (payload.type === 'offer') {
             await peer.setRemoteDescription(new RTCSessionDescription(payload.data));
@@ -1182,6 +1347,19 @@ export default function App() {
     }
   }
 
+  async function confirmExitSaving() {
+    if (!postStreamRecording) return;
+    try {
+      await window.electronAPI.cancelLiveSave(postStreamRecording.tempPath);
+    } catch (err) {
+      console.error('[Live Recording] Could not cancel FFmpeg save:', err);
+    } finally {
+      setShowExitSavingConfirm(false);
+      setIsSavingLiveRecording(false);
+      setPostStreamRecording(null);
+    }
+  }
+
   async function discardPostStreamRecording() {
     if (!postStreamRecording) return;
     try {
@@ -1197,6 +1375,9 @@ export default function App() {
     const durationSec = liveStartedAtRef.current
       ? Math.max(1, Math.round((Date.now() - liveStartedAtRef.current) / 1000))
       : 1;
+    const startedAtDisplay = liveStartedAtRef.current
+      ? new Date(liveStartedAtRef.current).toLocaleString()
+      : '—';
     const recording = await stopLiveRecording();
     releaseLiveMedia();
     livePeersRef.current.forEach(peer => peer.close());
@@ -1216,11 +1397,18 @@ export default function App() {
       setPostStreamRecording({
         tempPath: recording.tempPath,
         title: liveTitle || 'Live Gameplay',
-        durationSec
+        durationSec,
+        startedAt: startedAtDisplay,
+        endedAt: new Date().toLocaleString(),
+        viewersWatched: Math.max(livePeakViewersRef.current, liveViewersWatchedRef.current.size)
       });
     }
     if (session?.user?.id) {
-      await supabase.from('live_streams').update({ is_live: false }).eq('user_id', session.user.id);
+      await supabase.from('live_streams').update({
+        is_live: false,
+        viewer_count: 0,
+        stream_password: null
+      }).eq('user_id', session.user.id);
     }
   }
 
@@ -1232,6 +1420,12 @@ export default function App() {
   }
 
   async function watchStream(stream: any) {
+    if (stream.is_private) {
+      setPendingPrivateStream(stream);
+      setPrivateWatchError('');
+      setPrivateWatchPassword('');
+      return;
+    }
     // Watching yourself would reuse, and later remove, the host's own channels.
     if (isBroadcasting && stream.user_id === session?.user?.id) {
       setLiveTab('broadcast');
@@ -1292,6 +1486,26 @@ export default function App() {
       })
       .subscribe();
     liveChatChannelRef.current = chatChannel;
+  }
+
+  async function unlockPrivateStream() {
+    if (!pendingPrivateStream) return;
+    try {
+      const { data, error } = await (supabase as any).rpc('verify_stream_password', {
+        p_streamer_username: pendingPrivateStream.username,
+        p_password: privateWatchPassword
+      });
+      if (error) throw error;
+      if (data !== true) {
+        setPrivateWatchError('Incorrect password.');
+        return;
+      }
+      const stream = pendingPrivateStream;
+      setPendingPrivateStream(null);
+      await watchStream({ ...stream, is_private: false });
+    } catch (err: any) {
+      setPrivateWatchError(err?.message || 'Could not verify password.');
+    }
   }
 
   async function stopWatching() {
@@ -1826,6 +2040,7 @@ export default function App() {
         filePath: compressedVideo.path, 
         fileName: "clip.mp4", 
         clipId: compressedVideo.libraryId,
+        userId: session?.user?.id,
         ...formData 
       });
       setSuccessBanner("Published to HypeDrop & Discord!");
@@ -2340,6 +2555,7 @@ export default function App() {
       <div className="flex-1 flex flex-col min-w-0">
         <TopBar 
           isRecording={isRecording} 
+          recordingElapsed={recordingElapsed}
           replayEnabled={replayEnabled} 
           replayDurationSec={replayDurationSec} 
           clipKey={clipHotkey}
@@ -2796,7 +3012,11 @@ export default function App() {
                       {activeLiveStreams.length} LIVE
                     </span>
                   </div>
-                  <p className="text-xs text-[#5E626F] mt-1">Watch local creators or broadcast your gameplay in-app.</p>
+                  <p className="text-xs text-[#5E626F] mt-1">
+                    {liveTab === 'broadcast'
+                      ? 'Broadcast your gameplay live and interact with your viewers.'
+                      : 'Watch other creators streaming live in-app.'}
+                  </p>
                 </div>
                 {isBroadcasting && (
                   <div className="flex flex-wrap items-center gap-2">
@@ -2824,12 +3044,14 @@ export default function App() {
                   </div>
                 )}
                 <div className="flex p-1 rounded-xl bg-[#060709] border border-[#2D3039]">
-                  <button
-                    onClick={() => setLiveTab('watch')}
-                    className={`px-4 py-2 rounded-lg text-xs font-semibold ${liveTab === 'watch' ? 'bg-cyan-600 text-white' : 'text-[#A1A4B0]'}`}
-                  >
-                    Watch Live
-                  </button>
+                  {!isBroadcasting && (
+                    <button
+                      onClick={() => setLiveTab('watch')}
+                      className={`px-4 py-2 rounded-lg text-xs font-semibold ${liveTab === 'watch' ? 'bg-cyan-600 text-white' : 'text-[#A1A4B0]'}`}
+                    >
+                      Live Streams
+                    </button>
+                  )}
                   <button
                     onClick={() => setLiveTab('broadcast')}
                     className={`px-4 py-2 rounded-lg text-xs font-semibold ${liveTab === 'broadcast' ? 'bg-[#FF4655] text-white' : 'text-[#A1A4B0]'}`}
@@ -2874,6 +3096,23 @@ export default function App() {
                         </div>
                       </div>
                       <div className="flex flex-wrap items-center gap-3 mt-4">
+                        <select
+                          value={livePrivacy}
+                          onChange={e => setLivePrivacy(e.target.value as 'public' | 'private')}
+                          className="bg-[#0D0E12] border border-[#2D3039] rounded-lg px-3 py-2 text-xs"
+                        >
+                          <option value="public">Public</option>
+                          <option value="private">Private (Password)</option>
+                        </select>
+                        {livePrivacy === 'private' && (
+                          <input
+                            type="password"
+                            value={livePassword}
+                            onChange={e => setLivePassword(e.target.value)}
+                            placeholder="Stream password"
+                            className="w-44 bg-[#0D0E12] border border-[#2D3039] rounded-lg px-3 py-2 text-xs"
+                          />
+                        )}
                         <div className="flex items-center gap-2">
                           <input
                             value={liveGame}
@@ -2893,7 +3132,7 @@ export default function App() {
                         {(['720p', '1080p', '1440p'] as const).map(quality => (
                           <button
                             key={quality}
-                            onClick={() => selectStreamQuality(quality)}
+                            onClick={() => void applyLiveQuality(quality)}
                             className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${streamQuality === quality ? 'bg-cyan-600 text-white' : 'bg-[#0D0E12] border border-[#2D3039] text-[#A1A4B0]'}`}
                           >
                             {quality} 60fps{quality !== '720p' ? ' PRO' : ' Free'}
@@ -3148,6 +3387,39 @@ export default function App() {
             </div>
           )}
         </div>
+        {pendingPrivateStream && (
+          <div className="fixed inset-0 z-[105] flex items-center justify-center bg-black/75 backdrop-blur-sm p-6">
+            <div role="dialog" aria-modal="true" className="w-full max-w-sm rounded-2xl border border-[#2D3039] bg-[#12141C] p-6">
+              <h2 className="text-lg font-black">Private Stream — Enter Password</h2>
+              <p className="mt-1 text-xs text-[#A1A4B0]">@{pendingPrivateStream.username}</p>
+              <input
+                type="password"
+                value={privateWatchPassword}
+                onChange={e => setPrivateWatchPassword(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter') void unlockPrivateStream(); }}
+                placeholder="Password"
+                className="mt-4 w-full bg-[#0D0E12] border border-[#2D3039] rounded-lg px-3 py-2.5 text-sm"
+              />
+              {privateWatchError && <p className="mt-2 text-xs text-[#FF4655]">{privateWatchError}</p>}
+              <div className="mt-5 flex gap-2">
+                <button onClick={() => setPendingPrivateStream(null)} className="flex-1 py-2 rounded-lg bg-[#252832] text-xs font-bold">Cancel</button>
+                <button onClick={() => void unlockPrivateStream()} className="flex-1 py-2 rounded-lg bg-cyan-600 text-xs font-bold">Unlock Stream</button>
+              </div>
+            </div>
+          </div>
+        )}
+        {showExitSavingConfirm && (
+          <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/80 p-6">
+            <div role="alertdialog" aria-modal="true" className="w-full max-w-sm rounded-2xl border border-[#2D3039] bg-[#12141C] p-6">
+              <h2 className="text-lg font-black">Are you sure you want to go out of saving?</h2>
+              <p className="mt-2 text-xs text-[#A1A4B0]">The active conversion will be stopped and the temp recording deleted.</p>
+              <div className="mt-5 grid grid-cols-2 gap-2">
+                <button onClick={() => setShowExitSavingConfirm(false)} className="py-2 rounded-lg bg-[#252832] text-xs font-bold">Keep Saving</button>
+                <button onClick={() => void confirmExitSaving()} className="py-2 rounded-lg bg-[#FF4655] text-xs font-bold">Exit Saving</button>
+              </div>
+            </div>
+          </div>
+        )}
         {postStreamRecording && (
           <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/75 backdrop-blur-sm p-6">
             <div role="dialog" aria-modal="true" aria-labelledby="post-stream-title" className="w-full max-w-md rounded-2xl border border-[#2D3039] bg-[#12141C] shadow-2xl p-6">
@@ -3156,6 +3428,20 @@ export default function App() {
               <p className="mt-2 text-xs text-[#A1A4B0]">
                 Recording ready · {formatLiveElapsed(postStreamRecording.durationSec)}
               </p>
+              <div className="mt-4 grid grid-cols-2 gap-2 text-[11px]">
+                <div className="p-3 rounded-lg bg-[#0D0E12] border border-[#2D3039]">
+                  <p className="text-[#5E626F]">Viewers Watched</p>
+                  <p className="mt-1 font-bold text-cyan-300">{postStreamRecording.viewersWatched}</p>
+                </div>
+                <div className="p-3 rounded-lg bg-[#0D0E12] border border-[#2D3039]">
+                  <p className="text-[#5E626F]">Started</p>
+                  <p className="mt-1 text-[#A1A4B0]">{postStreamRecording.startedAt}</p>
+                </div>
+                <div className="col-span-2 p-3 rounded-lg bg-[#0D0E12] border border-[#2D3039]">
+                  <p className="text-[#5E626F]">Ended</p>
+                  <p className="mt-1 text-[#A1A4B0]">{postStreamRecording.endedAt}</p>
+                </div>
+              </div>
               <div className="mt-6 grid grid-cols-2 gap-3">
                 <button
                   onClick={() => void discardPostStreamRecording()}
