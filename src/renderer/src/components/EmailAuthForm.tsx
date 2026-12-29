@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { assertUsernameAvailable, USERNAME_HELP } from '../lib/username';
 
-const inputClass = 'w-full bg-[#0D0E12] border border-[#2D3039] rounded-xl px-3 py-2.5 text-sm text-white';
+const inputClass = 'w-full bg-well border border-line rounded-xl px-3 py-2.5 text-sm text-white';
 
 export default function EmailAuthForm({ onSignedIn, onBack }: { onSignedIn: () => void; onBack: () => void }) {
   const [registering, setRegistering] = useState(false);
@@ -51,11 +51,11 @@ export default function EmailAuthForm({ onSignedIn, onBack }: { onSignedIn: () =
         <input value={username} maxLength={20} onChange={e => setUsername(e.target.value)} placeholder={`Username (optional, ${USERNAME_HELP})`} className={inputClass} />
       )}
       {message && <p className="text-xs text-amber-300">{message}</p>}
-      <button type="submit" disabled={busy} className="w-full py-3 bg-[#FF4655] hover:bg-[#FF5D6A] text-white font-semibold rounded-xl text-sm disabled:opacity-60">
+      <button type="submit" disabled={busy} className="w-full py-3 bg-ice text-ink hover:bg-white font-semibold rounded-xl text-sm disabled:opacity-60">
         {busy ? 'Please wait...' : registering ? 'Create Account' : 'Sign In'}
       </button>
       <div className="flex justify-between text-xs">
-        <button type="button" onClick={onBack} className="text-[#A1A4B0] hover:text-white">Back</button>
+        <button type="button" onClick={onBack} className="text-soft hover:text-white">Back</button>
         <button type="button" onClick={() => { setRegistering(r => !r); setMessage(''); }} className="text-cyan-400 hover:text-cyan-300">
           {registering ? 'Have an account? Sign in' : 'New here? Create an account'}
         </button>

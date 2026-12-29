@@ -26,8 +26,8 @@ export default function HotkeyField({ label, value, onChange }: Props) {
   const [error, setError] = useState('');
 
   return (
-    <div className="rounded-lg border border-[#2D3039] bg-[#0D0E12] p-3">
-      <p className="mb-2 text-xs text-[#A1A4B0]">{label}</p>
+    <div className="rounded-lg border border-line bg-well p-3">
+      <p className="mb-2 text-xs text-soft">{label}</p>
       <button
         type="button"
         onClick={() => { setListening(true); setError(''); }}
@@ -42,11 +42,11 @@ export default function HotkeyField({ label, value, onChange }: Props) {
           setListening(false);
           setError(await onChange(accelerator) ? '' : `${accelerator} is already in use.`);
         }}
-        className={`w-full rounded border px-2 py-1.5 text-left text-xs text-white ${listening ? 'border-cyan-500 bg-cyan-500/10' : 'border-[#2D3039] bg-[#252832]'}`}
+        className={`w-full rounded border px-2 py-1.5 text-left text-xs text-white ${listening ? 'border-cyan-500 bg-cyan-500/10' : 'border-line bg-raised'}`}
       >
         {listening ? 'Press a key…' : value}
       </button>
-      {error && <p role="alert" className="mt-2 text-[11px] text-amber-300">{error}</p>}
+      {error && <p role="alert" className="mt-2 text-2xs text-amber-300">{error}</p>}
     </div>
   );
 }

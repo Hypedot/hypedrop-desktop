@@ -12,12 +12,12 @@ export default function FollowControl({ follow, signedIn, isOwn, onSignIn }: Pro
 
   return (
     <div className="flex flex-wrap items-center justify-end gap-3">
-      <span className="text-xs text-[#A1A4B0]">{followerLabel(follow.count)}</span>
+      <span className="text-xs text-soft">{followerLabel(follow.count)}</span>
       {!isOwn && (
         <button
           onClick={() => (signedIn ? follow.toggleFollow() : setPrompted(true))}
           disabled={follow.busy}
-          className={`px-4 py-1.5 rounded-lg text-xs font-bold disabled:opacity-60 ${follow.following ? 'bg-[#252832] text-cyan-300' : 'bg-cyan-600 hover:bg-cyan-500 text-white'}`}
+          className={`px-4 py-1.5 rounded-lg text-xs font-bold disabled:opacity-60 ${follow.following ? 'bg-raised text-cyan-300' : 'bg-ice text-ink hover:bg-white '}`}
         >
           {follow.following ? 'Following' : 'Follow'}
         </button>
@@ -25,7 +25,7 @@ export default function FollowControl({ follow, signedIn, isOwn, onSignIn }: Pro
       {!signedIn && prompted && (
         <button onClick={onSignIn} className="text-xs font-bold text-amber-300 underline">Sign in to follow</button>
       )}
-      {follow.error && <span className="text-xs text-[#FF4655]">{follow.error}</span>}
+      {follow.error && <span className="text-xs text-signal">{follow.error}</span>}
     </div>
   );
 }

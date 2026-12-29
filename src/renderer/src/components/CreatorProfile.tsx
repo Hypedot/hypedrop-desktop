@@ -38,33 +38,33 @@ export default function CreatorProfile({ username, userId, follow, signedIn, isO
         <ArrowLeft size={14} /> Back to stream
       </button>
 
-      <div className="p-6 bg-[#1A1C23] border border-[#2D3039] rounded-2xl flex items-center gap-4">
-        <div className="w-16 h-16 rounded-full bg-cyan-600 flex items-center justify-center text-2xl font-black">
+      <div className="p-6 bg-surface border border-line rounded-2xl flex items-center gap-4">
+        <div className="w-16 h-16 rounded-full bg-ice text-ink flex items-center justify-center text-2xl font-bold">
           {username[0]?.toUpperCase()}
         </div>
         <div>
-          <p className="text-[10px] font-bold tracking-widest text-cyan-400">CREATOR PROFILE</p>
+          <p className="text-2xs font-bold text-cyan-400">CREATOR PROFILE</p>
           <h2 className="text-xl font-bold" style={profile?.name_aura_enabled ? { color: profile.name_aura_color || '#06B6D4', textShadow: `0 0 8px ${profile.name_aura_color || '#06B6D4'}, 0 0 18px ${profile.name_aura_color || '#06B6D4'}66` } : undefined}>
             @{username}{profile?.active_badge && <span className="ml-1 text-sm">{profile.active_badge}</span>}
           </h2>
-          <p className="text-xs text-[#A1A4B0]">{followerLabel(follow.count)}</p>
+          <p className="text-xs text-soft">{followerLabel(follow.count)}</p>
         </div>
       </div>
 
       <div>
         <h3 className="text-sm font-semibold mb-3">Public Clips</h3>
         {clips === null ? (
-          <p className="text-xs text-[#5E626F]">Loading clips...</p>
+          <p className="text-xs text-dim">Loading clips...</p>
         ) : clips.length === 0 ? (
-          <p className="text-xs text-[#5E626F]">{clipError || 'No public clips yet.'}</p>
+          <p className="text-xs text-dim">{clipError || 'No public clips yet.'}</p>
         ) : (
           <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
             {clips.map(clip => (
-              <div key={clip.id} className="bg-[#1A1C23] border border-[#2D3039] rounded-xl overflow-hidden">
+              <div key={clip.id} className="bg-surface border border-line rounded-xl overflow-hidden">
                 <video src={clip.video_url} controls preload="metadata" playsInline className="w-full aspect-video bg-black" />
                 <div className="p-3">
                   <p className="text-xs font-semibold truncate">{clip.title || 'Untitled Clip'}</p>
-                  <p className="text-[10px] text-[#5E626F] mt-1">{new Date(clip.created_at).toLocaleDateString()}</p>
+                  <p className="text-2xs text-dim mt-1">{new Date(clip.created_at).toLocaleDateString()}</p>
                 </div>
               </div>
             ))}
@@ -72,20 +72,20 @@ export default function CreatorProfile({ username, userId, follow, signedIn, isO
         )}
       </div>
 
-      <div className="sticky bottom-0 p-4 bg-[#12141C] border border-[#2D3039] rounded-2xl flex flex-wrap items-center justify-between gap-3">
+      <div className="sticky bottom-0 p-4 bg-panel border border-line rounded-2xl flex flex-wrap items-center justify-between gap-3">
         {isOwn ? (
-          <p className="text-xs text-[#A1A4B0]">This is your channel.</p>
+          <p className="text-xs text-soft">This is your channel.</p>
         ) : signedIn ? (
           <>
-            <p className={`text-sm font-bold ${follow.following ? 'text-emerald-400' : 'text-[#A1A4B0]'}`}>
+            <p className={`text-sm font-bold ${follow.following ? 'text-emerald-400' : 'text-soft'}`}>
               {follow.following ? 'Following' : 'Not Following'}
             </p>
             <div className="flex items-center gap-2">
-              {follow.error && <span className="text-xs text-[#FF4655]">{follow.error}</span>}
+              {follow.error && <span className="text-xs text-signal">{follow.error}</span>}
               <button
                 onClick={follow.toggleFollow}
                 disabled={follow.busy}
-                className={`px-4 py-2 rounded-lg text-xs font-bold disabled:opacity-60 ${follow.following ? 'bg-[#252832] hover:bg-[#2D3039]' : 'bg-cyan-600 hover:bg-cyan-500'}`}
+                className={`px-4 py-2 rounded-lg text-xs font-bold disabled:opacity-60 ${follow.following ? 'bg-raised hover:bg-lift' : 'bg-ice text-ink hover:bg-white'}`}
               >
                 {follow.following ? 'Unfollow' : 'Follow'}
               </button>
@@ -95,7 +95,7 @@ export default function CreatorProfile({ username, userId, follow, signedIn, isO
                 aria-pressed={follow.notify}
                 aria-label="Live notifications"
                 title={!follow.following ? 'Follow to get live notifications' : follow.notify ? 'Live notifications on' : 'Live notifications off'}
-                className={`p-2 rounded-lg disabled:opacity-40 ${follow.notify ? 'bg-amber-500/25 text-amber-300' : 'bg-[#252832] text-[#A1A4B0]'}`}
+                className={`p-2 rounded-lg disabled:opacity-40 ${follow.notify ? 'bg-amber-500/25 text-amber-300' : 'bg-raised text-soft'}`}
               >
                 {follow.notify ? <BellRing size={16} /> : <Bell size={16} />}
               </button>
@@ -103,8 +103,8 @@ export default function CreatorProfile({ username, userId, follow, signedIn, isO
           </>
         ) : (
           <>
-            <p className="text-xs text-[#A1A4B0]">Sign in to follow @{username} and get live notifications.</p>
-            <button onClick={onSignIn} className="px-8 py-3 rounded-xl bg-[#FF4655] hover:bg-[#FF4655]/80 text-sm font-black tracking-wider">
+            <p className="text-xs text-soft">Sign in to follow @{username} and get live notifications.</p>
+            <button onClick={onSignIn} className="px-8 py-3 rounded-xl bg-signal hover:bg-signal/80 text-sm font-bold ">
               SIGN IN
             </button>
           </>

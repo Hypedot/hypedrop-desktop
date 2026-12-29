@@ -49,7 +49,7 @@ function StreamStats({ videoRef, peerRef }: PlayerRefs) {
   }, [peerRef, videoRef]);
 
   return (
-    <div className="absolute top-4 right-4 w-44 px-3 py-2 rounded-lg bg-black/65 text-[10px] font-mono leading-5 pointer-events-none">
+    <div className="absolute top-4 right-4 w-44 px-3 py-2 rounded-lg bg-black/65 text-2xs font-mono leading-5 pointer-events-none">
       <p className="font-bold text-cyan-300">Stream Stats</p>
       {[
         ['Resolution', stats.resolution],
@@ -57,7 +57,7 @@ function StreamStats({ videoRef, peerRef }: PlayerRefs) {
         ['Bitrate', stats.bitrate],
         ['State', stats.state]
       ].map(([label, value]) => (
-        <p key={label} className="flex justify-between gap-2"><span className="text-[#A1A4B0]">{label}</span><span>{value}</span></p>
+        <p key={label} className="flex justify-between gap-2"><span className="text-soft">{label}</span><span>{value}</span></p>
       ))}
     </div>
   );
@@ -153,7 +153,7 @@ export default function ViewerContextMenu({ username, videoRef, peerRef, onViewP
         </div>
       )}
       {position && (
-        <div ref={menuRef} role="menu" className="fixed z-[95] w-56 p-1.5 rounded-xl bg-[#12141C] border border-[#2D3039] shadow-2xl">
+        <div ref={menuRef} role="menu" className="fixed z-[95] w-56 p-1.5 rounded-xl bg-panel border border-line shadow-2xl">
           {items.map(({ label, Icon, run, checked }) => (
             <button
               key={label}
@@ -161,9 +161,9 @@ export default function ViewerContextMenu({ username, videoRef, peerRef, onViewP
               role={checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
               aria-checked={checked}
               onClick={() => { setPosition(null); run(); }}
-              className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left text-xs font-semibold text-white hover:bg-cyan-600/25"
+              className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left text-xs font-semibold text-white hover:bg-black/25"
             >
-              <Icon size={14} className="text-[#A1A4B0]" />
+              <Icon size={14} className="text-soft" />
               <span className="flex-1">{label}</span>
               {checked && <Check size={14} className="text-cyan-300" />}
             </button>
