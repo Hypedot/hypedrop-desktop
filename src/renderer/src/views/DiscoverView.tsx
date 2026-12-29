@@ -3,6 +3,8 @@ import { ExternalLink, Radio, Scissors, UploadCloud, Users } from 'lucide-react'
 import AdSlot from '../components/AdSlot';
 import ClipCard, { clipLength } from '../components/ClipCard';
 import ClipThumbnail from '../components/ClipThumbnail';
+import Highlights from '../components/Highlights';
+import { LevelMedal } from '../components/Medal';
 import StreakWidget from '../components/StreakWidget';
 
 const GAMES = ['ROB RUN', 'Roblox', 'VALORANT', 'Minecraft', 'Counter-Strike 2', 'Fortnite'];
@@ -10,7 +12,7 @@ const GAMES = ['ROB RUN', 'Roblox', 'VALORANT', 'Minecraft', 'Counter-Strike 2',
 export default function DiscoverView({ ctx }: { ctx: any }) {
   const {
     filteredClips, clipActions, activeLiveStreams, watchStream, setActiveView, setLiveTab, setStreamMode, setFeaturedGame,
-    isPro, setShowProModal, activitySnapshot, profileProgress, libraryData, totalCaptureSeconds, formatDuration, hotkeys
+    isPro, setShowProModal, activitySnapshot, profileProgress, libraryData, totalCaptureSeconds, formatDuration, hotkeys, session, openSignIn
   } = ctx;
   const [latest, ...rest] = filteredClips;
   const goLive = (mode: string) => { setActiveView('live'); setLiveTab('broadcast'); setStreamMode(mode); };
@@ -81,12 +83,14 @@ export default function DiscoverView({ ctx }: { ctx: any }) {
         </section>
       )}
 
+      <Highlights signedIn={!!session?.user} onSignIn={openSignIn} />
+
       <section className="glass grid gap-8 p-7 md:grid-cols-3">
         <StreakWidget activity={activitySnapshot} />
         <div>
           <h3 className="text-sm font-medium text-soft">Level</h3>
-          <p className="numerals mt-3 text-5xl">{profileProgress.level}</p>
-          <div className="mt-5 h-1.5 overflow-hidden rounded-full bg-raised"><div className="h-full rounded-full bg-beam" style={{ width: `${(xp / 250) * 100}%` }} /></div>
+          <button onClick={() => setActiveView('challenges')} aria-label={`Level ${profileProgress.level}. Open your medals`} className="-my-1 mt-1 block h-[68px] w-[68px]"><LevelMedal level={profileProgress.level} /></button>
+          <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-raised"><div className="h-full rounded-full bg-beam" style={{ width: `${(xp / 250) * 100}%` }} /></div>
           <p className="mt-2 text-xs text-soft">{250 - xp} XP to the next level, <span className="text-amber-300">{profileProgress.hypePoints} HypePoints</span></p>
         </div>
         <div>

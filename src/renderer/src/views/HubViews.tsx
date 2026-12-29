@@ -1,4 +1,6 @@
 import React from 'react';
+import DailyBoard from '../components/DailyBoard';
+import Leaderboard from '../components/Leaderboard';
 import QuestsShop from '../components/QuestsShop';
 import CaptureView from './CaptureView';
 import ChallengesView from './ChallengesView';
@@ -35,6 +37,9 @@ export default function HubViews({ ctx }: { ctx: any }) {
       onRedeem={reward => void ctx.handleRedeemReward(reward)}
       onOpenOffer={ctx.openSponsoredOffer}
       onSignIn={ctx.openSignIn}
-    />
+    >
+      <DailyBoard career={ctx.career} signedIn={!!ctx.session?.user} openView={ctx.setActiveView} />
+      <Leaderboard signedIn={!!ctx.session?.user} finished={ctx.career.done.length} onSignIn={ctx.openSignIn} />
+    </QuestsShop>
   );
 }

@@ -45,6 +45,11 @@ export const saveProfileProgress = (progress: ProfileProgress) => {
 };
 
 export async function loadProfileProgress(userId?: string): Promise<ProfileProgress> {
+  return (await fetchProgress(userId)) || getProfileProgress();
+}
+
+/** Null when the account could not be reached. */
+async function fetchProgress(userId?: string): Promise<ProfileProgress | null> {
   const fallback = getProfileProgress();
   if (!userId) return fallback;
   try {
@@ -70,7 +75,7 @@ export async function loadProfileProgress(userId?: string): Promise<ProfileProgr
     saveProfileProgress(progress);
     return progress;
   } catch {
-    return fallback;
+    return null;
   }
 }
 
@@ -95,42 +100,37 @@ export function floorLevel(xp: number) {
   return Math.max(1, Math.floor(Math.max(0, xp) / 250) + 1);
 }
 
+/** Adds XP. Returns null when the account could not be reached: writing then would replace it with an old copy. */
 export async function awardProgress(userId: string | undefined, xpDelta: number) {
-  const current = await loadProfileProgress(userId);
+  const current = await fetchProgress(userId);
+  if (!current) return null;
   const xp = current.xp + xpDelta;
-  const nextLevel = floorLevel(xp);
-  const levelsGained = Math.max(0, nextLevel - current.level);
+  const nextLevel = Math.max(current.level, floorLevel(xp));
+  const levelsGained = nextLevel - current.level;
   const progress: ProfileProgress = {
     ...current,
     xp,
     level: nextLevel,
     hypePoints: current.hypePoints + levelsGained * 100
   };
-  saveProfileProgress(progress);
   if (userId) {
-    const result = await db.from('profiles').upsert({
+    const row = {
       id: userId,
       xp,
       level: nextLevel,
       hype_points: progress.hypePoints,
       name_color: progress.nameColor,
       name_glow: progress.nameGlow,
-      name_font: progress.nameFont,
+      name_font: progress.nameFont
+    };
+    let result = await db.from('profiles').upsert({
+      ...row,
       name_aura_enabled: progress.nameAuraEnabled,
       name_aura_color: progress.nameAuraColor
     }, { onConflict: 'id' });
-    if (result.error) {
-      await db.from('profiles').upsert({
-        id: userId,
-        xp,
-        level: nextLevel,
-        hype_points: progress.hypePoints,
-        name_color: progress.nameColor,
-        name_glow: progress.nameGlow,
-        name_font: progress.nameFont
-      }, { onConflict: 'id' });
-    }
+    if (result.error) result = await db.from('profiles').upsert(row, { onConflict: 'id' });
+    if (result.error) return null;
   }
-  return progress;
+  saveProfileProgress(progress);
+  return { before: current.level, progress };
 }
-

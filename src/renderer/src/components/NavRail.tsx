@@ -1,4 +1,6 @@
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
+import LevelBadge from './LevelBadge';
+import { motionAllowed } from '../lib/pulse';
 import { Compass, Gamepad2, Gift, HelpCircle, Library, PanelLeftClose, PanelLeftOpen, Radio, Settings, Trophy, UserRound, Video, Zap } from 'lucide-react';
 
 const groups = [
@@ -10,7 +12,7 @@ const groups = [
   [
     { id: 'discover', icon: Compass, label: 'Discover' },
     { id: 'games', icon: Gamepad2, label: 'Games' },
-    { id: 'challenges', icon: Trophy, label: 'Challenges' },
+    { id: 'challenges', icon: Trophy, label: 'Medals' },
     { id: 'quests', icon: Gift, label: 'Quests & Shop' }
   ],
   [
@@ -28,20 +30,54 @@ type Props = {
   isBroadcasting: boolean;
   activeLiveStreams: number;
   unclaimedQuests: number;
+  level: number;
+  xp: number;
 };
 
-export default function NavRail({ activeView, setActiveView, onPro, isPro, isBroadcasting, activeLiveStreams, unclaimedQuests }: Props) {
+export default function NavRail({ activeView, setActiveView, onPro, isPro, isBroadcasting, activeLiveStreams, unclaimedQuests, level, xp }: Props) {
+  const navRef = useRef<HTMLElement>(null);
+  const pillRef = useRef<HTMLSpanElement>(null);
+  const placedRef = useRef<{ top: number; height: number } | null>(null);
   // Starts as icons; the choice is remembered.
   const [open, setOpen] = useState(() => localStorage.getItem('hd_nav_open') === 'true');
   const toggle = () => {
     localStorage.setItem('hd_nav_open', String(!open));
     setOpen(!open);
   };
+
+  // One light moves between the entries: it stretches towards the next one, then lets go.
+  useLayoutEffect(() => {
+    const nav = navRef.current!, pill = pillRef.current!;
+    const place = (animate: boolean) => {
+      const button = nav.querySelector<HTMLElement>('[aria-current="page"]');
+      pill.style.opacity = button ? '1' : '0';
+      if (!button) { placedRef.current = null; return; }
+      const to = { top: button.offsetTop, height: button.offsetHeight };
+      const from = placedRef.current;
+      placedRef.current = to;
+      Object.assign(pill.style, { top: `${to.top}px`, height: `${to.height}px`, left: `${button.offsetLeft}px`, width: `${button.offsetWidth}px` });
+      if (!animate || !from || from.top === to.top || !motionAllowed()) return;
+      const top = Math.min(from.top, to.top);
+      const height = Math.max(from.top + from.height, to.top + to.height) - top;
+      const px = (box: { top: number; height: number }) => ({ top: `${box.top}px`, height: `${box.height}px` });
+      pill.animate([px(from), { ...px({ top, height }), offset: 0.4 }, px(to)], { duration: 380, easing: 'cubic-bezier(.3,.7,.2,1)' });
+      button.querySelector('svg')?.animate(
+        [{ scale: 1, rotate: '0deg' }, { scale: 1.45, rotate: '-14deg', offset: 0.35 }, { scale: 0.92, rotate: '7deg', offset: 0.7 }, { scale: 1, rotate: '0deg' }],
+        { duration: 460, delay: 90, easing: 'ease-out' }
+      );
+    };
+    place(true);
+    const observer = new ResizeObserver(() => place(false));
+    observer.observe(nav);
+    return () => observer.disconnect();
+  }, [activeView, open]);
+
   const Toggle = open ? PanelLeftClose : PanelLeftOpen;
   const row = `flex flex-shrink-0 items-center gap-3 rounded-xl text-sm font-medium transition-colors h-10 [@media(min-height:760px)]:h-11 ${open ? 'px-3.5' : 'justify-center'}`;
 
   return (
-    <nav aria-label="Main" className={`relative z-10 flex flex-shrink-0 flex-col gap-4 overflow-y-auto [@media(min-height:760px)]:gap-6 px-3 pb-4 pt-3 transition-[width] duration-200 ${open ? 'w-[216px]' : 'w-[76px]'}`}>
+    <nav ref={navRef} aria-label="Main" className={`relative z-10 flex flex-shrink-0 flex-col gap-4 overflow-y-auto [@media(min-height:760px)]:gap-6 px-3 pb-4 pt-3 transition-[width] duration-200 ${open ? 'w-[216px]' : 'w-[76px]'}`}>
+      <span ref={pillRef} aria-hidden className="absolute rounded-xl bg-iris" style={{ boxShadow: 'inset 0 0 0 1px rgba(142,163,255,.4), 0 0 26px rgba(80,96,255,.35)' }} />
       <div className={`flex flex-shrink-0 items-center gap-2 ${open ? 'justify-between pl-1.5' : 'flex-col'}`}>
         <img src="./icon.png" alt="HypeDrop Studio" className="h-10 w-10 rounded-xl object-cover" />
         <button
@@ -56,6 +92,7 @@ export default function NavRail({ activeView, setActiveView, onPro, isPro, isBro
       </div>
       {groups.map((group, index) => (
         <div key={index} className={`flex flex-col gap-0.5 ${index === 2 ? 'mt-auto' : ''}`}>
+          {index === 2 && <div className="mb-3"><LevelBadge level={level} xp={xp} open={open} onClick={() => setActiveView('challenges')} /></div>}
           {group.map(({ id, icon: Icon, label, ...item }) => {
             const active = activeView === id;
             const count = id === 'quests' ? unclaimedQuests : id === 'live' ? activeLiveStreams : 0;
@@ -65,7 +102,7 @@ export default function NavRail({ activeView, setActiveView, onPro, isPro, isBro
                 onClick={() => setActiveView(id)}
                 title={label}
                 aria-current={active ? 'page' : undefined}
-                className={`relative ${row} ${active ? 'bg-iris text-white' : 'text-soft hover:bg-surface hover:text-chalk'}`}
+                className={`relative ${row} ${active ? 'text-white' : 'text-soft hover:bg-surface hover:text-chalk'}`}
               >
                 <Icon size={19} strokeWidth={1.8} className="flex-shrink-0" />
                 {open && <span className="truncate">{'short' in item ? (item as any).short : label}</span>}
