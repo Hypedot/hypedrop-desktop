@@ -644,7 +644,9 @@ export default function App() {
   const [checklistCollapsed, setChecklistCollapsed] = useState(false);
   const [chatCollapsed, setChatCollapsed] = useState(false);
   const [aspectMode, setAspectMode] = useState<'16:9' | '9:16'>('16:9');
+  const [showChecklist, setShowChecklist] = useState(true);
   const [activitySnapshot, setActivitySnapshot] = useState<ActivitySnapshot>(() => getActivity());
+  const [showLawsModal, setShowLawsModal] = useState(false);
   const [liveTab, setLiveTab] = useState<'watch' | 'broadcast'>('watch');
   const [isBroadcasting, setIsBroadcasting] = useState(false);
   const [streamQuality, setStreamQuality] = useState<'720p' | '1080p' | '1440p'>('720p');
