@@ -1,0 +1,55 @@
+HYPEDROP DESKTOP END USER LICENSE AGREEMENT
+Last updated: December 2026
+
+This End User License Agreement ("Agreement") is between you and Hypedrop
+("HypeDrop") for use of the HypeDrop Desktop application ("Software").
+
+1. LICENSE
+HypeDrop grants you a personal, non-transferable, revocable license to install
+and use the Software for your own gaming clips, screen capture, streaming and
+account features, subject to this Agreement.
+
+2. PERMITTED USE
+You may capture only displays, windows and audio you are authorized to capture.
+You may publish clips and live streams only if you own or are authorized to use
+the content and if it does not violate applicable law or third-party rights.
+
+3. ACCOUNT & COMMUNITY DATA
+Some features require Supabase authentication or third-party sign-in. You are
+responsible for safeguarding your credentials and for activity performed through
+your account. Public profiles, clips and chat may be visible to other users.
+
+4. PRIVACY & OPTIONAL SERVICES
+The Software may connect to account, update, clip publication and live-stream
+services. User-generated clips and metadata are processed only to provide those
+features. No guarantee is made that cloud or network services remain available.
+
+5. STORAGE & UNINSTALL
+The installer does not delete your clips or application data by default.
+HypeDrop stores clips in a local Clips directory, which you may change in Settings.
+Uninstalling the app does not remove that custom Clips directory or saved clips.
+You are responsible for backing up and removing local files when no longer needed.
+
+6. RESTRICTIONS
+You may not reverse engineer, redistribute, resell, misuse, attack or disrupt the
+Software or connected services. You may not use HypeDrop to capture private,
+unauthorized or sensitive content.
+
+7. UPDATES
+HypeDrop may download and install updates. Updates can add, change or remove
+features. Installer and update behavior may require Windows administrator or
+application permissions.
+
+8. WARRANTY DISCLAIMER
+THE SOFTWARE IS PROVIDED "AS IS" AND "AS AVAILABLE" WITHOUT WARRANTY OF ANY
+KIND. HYPEDROP DISCLAIMS WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+PURPOSE AND NON-INFRINGEMENT TO THE MAXIMUM EXTENT PERMITTED BY LAW.
+
+9. LIMITATION OF LIABILITY
+TO THE MAXIMUM EXTENT PERMITTED BY LAW, HYPEDROP WILL NOT BE LIABLE FOR ANY
+INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL OR LOST-DATA DAMAGES ARISING FROM
+USE OF THE SOFTWARE OR NETWORK SERVICES.
+
+10. ACCEPTANCE
+By clicking I Agree and continuing installation, you confirm that you have read
+and agree to this Agreement.

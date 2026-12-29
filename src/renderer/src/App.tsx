@@ -59,6 +59,7 @@ import CreatorProfile from "./components/CreatorProfile";
 import AdSlot from "./components/AdSlot";
 import StreakWidget from "./components/StreakWidget";
 import { playCaptureChime, playChatChime } from "./utils/sound";
+import { awardProgress, loadProfileProgress, saveProfileProgress, type ProfileProgress } from "./lib/profileProgress";
 import { getActivity, markActivity, type ActivitySnapshot } from "./lib/activity";
 
 
@@ -73,6 +74,11 @@ declare global {
       getClipThumbnail: (filePath: string) => Promise<string | null>;
       getSources: () => Promise<any[]>;
       setCaptureSource: (sourceId: string) => void;
+      getClipsLocation: () => Promise<{ clipsLocation: string }>;
+      chooseClipsLocation: () => Promise<{ clipsLocation: string; changed: boolean }>;
+      openClipsLocation: (location: string) => Promise<string>;
+      getDiskSpace: () => Promise<{ freeBytes: number; totalBytes: number; clipsBytes: number; clipsLocation: string }>;
+      setClippingActive: (active: boolean) => void;
       startLiveRecording: (title: string) => Promise<string>;
       writeLiveRecordingChunk: (bytes: number[]) => void;
       stopLiveRecording: () => Promise<{ tempPath: string | null; size: number }>;
@@ -484,10 +490,24 @@ export default function App() {
   });
   const [trimmingClip, setTrimmingClip] = useState<any>(null);
   const [isPro, setIsPro] = useState(false);
+  const [profileProgress, setProfileProgress] = useState<ProfileProgress>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('hd_profile_progress') || 'null') || {
+        xp: 0, level: 1, hypePoints: 0, nameColor: '#06B6D4', nameGlow: false, nameFont: 'Inter'
+      };
+    } catch {
+      return { xp: 0, level: 1, hypePoints: 0, nameColor: '#06B6D4', nameGlow: false, nameFont: 'Inter' };
+    }
+  });
   const [showProModal, setShowProModal] = useState(false);
   const [billingCycle, setBillingCycle] = useState<'yearly' | 'monthly'>('yearly');
   const [checkoutBanner, setCheckoutBanner] = useState<string | null>(null);
   const [captureQuality, setCaptureQuality] = useState<'1080p' | '1440p' | '4k'>('1080p');
+  const [clipFps, setClipFps] = useState<number>(() => Number(localStorage.getItem('hd_clip_fps') || 60));
+  const [clippingActive, setClippingActive] = useState(() => localStorage.getItem('hd_clipping_active') !== 'false');
+  const [watermarkEnabled, setWatermarkEnabled] = useState(() => localStorage.getItem('hd_clip_watermark') !== 'false');
+  const [clipsLocation, setClipsLocation] = useState('');
+  const [diskSpace, setDiskSpace] = useState<{ freeBytes: number; totalBytes: number; clipsBytes: number; clipsLocation: string } | null>(null);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('video');
   const [settingsSearch, setSettingsSearch] = useState('');
   const [autoGameCapture, setAutoGameCapture] = useState<boolean>(() => {
@@ -516,6 +536,9 @@ export default function App() {
   const [liveGame, setLiveGame] = useState('Gaming');
   const [livePrivacy, setLivePrivacy] = useState<'public' | 'private'>('public');
   const [livePassword, setLivePassword] = useState('');
+  const [streamMode, setStreamMode] = useState<'stream' | 'watch_together'>('stream');
+  const [watchUrlInput, setWatchUrlInput] = useState('');
+  const [watchQueue, setWatchQueue] = useState<string[]>([]);
   const [privateWatchPassword, setPrivateWatchPassword] = useState('');
   const [privateWatchError, setPrivateWatchError] = useState('');
   const [pendingPrivateStream, setPendingPrivateStream] = useState<any>(null);
@@ -559,6 +582,7 @@ export default function App() {
   const [showWelcome, setShowWelcome] = useState<boolean>(() => {
     return !localStorage.getItem('hypedrop_seen_welcome') && !localStorage.getItem('hd_guest');
   });
+  const [showWhatsNew, setShowWhatsNew] = useState(false);
   const [isGuest, setIsGuest] = useState<boolean>(() => {
     return !!localStorage.getItem('hd_guest');
   });
@@ -614,10 +638,24 @@ export default function App() {
   
   useEffect(() => {
     window.electronAPI?.getAppVersion()
-      .then(version => setAppVersion(version))
+      .then(version => {
+        setAppVersion(version);
+        const lastSeen = localStorage.getItem('hypedrop_last_seen_version');
+        if (lastSeen !== version) {
+          setShowWhatsNew(true);
+          localStorage.setItem('hypedrop_last_seen_version', version);
+        }
+      })
       .catch(() => setAppVersion('unknown'));
 
     refreshLibrary();
+    Promise.all([
+      window.electronAPI?.getClipsLocation?.(),
+      window.electronAPI?.getDiskSpace?.()
+    ]).then(([location, space]) => {
+      if (location?.clipsLocation) setClipsLocation(location.clipsLocation);
+      if (space) setDiskSpace(space);
+    }).catch(() => {});
     // Check supabase session if any
     void (async () => {
       try {
@@ -702,6 +740,7 @@ export default function App() {
     });
 
     window.electronAPI.onRecordingStatus((status: boolean) => {
+      if (localStorage.getItem('hd_clipping_active') === 'false') return;
       if (isBroadcastingRef.current) {
         void saveLiveClipSnapshot();
       } else if (status) {
@@ -757,6 +796,7 @@ export default function App() {
     }
 
     const cleanupReplayHotkey = window.electronAPI.onSaveReplayHotkey(() => {
+      if (localStorage.getItem('hd_clipping_active') === 'false') return;
       saveReplayBuffer();
     });
 
@@ -776,6 +816,7 @@ export default function App() {
   useEffect(() => {
     if (!session?.user) return;
     ensureUsername(session.user).catch(err => console.error('Failed to assign a default username:', err));
+    void loadProfileProgress(session.user.id).then(setProfileProgress);
   }, [session?.user?.id]);
 
   useEffect(() => {
@@ -794,6 +835,13 @@ export default function App() {
   useEffect(() => {
     const owner = session?.user?.id || 'guest';
     setActivitySnapshot(markActivity(owner));
+    if (session?.user?.id) {
+      const xpDay = `hd_daily_xp_${session.user.id}_${new Date().toISOString().slice(0, 10)}`;
+      if (!localStorage.getItem(xpDay)) {
+        localStorage.setItem(xpDay, '1');
+        void awardXp(50);
+      }
+    }
   }, [session?.user?.id]);
 
   useEffect(() => {
@@ -979,6 +1027,21 @@ export default function App() {
     setLibraryData(data);
   }
 
+  async function refreshDiskSpace() {
+    try {
+      setDiskSpace(await window.electronAPI.getDiskSpace());
+    } catch (err) {
+      console.error('Failed to read disk space:', err);
+    }
+  }
+
+  function formatBytes(bytes: number) {
+    if (bytes >= 1024 ** 4) return `${(bytes / 1024 ** 4).toFixed(1)} TB`;
+    if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
+    if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
+    return `${bytes} B`;
+  }
+
   async function loadActiveStreams() {
     try {
       const { data, error } = await supabase
@@ -1006,7 +1069,80 @@ export default function App() {
     void channel.send({ type: 'broadcast', event: 'signal', payload });
   }
 
+  async function hotSwapCaptureSource(source: any) {
+    try {
+      const spec = liveQualitySpec(streamQuality);
+      const capture = await navigator.mediaDevices.getUserMedia({
+        audio: captureAudioConstraint(source) as any,
+        video: {
+          mandatory: {
+            chromeMediaSource: 'desktop',
+            chromeMediaSourceId: source.id,
+            minWidth: spec.width,
+            maxWidth: spec.width,
+            minHeight: spec.height,
+            maxHeight: spec.height,
+            minFrameRate: 60,
+            maxFrameRate: 60
+          }
+        } as any
+      });
+      const newVideoTrack = capture.getVideoTracks()[0];
+      if (!newVideoTrack) {
+        capture.getTracks().forEach(track => track.stop());
+        throw new Error('The selected window did not provide a video track.');
+      }
+      for (const peer of livePeersRef.current.values()) {
+        for (const sender of peer.getSenders()) {
+          if (sender.track?.kind === 'video') await sender.replaceTrack(newVideoTrack);
+        }
+      }
+      const oldVideoTracks = liveStreamRef.current?.getVideoTracks() ?? [];
+      if (liveStreamRef.current) {
+        liveStreamRef.current.removeTrack(oldVideoTracks[0]);
+        liveStreamRef.current.addTrack(newVideoTrack);
+      }
+      oldVideoTracks.forEach(track => track.stop());
+      capture.getAudioTracks().forEach(track => track.stop());
+      if (livePreviewRef.current) livePreviewRef.current.srcObject = liveStreamRef.current;
+    } catch (err: any) {
+      setErrorBanner(truncateError(err));
+    }
+  }
+
+  function extractWatchUrl(input: string) {
+    const value = input.trim();
+    const youtube = value.match(/(?:youtube\.com\/(?:watch\?.*v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/i);
+    if (youtube?.[1]) return `https://www.youtube.com/watch?v=${youtube[1]}`;
+    return value;
+  }
+
+  function addWatchQueueItem() {
+    const url = extractWatchUrl(watchUrlInput);
+    if (!url) return;
+    setWatchQueue(queue => Array.from(new Set([...queue, url])));
+    setWatchUrlInput('');
+  }
+
+  function broadcastPlayback(action: 'play' | 'pause' | 'seek' | 'load', videoUrl: string, currentTime: number) {
+    if (!liveBroadcastChannelRef.current) return;
+    void liveBroadcastChannelRef.current.send({
+      type: 'broadcast',
+      event: 'watch-playback',
+      payload: {
+        action,
+        videoUrl,
+        currentTime,
+        updatedAt: Date.now()
+      }
+    });
+  }
+
   async function saveLiveClipSnapshot() {
+    if (!clippingActive) {
+      setErrorBanner('Clipping is paused. Enable it in Clip Settings.');
+      return;
+    }
     const stream = liveStreamRef.current;
     if (!stream || !stream.getVideoTracks().length) return;
     try {
@@ -1142,6 +1278,11 @@ export default function App() {
     setActivitySnapshot(markActivity(owner));
   }
 
+  async function awardXp(xpDelta: number) {
+    const progress = await awardProgress(session?.user?.id, xpDelta);
+    setProfileProgress(progress);
+  }
+
   async function startBroadcast() {
     if (!session || isGuest) {
       setErrorBanner('Please sign in to go live.');
@@ -1172,8 +1313,8 @@ export default function App() {
             maxWidth: dimensions.width,
             minHeight: dimensions.height,
             maxHeight: dimensions.height,
-            minFrameRate: 60,
-            maxFrameRate: 60
+            minFrameRate: clipFps,
+            maxFrameRate: clipFps
           }
         } as any
       });
@@ -1202,7 +1343,10 @@ export default function App() {
           started_at: startedAt,
           viewer_count: 0,
           is_private: livePrivacy === 'private',
-          stream_password: livePrivacy === 'private' ? livePassword : null
+          stream_password: livePrivacy === 'private' ? livePassword : null,
+          stream_mode: streamMode,
+          watch_url: watchQueue[0] || null,
+          watch_queue: watchQueue
         }, { onConflict: 'user_id' });
         if (error) throw error;
       } catch (err: any) {
@@ -1216,6 +1360,7 @@ export default function App() {
       setHostChatMessages([]);
       setIsBroadcasting(true);
       markCurrentActivity();
+      void awardXp(150);
 
       const roomChannel = supabase
         .channel(`live-room-${session.user.id}`)
@@ -1451,6 +1596,10 @@ export default function App() {
       .on('broadcast', { event: 'audio-state' }, ({ payload }: any) => {
         if (payload?.from === stream.user_id) setWatchedStreamMuted(!!payload.streamMuted);
       })
+      .on('broadcast', { event: 'watch-playback' }, ({ payload }: any) => {
+        if (!payload || payload.videoUrl !== stream.watch_url) return;
+        window.dispatchEvent(new CustomEvent('hypedrop-watch-playback', { detail: payload }));
+      })
       .subscribe(status => {
         if (status !== 'SUBSCRIBED') return;
         const peer = new RTCPeerConnection(RTC_CONFIG);
@@ -1537,7 +1686,16 @@ export default function App() {
     setLiveChatInput('');
     try {
       const username = await ensureUsername(user);
-      const payload = { user_id: user.id, username, text, timestamp: Date.now() };
+      const payload = {
+        user_id: user.id,
+        username,
+        level: profileProgress.level,
+        name_color: profileProgress.nameColor,
+        name_glow: profileProgress.nameGlow,
+        name_font: profileProgress.nameFont,
+        text,
+        timestamp: Date.now()
+      };
       void channel.send({ type: 'broadcast', event: 'chat', payload });
       setMessages(messages => [...messages.slice(-49), payload]);
     } catch (err: any) {
@@ -1582,7 +1740,27 @@ export default function App() {
         <div className="flex-1 min-h-0 overflow-y-auto p-4 flex flex-col-reverse gap-3">
           {messages.map((message, index) => (
             <div key={`${message.timestamp}-${index}`} className="text-xs break-words">
-              <span className="font-semibold text-cyan-300">{message.username}</span>
+              <span
+                className="font-semibold"
+                style={{
+                  color: Number(message.level || 1) >= 3 && message.name_color ? message.name_color : '#67E8F9',
+                  textShadow: Number(message.level || 1) >= 5 && message.name_glow ? '0 0 8px currentColor' : undefined,
+                  fontFamily: Number(message.level || 1) >= 7
+                    ? message.name_font === 'Mono' ? 'JetBrains Mono, monospace'
+                      : message.name_font === 'Orbitron' ? 'Orbitron, sans-serif'
+                      : message.name_font === 'Serif' ? 'Georgia, serif'
+                      : 'Inter, sans-serif'
+                    : undefined
+                }}
+              >
+                {message.username}
+              </span>
+              {Number(message.level || 1) > 1 && (
+                <span className="ml-1.5 px-1.5 py-px rounded bg-amber-500/15 text-[9px] font-bold text-amber-300">LVL {message.level}</span>
+              )}
+              {Number(message.level || 1) >= 10 && (
+                <span className="ml-1 text-[10px]" title="Crown flair">👑</span>
+              )}
               {fromStreamer(message) && (
                 <span className="ml-1.5 px-1.5 py-px rounded bg-[#FF4655]/15 text-[9px] font-bold text-[#FF4655]">(Streamer)</span>
               )}
@@ -1718,8 +1896,8 @@ export default function App() {
             maxWidth: dimensions.width,
             minHeight: dimensions.height,
             maxHeight: dimensions.height,
-            minFrameRate: 60,
-            maxFrameRate: 60
+            minFrameRate: clipFps,
+            maxFrameRate: clipFps
           }
         } as any
       }).catch(async () => {
@@ -1733,8 +1911,8 @@ export default function App() {
               maxWidth: dimensions.width,
               minHeight: dimensions.height,
               maxHeight: dimensions.height,
-              minFrameRate: 60,
-              maxFrameRate: 60
+              minFrameRate: clipFps,
+              maxFrameRate: clipFps
             }
           } as any
         });
@@ -1799,6 +1977,7 @@ export default function App() {
   }
 
   async function saveReplayBuffer() {
+    if (!clippingActive) return;
     if (!replayEnabledRef.current) return;
     if (isRecordingRef.current) return;
     if (!headerChunkRef.current || rollingChunksRef.current.length === 0) {
@@ -1854,6 +2033,7 @@ export default function App() {
       setStatusMessage("READY TO PREVIEW & PUBLISH");
       refreshLibrary();
       setActiveView('capture');
+      void awardXp(25);
     } catch (err: any) {
       setErrorBanner("Error saving replay: " + truncateError(err));
       setStatusMessage("");
@@ -1896,8 +2076,8 @@ export default function App() {
             maxWidth: dimensions.width,
             minHeight: dimensions.height,
             maxHeight: dimensions.height,
-            minFrameRate: 60,
-            maxFrameRate: 60
+            minFrameRate: clipFps,
+            maxFrameRate: clipFps
           }
         } as any
       }).catch(async () => {
@@ -1911,8 +2091,8 @@ export default function App() {
               maxWidth: dimensions.width,
               minHeight: dimensions.height,
               maxHeight: dimensions.height,
-              minFrameRate: 60,
-              maxFrameRate: 60
+              minFrameRate: clipFps,
+              maxFrameRate: clipFps
             }
           } as any
         });
@@ -2009,6 +2189,10 @@ export default function App() {
   }
 
   function toggleRecording() {
+    if (!clippingActive) {
+      setErrorBanner('Clipping is paused. Enable it in Clip Settings.');
+      return;
+    }
     if (isRecording) {
       stopRecording();
     } else {
@@ -2043,6 +2227,7 @@ export default function App() {
         userId: session?.user?.id,
         ...formData 
       });
+      await awardXp(100);
       setSuccessBanner("Published to HypeDrop & Discord!");
       refreshLibrary();
     } catch (err: any) {
@@ -2236,6 +2421,59 @@ export default function App() {
               {session ? 'Sign Out' : 'Sign In'}
             </button>
             {session?.user && <UsernameEditor userId={session.user.id} username={liveUsername} />}
+            <div className="w-full pt-3 border-t border-[#2D3039] grid grid-cols-2 gap-3">
+              <div className="text-xs text-[#A1A4B0]">
+                <span className="font-black text-cyan-300">LVL {profileProgress.level}</span>
+                <p className="mt-1">{profileProgress.xp % 250} / 250 XP · {profileProgress.hypePoints} HypePoints</p>
+                <div className="mt-2 h-1.5 rounded-full bg-[#0D0E12] overflow-hidden">
+                  <div className="h-full bg-cyan-500" style={{ width: `${((profileProgress.xp % 250) / 250) * 100}%` }} />
+                </div>
+              </div>
+              {profileProgress.level >= 3 && (
+                <input
+                  type="color"
+                  aria-label="Name color"
+                  value={profileProgress.nameColor}
+                  onChange={e => {
+                    const next = { ...profileProgress, nameColor: e.target.value };
+                    setProfileProgress(next);
+                    saveProfileProgress(next);
+                    void (supabase as any).from('profiles').upsert({ id: session?.user?.id, xp: next.xp, level: next.level, hype_points: next.hypePoints, name_color: next.nameColor, name_glow: next.nameGlow, name_font: next.nameFont }, { onConflict: 'id' });
+                  }}
+                  className="h-8 rounded-lg bg-[#0D0E12]"
+                />
+              )}
+              {profileProgress.level >= 5 && (
+                <button
+                  onClick={() => {
+                    const next = { ...profileProgress, nameGlow: !profileProgress.nameGlow };
+                    setProfileProgress(next);
+                    saveProfileProgress(next);
+                    void (supabase as any).from('profiles').upsert({ id: session?.user?.id, xp: next.xp, level: next.level, hype_points: next.hypePoints, name_color: next.nameColor, name_glow: next.nameGlow, name_font: next.nameFont }, { onConflict: 'id' });
+                  }}
+                  className={`px-3 py-2 rounded-lg text-xs font-bold ${profileProgress.nameGlow ? 'bg-cyan-600' : 'bg-[#252832]'}`}
+                >
+                  Name Aura {profileProgress.nameGlow ? 'On' : 'Off'}
+                </button>
+              )}
+              {profileProgress.level >= 7 && (
+                <select
+                  value={profileProgress.nameFont}
+                  onChange={e => {
+                    const next = { ...profileProgress, nameFont: e.target.value };
+                    setProfileProgress(next);
+                    saveProfileProgress(next);
+                    void (supabase as any).from('profiles').upsert({ id: session?.user?.id, xp: next.xp, level: next.level, hype_points: next.hypePoints, name_color: next.nameColor, name_glow: next.nameGlow, name_font: next.nameFont }, { onConflict: 'id' });
+                  }}
+                  className="h-8 bg-[#0D0E12] border border-[#2D3039] rounded-lg px-2 text-xs"
+                >
+                  <option>Inter</option>
+                  <option>Orbitron</option>
+                  <option>Mono</option>
+                  <option>Serif</option>
+                </select>
+              )}
+            </div>
           </div>
         );
       case 'integrations':
@@ -2302,10 +2540,132 @@ export default function App() {
           'Replay & Game Detect',
           'Configure instant replay and automatic game-window capture.',
           <div className="space-y-4">
+            <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-[#060709] border border-[#2D3039] text-[11px] tabular-nums">
+              <span className="text-cyan-300">{formatLiveElapsed(replayDurationSec)}</span>
+              <span className="text-[#A1A4B0]">{captureQuality === '1080p' ? 'High' : captureQuality === '1440p' ? 'Ultra' : '4K'} • {captureQuality === '4k' ? '4K' : captureQuality} • {clipFps}fps</span>
+            </div>
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-xs font-semibold text-white">Clipping</p>
+                <p className="text-[11px] text-[#5E626F]">{clippingActive ? 'Active' : 'Paused'} — clip hotkeys</p>
+              </div>
+              <button
+                onClick={() => {
+                  const active = !clippingActive;
+                  setClippingActive(active);
+                  localStorage.setItem('hd_clipping_active', String(active));
+                  window.electronAPI?.setClippingActive?.(active);
+                }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold ${clippingActive ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300' : 'bg-[#252832] border border-[#2D3039] text-[#A1A4B0]'}`}
+              >
+                Clipping: {clippingActive ? 'Active' : 'Paused'}
+              </button>
+            </div>
+            <div>
+              <p className="text-xs font-semibold text-white mb-2">Clip FPS</p>
+              <div className="flex flex-wrap gap-2">
+                {[30, 60, 120, 144].map(fps => (
+                  <button
+                    key={fps}
+                    onClick={() => {
+                      if ((fps === 120 || fps === 144) && !isPro) {
+                        setShowProModal(true);
+                        return;
+                      }
+                      setClipFps(fps);
+                      localStorage.setItem('hd_clip_fps', String(fps));
+                    }}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${clipFps === fps ? 'bg-cyan-600 text-white' : 'bg-[#0D0E12] border border-[#2D3039] text-[#A1A4B0]'}`}
+                  >
+                    {fps} FPS{fps >= 120 ? ' PRO' : ''}
+                  </button>
+                ))}
+              </div>
+            </div>
             <div className="flex items-center justify-between">
               <span className="text-xs text-[#A1A4B0]">Replay Buffer</span>
               <label className="relative inline-flex items-center cursor-pointer">
                 <input type="checkbox" checked={replayEnabled} onChange={e => setReplayEnabled(e.target.checked)} className="sr-only peer" />
+                <div className="w-11 h-6 bg-gray-700 rounded-full peer peer-checked:bg-cyan-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full"></div>
+              </label>
+            </div>
+            {(() => {
+              const pixels = captureQuality === '4k'
+                ? 3840 * 2160
+                : captureQuality === '1440p'
+                  ? 2560 * 1440
+                  : 1920 * 1080;
+              const estimatedBytes = Math.max(1_000_000, Math.round(pixels * clipFps * replayDurationSec * 0.055));
+              const remaining = diskSpace?.freeBytes
+                ? Math.max(0, Math.floor(diskSpace.freeBytes / estimatedBytes))
+                : 0;
+              const clipsFraction = diskSpace?.totalBytes
+                ? Math.min(100, ((diskSpace.clipsBytes || 0) / diskSpace.totalBytes) * 100)
+                : 0;
+              const freeFraction = diskSpace?.totalBytes
+                ? Math.min(100 - clipsFraction, ((diskSpace.freeBytes || 0) / diskSpace.totalBytes) * 100)
+                : 0;
+              const restFraction = Math.max(0, 100 - clipsFraction - freeFraction);
+              return (
+                <div className="space-y-3 pt-3 border-t border-[#2D3039]">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="p-3 rounded-lg bg-[#0D0E12] border border-[#2D3039]">
+                      <p className="text-[10px] text-[#5E626F]">Estimated clip size</p>
+                      <p className="text-sm font-bold text-white">{formatBytes(estimatedBytes)}</p>
+                      <p className="mt-1 text-[10px] text-cyan-300">{remaining} possible clips remaining</p>
+                    </div>
+                    <div className="p-3 rounded-lg bg-[#0D0E12] border border-[#2D3039]">
+                      <p className="text-[10px] text-[#5E626F]">Storage location</p>
+                      <button
+                        onClick={() => { if (clipsLocation) void window.electronAPI.openClipsLocation(clipsLocation); }}
+                        className="mt-1 max-w-full truncate text-left text-[11px] text-cyan-300 hover:text-cyan-200"
+                        title={clipsLocation}
+                      >
+                        {clipsLocation || 'Loading...'}
+                      </button>
+                      <button
+                        onClick={async () => {
+                          const result = await window.electronAPI.chooseClipsLocation();
+                          if (result.changed) {
+                            setClipsLocation(result.clipsLocation);
+                            await refreshDiskSpace();
+                          }
+                        }}
+                        className="mt-2 px-2 py-1 rounded border border-[#2D3039] text-[9px] font-bold"
+                      >
+                        CHANGE LOCATION
+                      </button>
+                    </div>
+                  </div>
+                  <div>
+                    <div className="flex h-2 overflow-hidden rounded-full bg-[#252832]">
+                      <div className="bg-cyan-500" style={{ width: `${clipsFraction}%` }} />
+                      <div className="bg-emerald-500/70" style={{ width: `${freeFraction}%` }} />
+                      <div className="bg-[#343843]" style={{ width: `${restFraction}%` }} />
+                    </div>
+                    <p className="mt-2 text-[10px] text-[#A1A4B0]">
+                      {diskSpace ? `${formatBytes(diskSpace.freeBytes)} free of ${formatBytes(diskSpace.totalBytes)}` : 'Reading disk space...'}
+                    </p>
+                  </div>
+                </div>
+              );
+            })()}
+            <div className="flex items-center justify-between pt-3 border-t border-[#2D3039]">
+              <div>
+                <p className="text-xs font-semibold text-white">HypeDrop Corner Watermark</p>
+                <p className="text-[11px] text-[#5E626F]">{isPro ? 'Free is enabled; toggle off for Pro exports.' : 'Enabled by default for free exports.'}</p>
+              </div>
+              <label className="relative inline-flex items-center cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={watermarkEnabled}
+                  disabled={!isPro && false}
+                  onChange={e => {
+                    setWatermarkEnabled(e.target.checked);
+                    localStorage.setItem('hd_clip_watermark', String(e.target.checked));
+                  }}
+                  className="sr-only peer"
+                />
                 <div className="w-11 h-6 bg-gray-700 rounded-full peer peer-checked:bg-cyan-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full"></div>
               </label>
             </div>
@@ -2809,6 +3169,16 @@ export default function App() {
                   <AdSlot variant="sidebar" onRemoveAds={() => setShowProModal(true)} />
                 )}
                 <StreakWidget activity={activitySnapshot} />
+                <div className="p-5 bg-[#1A1C23] border border-cyan-500/30 rounded-2xl">
+                  <div className="flex items-center justify-between">
+                    <span className="px-2 py-1 rounded bg-cyan-600 text-[10px] font-black">LVL {profileProgress.level}</span>
+                    <span className="text-[10px] font-bold text-amber-300">{profileProgress.hypePoints} HypePoints</span>
+                  </div>
+                  <div className="mt-3 h-2 rounded-full bg-[#0D0E12] overflow-hidden">
+                    <div className="h-full bg-gradient-to-r from-cyan-500 to-amber-400" style={{ width: `${((profileProgress.xp % 250) / 250) * 100}%` }} />
+                  </div>
+                  <p className="mt-2 text-[10px] text-[#A1A4B0]">{profileProgress.xp % 250} / 250 XP</p>
+                </div>
                 <div className="p-5 bg-gradient-to-b from-amber-500/10 to-[#1A1C23] border border-amber-500/30 rounded-2xl">
                   <h3 className="text-sm font-semibold">Clip Recap</h3>
                   <p className="text-3xl font-black mt-3">{libraryData.clips.length}</p>
@@ -2952,6 +3322,7 @@ export default function App() {
                     <details className="p-3 bg-[#0D0E12] rounded-lg"><summary className="text-xs cursor-pointer">F8 / F9 hotkeys</summary><p className="text-[11px] text-[#5E626F] mt-2">F8 toggles recording. F9 saves the instant replay buffer.</p></details>
                     <details className="p-3 bg-[#0D0E12] rounded-lg"><summary className="text-xs cursor-pointer">Auto-game capture</summary><p className="text-[11px] text-[#5E626F] mt-2">Enable it in Settings to match the detected game window before screen fallback.</p></details>
                     <details className="p-3 bg-[#0D0E12] rounded-lg"><summary className="text-xs cursor-pointer">Local clip storage</summary><p className="text-[11px] text-[#5E626F] mt-2">Captured clips stay in your local library until you publish them.</p></details>
+                    <details className="p-3 bg-[#0D0E12] rounded-lg"><summary className="text-xs cursor-pointer">Troubleshooting & FAQ</summary><div className="mt-2 space-y-2 text-[11px] text-[#5E626F]"><p><strong className="text-[#A1A4B0]">Black screen or flickering capture:</strong> select the exact window or display again, then restart the capture source.</p><p><strong className="text-[#A1A4B0]">No audio or quiet mic in clips:</strong> enable System/Game Audio, allow microphone access, and lower any duplicate mic mute.</p><p><strong className="text-[#A1A4B0]">Game window not detected:</strong> open the game before HypeDrop refreshes sources and use Capture Source to pick it explicitly.</p><p><strong className="text-[#A1A4B0]">Where clips are stored:</strong> open Clip Settings → Storage Location. Uninstall keeps Clips and app data by default.</p></div></details>
                   </div>
                   <div className="flex gap-2 mt-4">
                     <a href="https://discord.com" target="_blank" rel="noreferrer" className="px-3 py-2 rounded-lg bg-[#252832] text-xs">Community Discord</a>
@@ -3012,11 +3383,6 @@ export default function App() {
                       {activeLiveStreams.length} LIVE
                     </span>
                   </div>
-                  <p className="text-xs text-[#5E626F] mt-1">
-                    {liveTab === 'broadcast'
-                      ? 'Broadcast your gameplay live and interact with your viewers.'
-                      : 'Watch other creators streaming live in-app.'}
-                  </p>
                 </div>
                 {isBroadcasting && (
                   <div className="flex flex-wrap items-center gap-2">
@@ -3043,22 +3409,22 @@ export default function App() {
                     )}
                   </div>
                 )}
-                <div className="flex p-1 rounded-xl bg-[#060709] border border-[#2D3039]">
-                  {!isBroadcasting && (
+                {!isBroadcasting && (
+                  <div className="flex p-1 rounded-xl bg-[#060709] border border-[#2D3039]">
                     <button
                       onClick={() => setLiveTab('watch')}
                       className={`px-4 py-2 rounded-lg text-xs font-semibold ${liveTab === 'watch' ? 'bg-cyan-600 text-white' : 'text-[#A1A4B0]'}`}
                     >
                       Live Streams
                     </button>
-                  )}
-                  <button
-                    onClick={() => setLiveTab('broadcast')}
-                    className={`px-4 py-2 rounded-lg text-xs font-semibold ${liveTab === 'broadcast' ? 'bg-[#FF4655] text-white' : 'text-[#A1A4B0]'}`}
-                  >
-                    Go Live
-                  </button>
-                </div>
+                    <button
+                      onClick={() => setLiveTab('broadcast')}
+                      className={`px-4 py-2 rounded-lg text-xs font-semibold ${liveTab === 'broadcast' ? 'bg-[#FF4655] text-white' : 'text-[#A1A4B0]'}`}
+                    >
+                      Go Live
+                    </button>
+                  </div>
+                )}
               </div>
 
               {liveTab === 'broadcast' ? (
@@ -3087,6 +3453,7 @@ export default function App() {
                                 setSelectedSource(source);
                                 selectedSourceRef.current = source;
                                 window.electronAPI.setCaptureSource(source.id);
+                                if (isBroadcasting) void hotSwapCaptureSource(source);
                               }
                             }}
                             className="w-full bg-[#0D0E12] border border-[#2D3039] rounded-lg p-2.5 text-sm text-white"
@@ -3096,6 +3463,21 @@ export default function App() {
                         </div>
                       </div>
                       <div className="flex flex-wrap items-center gap-3 mt-4">
+                        <div className="flex items-center gap-1 p-1 bg-[#0D0E12] border border-[#2D3039] rounded-lg">
+                          {([
+                            ['stream', 'Gameplay / Screen'],
+                            ['watch_together', 'Watch Together']
+                          ] as const).map(([mode, label]) => (
+                            <button
+                              key={mode}
+                              onClick={() => setStreamMode(mode)}
+                              disabled={isBroadcasting}
+                              className={`px-3 py-1.5 rounded-md text-[10px] font-bold disabled:opacity-50 ${streamMode === mode ? 'bg-cyan-600 text-white' : 'text-[#A1A4B0]'}`}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
                         <select
                           value={livePrivacy}
                           onChange={e => setLivePrivacy(e.target.value as 'public' | 'private')}
@@ -3118,7 +3500,7 @@ export default function App() {
                             value={liveGame}
                             onChange={e => setLiveGame(e.target.value)}
                             placeholder="Game name (e.g. VALORANT, Minecraft, Roblox...)"
-                            className="w-72 bg-[#0D0E12] border border-[#2D3039] rounded-lg px-3 py-2 text-xs text-white"
+                            className="w-40 bg-[#0D0E12] border border-[#2D3039] rounded-lg px-3 py-2 text-xs text-white"
                           />
                           {detectedGame?.detected && detectedGame.game !== 'Desktop' && (
                             <button
@@ -3186,6 +3568,22 @@ export default function App() {
                         {!hasMic && (
                           <p className="text-[10px] text-amber-300">Microphone unavailable. Viewers hear game audio only.</p>
                         )}
+                        {streamMode === 'watch_together' && watchQueue[0] && (
+                          <div className="grid grid-cols-2 gap-2">
+                            <button
+                              onClick={() => broadcastPlayback('play', watchQueue[0], 0)}
+                              className="py-2 rounded-lg bg-[#252832] text-xs font-bold"
+                            >
+                              ▶ Play
+                            </button>
+                            <button
+                              onClick={() => broadcastPlayback('pause', watchQueue[0], 0)}
+                              className="py-2 rounded-lg bg-[#252832] text-xs font-bold"
+                            >
+                              Ⅱ Pause
+                            </button>
+                          </div>
+                        )}
                         <button
                           onClick={() => {
                             const link = `https://hyped-rob-run-tracker.pages.dev/live/?user=${encodeURIComponent(liveUsername)}`;
@@ -3227,6 +3625,31 @@ export default function App() {
                       <div className="space-y-3">
                         <div data-player className="aspect-video bg-black rounded-2xl border border-[#2D3039] overflow-hidden relative [&:fullscreen]:rounded-none [&:fullscreen]:border-0">
                           <video ref={liveWatchVideoRef} autoPlay playsInline className="w-full h-full object-contain" />
+                          {watchingStream.stream_mode === 'watch_together' && watchingStream.watch_url && (
+                            <div className="absolute inset-0 z-[1] bg-black">
+                              {watchingStream.watch_url.includes('youtube.com') || watchingStream.watch_url.includes('youtu.be') ? (
+                                (() => {
+                                  const match = watchingStream.watch_url.match(/(?:v=|youtu\.be\/|embed\/)([A-Za-z0-9_-]{6,})/);
+                                  return match?.[1] ? (
+                                    <iframe
+                                      title="Watch Together"
+                                      src={`https://www.youtube.com/embed/${match[1]}?enablejsapi=1&rel=0`}
+                                      className="w-full h-full border-0"
+                                      allow="autoplay; fullscreen; picture-in-picture"
+                                    />
+                                  ) : null;
+                                })()
+                              ) : (
+                                <video
+                                  src={watchingStream.watch_url}
+                                  controls
+                                  autoPlay
+                                  playsInline
+                                  className="w-full h-full object-contain"
+                                />
+                              )}
+                            </div>
+                          )}
                           <div className="absolute top-4 left-4 flex items-center gap-2">
                             <button
                               onClick={() => openCreatorProfile(watchingStream)}
@@ -3387,6 +3810,36 @@ export default function App() {
             </div>
           )}
         </div>
+        {showWhatsNew && (
+          <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/80 backdrop-blur-sm p-6">
+            <div role="dialog" aria-modal="true" aria-labelledby="whats-new-title" className="w-full max-w-lg rounded-2xl border border-cyan-500/30 bg-[#12141C] shadow-[0_24px_80px_rgba(6,182,212,.18)] overflow-hidden">
+              <div className="relative h-24 bg-gradient-to-r from-cyan-600/30 via-[#1A1C23] to-emerald-500/30 border-b border-[#2D3039]">
+                <div className="absolute inset-0 opacity-30" style={{ backgroundImage: 'linear-gradient(135deg, transparent 24%, rgba(6,182,212,.2) 25%, transparent 26%)', backgroundSize: '18px 18px' }} />
+                <button onClick={() => setShowWhatsNew(false)} className="absolute top-3 right-3 w-8 h-8 rounded-lg bg-black/40 text-lg" aria-label="Close">×</button>
+                <div className="absolute left-6 bottom-5">
+                  <p className="text-[10px] font-black tracking-widest text-cyan-300">HYPEDROP UPDATE</p>
+                  <h2 id="whats-new-title" className="mt-1 text-xl font-black">WHAT'S NEW in v1.6.0</h2>
+                </div>
+              </div>
+              <div className="p-6">
+                <ul className="space-y-2 text-sm text-[#C8CDD6]">
+                  <li>• Watch Together Party Mode with synced YouTube and MP4 playback</li>
+                  <li>• XP, Levels, HypePoints and glowing milestone name styles</li>
+                  <li>• Private password-protected live streams</li>
+                  <li>• Instant stream-to-clips saving after every broadcast</li>
+                </ul>
+                <a
+                  href="https://github.com/hypeab/hypedrop-desktop/releases"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mt-5 flex justify-center w-full py-2.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-xs font-bold"
+                >
+                  View Release Notes
+                </a>
+              </div>
+            </div>
+          </div>
+        )}
         {pendingPrivateStream && (
           <div className="fixed inset-0 z-[105] flex items-center justify-center bg-black/75 backdrop-blur-sm p-6">
             <div role="dialog" aria-modal="true" className="w-full max-w-sm rounded-2xl border border-[#2D3039] bg-[#12141C] p-6">

@@ -12,6 +12,7 @@ import axios from 'axios';
 import FormData from 'form-data';
 import { createClient } from '@supabase/supabase-js';
 import { autoUpdater } from 'electron-updater';
+import { spawn } from 'child_process';
 
 const SUPABASE_URL = 'https://tleofeyinfkwdlcfwhtx.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_U66zt7rDIpTYrnWuFZN7LA_KIt1ZyO_';
@@ -21,11 +22,36 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 if (ffmpegPath) ffmpeg.setFfmpegPath(ffmpegPath.replace('app.asar', 'app.asar.unpacked'));
 if (ffprobeStatic) ffmpeg.setFfprobePath(ffprobeStatic.path.replace('app.asar', 'app.asar.unpacked'));
 
-const CLIPS_DIR = join(app.getPath('userData'), 'clips');
-const LIBRARY_FILE = join(CLIPS_DIR, 'library.json');
+const APP_SETTINGS_FILE = join(app.getPath('userData'), 'hypedrop-settings.json');
+let CLIPS_DIR = join(app.getPath('userData'), 'clips');
+let LIBRARY_FILE = join(CLIPS_DIR, 'library.json');
 
-if (!fs.existsSync(CLIPS_DIR)) fs.mkdirSync(CLIPS_DIR, { recursive: true });
-if (!fs.existsSync(LIBRARY_FILE)) fs.writeFileSync(LIBRARY_FILE, JSON.stringify([]));
+function loadAppSettings() {
+  try {
+    return JSON.parse(fs.readFileSync(APP_SETTINGS_FILE, 'utf-8'));
+  } catch {
+    return {};
+  }
+}
+
+function saveAppSettings(settings: any) {
+  fs.writeFileSync(APP_SETTINGS_FILE, JSON.stringify(settings, null, 2));
+}
+
+function applyClipsLocation(location?: string) {
+  const settings = loadAppSettings();
+  const customLocation = typeof location === 'string' && location ? location : settings.clipsLocation;
+  if (typeof customLocation === 'string' && customLocation) {
+    CLIPS_DIR = customLocation;
+  } else {
+    CLIPS_DIR = join(app.getPath('userData'), 'clips');
+  }
+  LIBRARY_FILE = join(CLIPS_DIR, 'library.json');
+  if (!fs.existsSync(CLIPS_DIR)) fs.mkdirSync(CLIPS_DIR, { recursive: true });
+  if (!fs.existsSync(LIBRARY_FILE)) fs.writeFileSync(LIBRARY_FILE, JSON.stringify([]));
+}
+
+applyClipsLocation();
 
 function getLibrary() {
   try {
@@ -187,6 +213,7 @@ function restoreMainWindow() {
 }
 
 let isRecording = false;
+let clippingActive = true;
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -429,14 +456,32 @@ function createWindow() {
     if (tray) { tray.destroy(); tray = null; }
     app.releaseSingleInstanceLock();
     prepareForQuit();
-    setTimeout(() => autoUpdater.quitAndInstall(false, true), 250);
+    const watcher = spawn('cmd.exe', ['/c', `ping 127.0.0.1 -n 5 > nul && start "" "${app.getPath('exe')}"`], {
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true
+    });
+    watcher.unref();
+    setTimeout(() => {
+      autoUpdater.quitAndInstall(false, true);
+      setTimeout(() => app.exit(0), 100);
+    }, 250);
   });
   ipcMain.on('update:install-now', () => {
     isQuittingForUpdate = true;
     if (tray) { tray.destroy(); tray = null; }
     app.releaseSingleInstanceLock();
     prepareForQuit();
-    setTimeout(() => autoUpdater.quitAndInstall(false, true), 250);
+    const watcher = spawn('cmd.exe', ['/c', `ping 127.0.0.1 -n 5 > nul && start "" "${app.getPath('exe')}"`], {
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true
+    });
+    watcher.unref();
+    setTimeout(() => {
+      autoUpdater.quitAndInstall(false, true);
+      setTimeout(() => app.exit(0), 100);
+    }, 250);
   });
 
   ipcMain.on('shell:open-external', (_e, url: string) => {
@@ -698,6 +743,7 @@ $process=Get-Process -Id $pid -ErrorAction SilentlyContinue
     tray.on('click', restoreMainWindow);
 
     globalShortcut.register('F8', () => {
+      if (!clippingActive) return;
       isRecording = !isRecording;
       if (isRecording) {
         createOverlayWindow();
@@ -708,6 +754,7 @@ $process=Get-Process -Id $pid -ErrorAction SilentlyContinue
     });
 
     globalShortcut.register('F9', () => {
+      if (!clippingActive) return;
       mainWindow?.webContents.send('hotkey:save-replay');
     });
 
@@ -819,6 +866,49 @@ ipcMain.on('capture:set-source', (_event, sourceId: string) => {
   if (typeof sourceId === 'string' && sourceId) {
     selectedCaptureSourceId = sourceId;
   }
+});
+
+ipcMain.on('clipping:set-active', (_event, active: boolean) => {
+  clippingActive = !!active;
+});
+
+ipcMain.handle('clips:get-location', async () => ({ clipsLocation: CLIPS_DIR }));
+
+ipcMain.handle('clips:choose-location', async () => {
+  const result = await dialog.showOpenDialog({
+    title: 'Choose HypeDrop Clips Location',
+    properties: ['openDirectory', 'createDirectory']
+  });
+  if (result.canceled || !result.filePaths[0]) return { clipsLocation: CLIPS_DIR, changed: false };
+  const location = result.filePaths[0];
+  const settings = loadAppSettings();
+  settings.clipsLocation = location;
+  saveAppSettings(settings);
+  applyClipsLocation(location);
+  return { clipsLocation: CLIPS_DIR, changed: true };
+});
+
+ipcMain.handle('clips:open-location', async (_event, location?: string) => {
+  const target = typeof location === 'string' && location ? location : CLIPS_DIR;
+  return shell.openPath(target);
+});
+
+ipcMain.handle('get-disk-space', async () => {
+  const stat = fs.statfsSync(CLIPS_DIR);
+  const freeBytes = stat.bfree * stat.bsize;
+  const totalBytes = stat.blocks * stat.bsize;
+  let clipsBytes = 0;
+  try {
+    const clips = getLibrary();
+    clipsBytes = clips.reduce((total, clip) => {
+      try {
+        return total + (fs.existsSync(clip.filePath) ? fs.statSync(clip.filePath).size : 0);
+      } catch {
+        return total;
+      }
+    }, 0);
+  } catch {}
+  return { freeBytes, totalBytes, clipsBytes, clipsLocation: CLIPS_DIR };
 });
 
 ipcMain.handle('live-recording:start', async (_event, { title }: { title: string }) => {
