@@ -13,7 +13,7 @@
 - `src/preload/index.ts` — Context-bridged `window.electronAPI` IPC surface.
 - `src/renderer/src/App.tsx` — Main React workspace (`max-w-[1360px] mx-auto`), Globe landing feed, Live Studio, WebRTC streaming, and Settings.
 - `src/renderer/src/components/`:
-  - `BroadcastDock.tsx` — TikTok LIVE Studio-style bottom dock bar & collapsible `PreFlightChecklist`.
+  - `BroadcastDock.tsx` — HypeDrop Studio bottom dock bar & collapsible `PreFlightChecklist`.
   - `StudioModals.tsx` — `GuestStreamWelcome` (streaming-only login gate) & `PreLiveLawsModal`.
   - `WatchPartyTheater.tsx` — Watch2Gether 2-mode stage (synced URL player + live screen/browser share + shared queue).
   - `QuestsShop.tsx` — Daily/weekly/sponsored quests + `HypePoints` Rewards Shop.
