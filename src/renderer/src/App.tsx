@@ -62,6 +62,9 @@ import FollowControl from "./components/FollowControl";
 import CreatorProfile from "./components/CreatorProfile";
 import AdSlot from "./components/AdSlot";
 import StreakWidget from "./components/StreakWidget";
+import LiveStudioView from './views/LiveStudioView';
+import SettingsView from './views/SettingsView';
+import HubViews from './views/HubViews';
 import { playCaptureChime, playChatChime } from "./utils/sound";
 import {
   awardProgress,
@@ -3307,6 +3310,43 @@ export default function App() {
       <div className="flex-1 flex flex-col min-w-0">
         <div className="flex-1 overflow-y-auto">
           <div className="w-full max-w-[1360px] mx-auto px-6 py-6 min-h-[calc(100vh-56px)] flex flex-col justify-between">
+<HubViews ctx={{ activeView, setActiveView, handleNavClick }} />
+<LiveStudioView ctx={{ 
+            activeView, watchingStream, activeLiveStreams, liveTab, setLiveTab,
+            isBroadcasting, streamMode, setStreamMode, startBroadcast, endBroadcast,
+            isStartingStream, session, liveTitle, setLiveTitle, selectedSource,
+            setSelectedSource, selectedSourceRef, refreshCaptureSources, sources,
+            hotSwapCaptureSource, liveGame, setLiveGame, livePrivacy, setLivePrivacy,
+            livePassword, setLivePassword, streamQuality, setStreamQuality,
+            liveUsername, setSuccessBanner, showLawsModal, setShowLawsModal,
+            showChecklist, setShowChecklist, livePreviewRef, watchUrlInput,
+            setWatchUrlInput, watchQueue, playWatchUrlNow, addWatchQueueItem,
+            advanceWatchQueue, watchSourceMode, changeWatchSourceMode,
+            allowViewerLinks, setAllowViewerLinks, broadcastPlayback,
+            emitWatchReaction, renderLiveChat, hostChatMessages,
+            liveHostChatChannelRef, setHostChatMessages, sendLiveChat,
+            watchedStreamRef, watchedStreamMuted, toggleWatchedStreamMute,
+            watchedStreamVolume, changeWatchedStreamVolume, leaveWatchingStream,
+            liveChatMessages, liveViewerChannelRef, setLiveChatMessages,
+            follow, openSignIn, openCreatorProfile, joinWatchingStream,
+            unlockedPrivateStream, privateWatchPassword, setPrivateWatchPassword,
+            privateWatchError, unlockPrivateStream, errorBanner, successBanner,
+            broadcastHealth, supabase, isGuest, stopWatching, liveWatchVideoRef,
+            livePeerRef, liveChatChannelRef, setWatchReaction, watchReaction,
+            submitViewerWatchUrl, watchStream, creatorProfile, setPendingPrivateStream,
+            pendingPrivateStream, postStreamRecording, formatLiveElapsed,
+            isPro, isModerator, formData, setSettingsTab, nameAuraStyle,
+            profileProgress, proPassTimeLeft, profileTab, setProfileTab,
+            profileAccent, setProfileAccent, detectedGame, featuredGame,
+            setFeaturedGame, featuredGames, libraryData, totalCaptureSeconds,
+            setLibrarySearch,
+          }} />
+<SettingsView ctx={{ 
+            settingsSearch, handleSettingsSearch, filteredSettingsGroups, settingsTab,
+            setSettingsTab, normalizedSettingsSearch, settingsItems, visibleSettingsTabs,
+            renderSettingsCard, setSettingsSearch
+          }} />
+
           {activeView === 'capture' && (
             <div className="max-w-4xl mx-auto space-y-6">
               <div className="p-4 rounded-lg bg-gray-900">
