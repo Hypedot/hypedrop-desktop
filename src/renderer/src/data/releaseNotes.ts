@@ -7,6 +7,17 @@ export type ReleaseNote = {
 
 export const releaseNotes: ReleaseNote[] = [
   {
+    version: 'v1.6.4',
+    date: 'December 2026',
+    title: 'Capture Engine & Replay Reliability',
+    highlights: [
+      'Recordings now stream straight to disk, fixing long captures that failed above ~134 MB',
+      'GPU encoder now falls back NVIDIA to AMD to Intel to CPU, each with valid presets',
+      'Instant replays keep only the newest seconds, and HypeDrop LIVE clips save the last 30 seconds',
+      'HypeDrop LIVE quit confirmation marks the stream as ended before closing'
+    ]
+  },
+  {
     version: 'v1.6.3',
     date: 'December 2026',
     title: 'Layout & Stability Update',
