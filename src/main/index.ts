@@ -280,7 +280,7 @@ function createWindow() {
       contextIsolation: false
     }
   });
-  splashWindow.loadFile(join(__dirname, 'splash.html'));
+  splashWindow.loadFile(path.join(app.getAppPath(), 'src/main/splash.html'));
 
   setTimeout(() => {
     if (!splashWindow?.isDestroyed()) {
@@ -340,7 +340,7 @@ function createWindow() {
   // Prevent force-quit during activity
   app.on('before-quit', (event) => {
     if ((isRecording || activeLiveFfmpeg) && !isQuittingForUpdate) {
-      const { response } = dialog.showMessageBoxSync({
+      const response = dialog.showMessageBoxSync({
         type: 'warning',
         buttons: ['Cancel', 'Quit'],
         title: 'Streaming/Recording Active',
@@ -1043,7 +1043,7 @@ ipcMain.handle('get-disk-space', async () => {
   let clipsBytes = 0;
   try {
     const clips = getLibrary();
-    clipsBytes = clips.reduce((total, clip) => {
+    clipsBytes = clips.reduce((total: number, clip: any) => {
       try {
         return total + (fs.existsSync(clip.filePath) ? fs.statSync(clip.filePath).size : 0);
       } catch {

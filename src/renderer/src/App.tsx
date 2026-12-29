@@ -44,19 +44,6 @@ import {
 } from "lucide-react";
 import WelcomeScreen from "./components/WelcomeScreen";
 
-  const [showLiveModal, setShowLiveModal] = useState(false);
-  const [hasDismissedModal, setHasDismissedModal] = useState(false);
-
-  useEffect(() => {
-    // Update Discord Presence
-    if (window.electronAPI?.updateDiscordPresence) {
-      window.electronAPI.updateDiscordPresence({
-        details: isBroadcasting ? 'Broadcasting HypeDrop' : 'Browsing HypeDrop',
-        state: isRecording ? 'Recording' : 'Idle',
-        largeImageKey: 'icon'
-      });
-    }
-  }, [isBroadcasting, isRecording]);
 
 import CommunityFeed from "./components/CommunityFeed";
 import ClipTrimmer from "./components/ClipTrimmer";
@@ -278,13 +265,11 @@ function ClipThumbnail({ filePath }: { filePath: string }) {
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
-    const showLiveModal = false;
   return () => {
       cancelled = true;
     };
   }, [filePath]);
 
-  const showLiveModal = false;
   return (
     <div
       className="w-full h-full bg-gradient-to-br from-[#181B22] to-[#0D0E12] flex items-center justify-center relative"
@@ -337,7 +322,6 @@ function LeftRail({ activeView, setActiveView, onPro, isBroadcasting, activeLive
     { id: 'settings', icon: Settings, label: 'Settings' }
   ];
 
-  const showLiveModal = false;
   return (
     <div className="w-[60px] flex-shrink-0 bg-[#060709] border-r border-[#1A1C23] flex flex-col items-center py-3 justify-between">
       <div className="flex flex-col items-center gap-2">
@@ -398,7 +382,6 @@ function LeftRail({ activeView, setActiveView, onPro, isBroadcasting, activeLive
 }
 
 function TopBar({ isRecording, recordingElapsed = 0, replayEnabled, replayDurationSec, session, isModerator, isPro, onUpgrade, onSignIn, onSignOut, updateState, downloadPercent, onDownloadUpdate, onInstallUpdate, detectedGame, clipKey = 'F8', replayKey = 'F9', profileProgress }: any) {
-  const showLiveModal = false;
   return (
     <div className="h-[44px] flex-shrink-0 bg-[#060709] border-b border-[#1A1C23] flex items-center justify-between px-4">
       <div className="flex items-center gap-3">
@@ -544,7 +527,6 @@ function TopBar({ isRecording, recordingElapsed = 0, replayEnabled, replayDurati
 
 
 function LibrarySidebar({ libraryFilter, setLibraryFilter, handleImport, libraryData }: any) {
-  const showLiveModal = false;
   return (
     <div className="w-[220px] flex-shrink-0 bg-[#060709] border-r border-[#1A1C23] flex flex-col py-4">
       <div className="px-4 mb-6">
@@ -586,6 +568,9 @@ function LibrarySidebar({ libraryFilter, setLibraryFilter, handleImport, library
 }
 
 export default function App() {
+  const [showLiveModal, setShowLiveModal] = useState(false);
+  const [hasDismissedModal, setHasDismissedModal] = useState(false);
+
   const [activeView, setActiveView] = useState<'capture' | 'live' | 'discover' | 'library' | 'quests' | 'games' | 'challenges' | 'profile' | 'help' | 'settings' | 'creator'>('discover');
   const [session, setSession] = useState<any>(null);
   const [isModerator, setIsModerator] = useState(false);
@@ -934,7 +919,6 @@ export default function App() {
       saveReplayBuffer();
     });
 
-    const showLiveModal = false;
   return () => {
       cleanupUpdate();
       cleanupReplayHotkey();
@@ -964,7 +948,6 @@ export default function App() {
     const updateEffectivePro = () => setIsPro(isEffectivePro(profileProgress));
     updateEffectivePro();
     const interval = window.setInterval(updateEffectivePro, 60000);
-    const showLiveModal = false;
   return () => window.clearInterval(interval);
   }, [session?.user?.id, profileProgress.isPro, profileProgress.proExpiresAt]);
 
@@ -978,7 +961,6 @@ export default function App() {
         setRecordingElapsed(Math.floor((Date.now() - startTimeRef.current) / 1000));
       }
     }, 1000);
-    const showLiveModal = false;
   return () => window.clearInterval(interval);
   }, [isRecording]);
 
@@ -1012,7 +994,6 @@ export default function App() {
       }
     };
     window.addEventListener('keydown', handleEscape);
-    const showLiveModal = false;
   return () => window.removeEventListener('keydown', handleEscape);
   }, [isSavingLiveRecording]);
 
@@ -1030,7 +1011,6 @@ export default function App() {
     healthCheckRef.current = () => void run();
     void run();
     const interval = window.setInterval(run, 2000);
-    const showLiveModal = false;
   return () => {
       cancelled = true;
       healthCheckRef.current = null;
@@ -1045,7 +1025,6 @@ export default function App() {
         setLiveElapsed(Math.floor((Date.now() - liveStartedAtRef.current) / 1000));
       }
     }, 1000);
-    const showLiveModal = false;
   return () => window.clearInterval(interval);
   }, [isBroadcasting]);
 
@@ -1054,7 +1033,6 @@ export default function App() {
     const interval = window.setInterval(() => {
       trackQuestProgress('stream_minutes', 5);
     }, 5 * 60 * 1000);
-    const showLiveModal = false;
   return () => window.clearInterval(interval);
   }, [isBroadcasting, session?.user?.id]);
 
@@ -1078,7 +1056,6 @@ export default function App() {
       }), '*');
     };
     window.addEventListener('hypedrop-watch-playback', syncPlayback);
-    const showLiveModal = false;
   return () => window.removeEventListener('hypedrop-watch-playback', syncPlayback);
   }, []);
 
@@ -1108,7 +1085,6 @@ export default function App() {
     replayAudioMixerRef.current?.setPushToTalkPressed(false);
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
-    const showLiveModal = false;
   return () => {
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
@@ -1141,7 +1117,6 @@ export default function App() {
       if (isBroadcasting) void endBroadcast();
     };
     window.addEventListener('beforeunload', handleBeforeUnload);
-    const showLiveModal = false;
   return () => {
       window.removeEventListener('beforeunload', handleBeforeUnload);
       void supabase.removeChannel(channel);
@@ -1159,7 +1134,6 @@ export default function App() {
     Promise.resolve(window.electronAPI?.detectGame?.())
       .then(res => { if (res) setDetectedGame(res); })
       .catch(() => {});
-    const showLiveModal = false;
   return () => clearInterval(gameInterval);
   }, []);
 
@@ -1173,7 +1147,6 @@ export default function App() {
       stopReplayBuffer();
     }
 
-    const showLiveModal = false;
   return () => {
       stopReplayBuffer();
     };
@@ -2122,7 +2095,6 @@ export default function App() {
   ) {
     const fromStreamer = (message: any) =>
       message.user_id === streamerId || (!!streamerName && message.username.toLowerCase() === streamerName.toLowerCase());
-    const showLiveModal = false;
   return (
       <div className={`${sizeClass} bg-[#1A1C23] border border-[#2D3039] rounded-2xl flex flex-col`}>
         <div className="p-4 border-b border-[#2D3039] flex items-start justify-between gap-3">
@@ -2812,7 +2784,6 @@ export default function App() {
   }
 
   function settingsCard(title: string, description: string, content: React.ReactNode) {
-    const showLiveModal = false;
   return (
       <div className="p-5 bg-[#1A1C23] rounded-xl border border-[#2D3039] shadow-[0_10px_30px_rgba(0,0,0,0.12)]">
         <h3 className="font-semibold text-sm text-white">{title}</h3>
@@ -2944,7 +2915,6 @@ export default function App() {
           </div>
         );
       case 'video':
-        const showLiveModal = false;
   return (
           <RecordingQualityPanel
             settings={qualitySettings}
@@ -3026,7 +2996,6 @@ export default function App() {
                 ? Math.min(100 - clipsFraction, ((diskSpace.freeBytes || 0) / diskSpace.totalBytes) * 100)
                 : 0;
               const restFraction = Math.max(0, 100 - clipsFraction - freeFraction);
-              const showLiveModal = false;
   return (
                 <div className="space-y-3 pt-3 border-t border-[#2D3039]">
                   <div className="grid grid-cols-2 gap-3">
@@ -3288,7 +3257,6 @@ export default function App() {
   }
 
   if (showWelcome) {
-    const showLiveModal = false;
   return (
       <WelcomeScreen 
         onGetStarted={() => {
@@ -3306,7 +3274,6 @@ export default function App() {
     );
   }
 
-  const showLiveModal = false;
   return (
     <div className="flex h-screen w-screen bg-[#0D0E12] text-white overflow-hidden select-none pt-8">
       <div className="absolute top-0 left-0 right-0 h-8 z-50 flex items-center justify-between px-3" style={{ WebkitAppRegion: 'drag' } as any}>
