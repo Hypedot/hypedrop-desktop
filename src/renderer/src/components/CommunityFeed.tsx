@@ -59,9 +59,9 @@ export default function CommunityFeed({ session, isModerator }: { session: any; 
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-xl font-bold flex items-center gap-2"><Globe className="text-cyan-400" size={24} /> Community Feed</h2>
-          <p className="text-xs text-[#5E626F] mt-1">Explore and watch recent gaming clips shared by the HypeDrop community.</p>
+          <p className="text-xs text-dim mt-1">Explore and watch recent gaming clips shared by the HypeDrop community.</p>
         </div>
-        <button onClick={fetchCommunityClips} className="px-3 py-1.5 bg-[#1A1C23] hover:bg-[#252832] border border-[#2D3039] rounded-lg text-xs font-medium transition-colors">
+        <button onClick={fetchCommunityClips} className="px-3 py-1.5 bg-surface hover:bg-raised border border-line rounded-lg text-xs font-medium transition-colors">
           Refresh Feed
         </button>
       </div>
@@ -71,9 +71,9 @@ export default function CommunityFeed({ session, isModerator }: { session: any; 
       )}
 
       {loading ? (
-        <div className="flex items-center justify-center py-20 text-[#5E626F] text-sm">Loading community clips...</div>
+        <div className="flex items-center justify-center py-20 text-dim text-sm">Loading community clips...</div>
       ) : clips.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-20 text-[#5E626F] gap-2">
+        <div className="flex flex-col items-center justify-center py-20 text-dim gap-2">
           <Globe size={40} className="opacity-40" />
           <p className="text-sm">No community clips found yet.</p>
         </div>
@@ -86,7 +86,7 @@ export default function CommunityFeed({ session, isModerator }: { session: any; 
             const isMp4 = clip.file_path?.toLowerCase().endsWith('.mp4') || clip.title?.toLowerCase().includes('mp4') || videoUrl.toLowerCase().includes('.mp4');
 
             return (
-              <div key={clip.id} className="bg-[#1A1C23] border border-[#2D3039] rounded-xl overflow-hidden flex flex-col shadow-lg">
+              <div key={clip.id} className="bg-surface border border-line rounded-xl overflow-hidden flex flex-col shadow-lg">
                 <div className="aspect-video bg-black relative group">
                   <video 
                     src={videoUrl} 
@@ -97,7 +97,7 @@ export default function CommunityFeed({ session, isModerator }: { session: any; 
                     onError={(e) => console.error('[Clip Video Error]', videoUrl, e)}
                   />
                   {isMp4 && (
-                    <span className="absolute top-2 left-2 px-2 py-0.5 bg-black/70 backdrop-blur-md text-[10px] font-semibold text-cyan-400 rounded border border-cyan-500/30">
+                    <span className="absolute top-2 left-2 px-2 py-0.5 bg-black/70 backdrop-blur-md text-2xs font-semibold text-cyan-400 rounded border border-cyan-500/30">
                       Captured with HypeDrop
                     </span>
                   )}
@@ -105,15 +105,15 @@ export default function CommunityFeed({ session, isModerator }: { session: any; 
                 <div className="p-4 flex flex-col flex-1 gap-3">
                   <div>
                     <h3 className="font-semibold text-sm text-white truncate">{clip.title || 'Untitled Clip'}</h3>
-                    <div className="flex items-center justify-between text-[11px] text-[#5E626F] mt-1">
+                    <div className="flex items-center justify-between text-2xs text-dim mt-1">
                       <span>{clip.discord_handle || clip.region || 'HypeDrop Player'}</span>
                       <span>{new Date(clip.created_at || Date.now()).toLocaleDateString()}</span>
                     </div>
                   </div>
 
                   {canDelete && (
-                    <div className="mt-auto pt-2 border-t border-[#2D3039] flex items-center justify-between">
-                      <span className="text-[10px] text-amber-400 font-medium">{isOwner ? 'Your Clip' : 'Moderator Privilege'}</span>
+                    <div className="mt-auto pt-2 border-t border-line flex items-center justify-between">
+                      <span className="text-2xs text-amber-400 font-medium">{isOwner ? 'Your Clip' : 'Moderator Privilege'}</span>
                       <button 
                         onClick={() => handleDeleteClip(clip)}
                         className="flex items-center gap-1 px-2.5 py-1 bg-red-900/30 hover:bg-red-900/60 border border-red-500/30 text-red-400 rounded-lg text-xs font-medium transition-colors"

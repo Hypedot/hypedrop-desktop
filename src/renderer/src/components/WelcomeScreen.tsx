@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Video, Sparkles, ArrowRight, MessageSquare, Mail, Globe } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import EmailAuthForm from './EmailAuthForm';
+import Backdrop from './Backdrop';
+
 
 export default function WelcomeScreen({ onGetStarted, onSignedIn }: { onGetStarted: () => void; onSignedIn: () => void }) {
   const [showEmail, setShowEmail] = useState(false);
@@ -35,59 +36,27 @@ export default function WelcomeScreen({ onGetStarted, onSignedIn }: { onGetStart
   };
 
   return (
-    <div className="flex-1 bg-[#0B0C10] flex items-center justify-center p-8 select-none">
-      <div className="max-w-md w-full bg-[#12141C] border border-[#1A1C23] rounded-2xl p-8 shadow-2xl flex flex-col items-center text-center relative overflow-hidden">
-        <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-[#FF4655] to-[#FF8E97]" />
-        
-        <div className="w-16 h-16 bg-gradient-to-br from-[#FF4655]/20 to-[#FF4655]/10 rounded-2xl flex items-center justify-center mb-6 border border-[#FF4655]/30">
-          <Video className="w-8 h-8 text-[#FF4655]" />
+    <div className="relative flex h-screen w-screen select-none overflow-hidden text-chalk">
+      <Backdrop bright />
+      <main className="relative z-10 m-auto grid w-full max-w-[1120px] items-center gap-16 px-10 lg:grid-cols-[minmax(0,1.2fr)_360px]">
+        <div>
+          <img src="./icon.png" alt="" className="h-14 w-14 rounded-2xl" />
+          <h1 className="display mt-8 text-5xl xl:text-[68px]">Welcome to HypeDrop Studio</h1>
+          <p className="mt-6 max-w-[46ch] text-lg text-chalk/85">
+            It keeps the last seconds of your game, all the time. When something great happens, press one key and it is yours.
+          </p>
         </div>
-
-        <h1 className="text-2xl font-bold text-white mb-2">Welcome to HypeDrop Studio</h1>
-        <p className="text-sm text-[#A1A4B0] mb-8 leading-relaxed">
-          Capture your greatest gaming moments, clip highlights instantly with replay buffer, and share them with the world.
-        </p>
-
         {showEmail ? (
           <EmailAuthForm onSignedIn={onSignedIn} onBack={() => setShowEmail(false)} />
         ) : (
-        <div className="w-full space-y-3">
-          <button
-            onClick={onGetStarted}
-            className="w-full py-3.5 bg-[#FF4655] hover:bg-[#FF5D6A] text-white font-semibold rounded-xl shadow-[0_0_20px_rgba(255,70,85,0.4)] transition-all flex items-center justify-center gap-2 group cursor-pointer"
-          >
-            <span>Get Started / Continue as Guest</span>
-            <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-          </button>
-
-          <button
-            onClick={() => handleOAuth('discord')}
-            className="w-full py-3 bg-[#5865F2] hover:bg-[#4752C4] text-white font-semibold rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer text-sm"
-          >
-            <MessageSquare className="w-4 h-4" />
-            <span>Continue with Discord</span>
-          </button>
-
-          <button
-            onClick={() => handleOAuth('google')}
-            className="w-full py-3 bg-[#1A1C23] hover:bg-[#252832] border border-[#2D3039] text-white font-semibold rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer text-sm"
-          >
-            <Globe className="w-4 h-4 text-cyan-400" />
-            <span>Continue with Google</span>
-          </button>
-
-          <button
-            onClick={() => setShowEmail(true)}
-            className="w-full py-3 bg-[#1A1C23] hover:bg-[#252832] border border-[#2D3039] text-white font-semibold rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer text-sm"
-          >
-            <Mail className="w-4 h-4 text-[#FF4655]" />
-            <span>Continue with Email</span>
-          </button>
-        </div>
+          <div className="flex flex-col gap-2.5">
+            <button onClick={() => handleOAuth('discord')} className="btn-ice h-14 text-base">Continue with Discord</button>
+            <button onClick={() => handleOAuth('google')} className="btn-glass h-14 text-base">Continue with Google</button>
+            <button onClick={() => setShowEmail(true)} className="btn-glass h-14 text-base">Continue with email</button>
+            <button onClick={onGetStarted} className="mt-4 text-sm font-medium text-chalk/85 hover:text-chalk">Skip and record as a guest</button>
+          </div>
         )}
-      </div>
+      </main>
     </div>
   );
 }
-
-

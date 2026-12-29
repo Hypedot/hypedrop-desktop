@@ -83,61 +83,59 @@ export default function AudioSettingsPanel({ settings, onChange }: Props) {
 
   return (
     <div className="space-y-5">
-      <section className="rounded-2xl border border-[#30343F] bg-[#0B0D12] p-5">
+      <section className="glass p-7">
         <div className="flex items-center justify-between gap-4">
           <div>
-            <p className="text-[10px] font-black tracking-[0.2em] text-cyan-400">RECORDING AUDIO</p>
-            <h3 className="mt-1 text-sm font-bold">Volume mixer</h3>
+            <h3 className="display text-2xl">Volume mixer</h3>
           </div>
           <Headphones className="text-cyan-300" size={22} />
         </div>
         <div className="mt-4 space-y-2">
           {rows.map(row => (
-            <div key={row.id} className="grid grid-cols-[22px_230px_1fr_42px] items-center gap-3 rounded-xl border border-[#252832] bg-[#12141C] p-3">
-              <input type="checkbox" checked={settings.enabledSources[row.id] !== false} onChange={e => setEnabled(row.id, e.target.checked)} className="accent-cyan-500" />
+            <div key={row.id} className="grid grid-cols-[22px_230px_1fr_42px] items-center gap-3 rounded-xl bg-well p-3">
+              <input type="checkbox" checked={settings.enabledSources[row.id] !== false} onChange={e => setEnabled(row.id, e.target.checked)} className="accent-[#5C78F0]" />
               <span className="flex items-center gap-2 text-xs font-semibold"><row.icon size={15} className="text-cyan-300" />{row.label}</span>
-              <input type="range" min="0" max="100" value={settings.levels[row.id] ?? 100} onChange={e => update({ ...settings, levels: { ...settings.levels, [row.id]: Number(e.target.value) } })} className="accent-cyan-500" />
-              <span className="text-right text-[11px] text-[#A1A4B0]">{settings.levels[row.id] ?? 100}%</span>
+              <input type="range" min="0" max="100" value={settings.levels[row.id] ?? 100} onChange={e => update({ ...settings, levels: { ...settings.levels, [row.id]: Number(e.target.value) } })} className="accent-[#5C78F0]" />
+              <span className="text-right text-2xs text-soft">{settings.levels[row.id] ?? 100}%</span>
             </div>
           ))}
         </div>
       </section>
 
-      <section className="rounded-2xl border border-[#30343F] bg-[#0B0D12] p-5">
+      <section className="glass p-7">
         <div className="flex items-center justify-between gap-4">
           <div>
-            <p className="text-[10px] font-black tracking-[0.2em] text-amber-400">MICROPHONE SETTINGS</p>
-            <h3 className="mt-1 text-sm font-bold">Input and voice controls</h3>
+            <h3 className="display text-2xl">Input and voice controls</h3>
           </div>
           <Mic className="text-amber-300" size={22} />
         </div>
-        <label className="mt-4 block text-xs text-[#A1A4B0]">
+        <label className="mt-4 block text-xs text-soft">
           Microphone
-          <select value={settings.microphoneDeviceId} onChange={e => update({ ...settings, microphoneDeviceId: e.target.value })} className="mt-2 w-full rounded-lg border border-[#2D3039] bg-[#12141C] px-3 py-2 text-xs">
+          <select value={settings.microphoneDeviceId} onChange={e => update({ ...settings, microphoneDeviceId: e.target.value })} className="mt-2 w-full rounded-lg bg-well px-3 py-2 text-xs">
             <option value="default">Windows Default</option>
             {devices.map((device, index) => <option key={device.deviceId} value={device.deviceId}>{device.label || `Microphone ${index + 1}`}</option>)}
           </select>
         </label>
-        <div className="mt-4 rounded-xl border border-[#252832] bg-[#12141C] p-4">
+        <div className="mt-4 rounded-xl bg-well p-4">
           <div className="flex items-center justify-between gap-4">
             <div>
               <p className="text-xs font-bold">Mic Test</p>
-              <p className="text-[10px] text-[#5E626F]">Local monitoring is active only while testing.</p>
+              <p className="text-xs text-soft">Local monitoring is active only while testing.</p>
             </div>
-            <button onClick={() => testing ? stopTest() : void startTest()} className={`rounded-lg px-3 py-2 text-xs font-bold ${testing ? 'bg-[#FF4655]' : 'bg-cyan-600'}`}>
+            <button onClick={() => testing ? stopTest() : void startTest()} className={`rounded-lg px-3 py-2 text-xs font-bold ${testing ? 'bg-signal' : 'bg-ice text-ink'}`}>
               {testing ? 'Stop Test' : 'Start Test'}
             </button>
           </div>
           <div className="mt-4 flex h-14 items-end gap-1" aria-label={`Microphone level ${Math.round(level * 100)} percent`}>
             {Array.from({ length: 24 }).map((_, index) => (
-              <span key={index} className={`h-full flex-1 rounded-sm transition-colors ${index / 24 <= level ? (index > 18 ? 'bg-red-400' : index > 13 ? 'bg-amber-400' : 'bg-emerald-400') : 'bg-[#252832]'}`} />
+              <span key={index} className={`h-full flex-1 rounded-sm transition-colors ${index / 24 <= level ? (index > 18 ? 'bg-red-400' : index > 13 ? 'bg-amber-400' : 'bg-emerald-400') : 'bg-raised'}`} />
             ))}
           </div>
         </div>
         <Toggle label="Noise Suppression" description="Enable browser noise suppression and the WebAudio threshold gate." value={settings.noiseSuppression} onChange={value => update({ ...settings, noiseSuppression: value })} />
-        <label className="mt-3 block text-xs text-[#A1A4B0]">
+        <label className="mt-3 block text-xs text-soft">
           Noise Threshold <span className="float-right text-cyan-300">{settings.noiseThreshold}%</span>
-          <input type="range" min="0" max="100" value={settings.noiseThreshold} onChange={e => update({ ...settings, noiseThreshold: Number(e.target.value) })} className="mt-2 w-full accent-cyan-500" />
+          <input type="range" min="0" max="100" value={settings.noiseThreshold} onChange={e => update({ ...settings, noiseThreshold: Number(e.target.value) })} className="mt-2 w-full accent-[#5C78F0]" />
         </label>
         <Toggle label="Push To Talk" description="Mute the microphone until the key is held. Works only while the HypeDrop window is focused." value={settings.pushToTalk} onChange={value => update({ ...settings, pushToTalk: value })} />
         <input
@@ -149,7 +147,7 @@ export default function AudioSettingsPanel({ settings, onChange }: Props) {
           onFocus={e => e.currentTarget.select()}
           readOnly
           placeholder="Add Hotkey"
-          className="mt-2 w-full rounded-lg border border-[#2D3039] bg-[#12141C] px-3 py-2 text-xs"
+          className="mt-2 w-full rounded-lg bg-well px-3 py-2 text-xs"
         />
         <Toggle label="Mono Audio Input" description="Downmix single-channel microphones for both ears." value={settings.monoInput} onChange={value => update({ ...settings, monoInput: value })} />
       </section>
@@ -159,9 +157,9 @@ export default function AudioSettingsPanel({ settings, onChange }: Props) {
 
 function Toggle({ label, description, value, onChange }: { label: string; description: string; value: boolean; onChange: (value: boolean) => void }) {
   return (
-    <div className="mt-4 flex items-center justify-between gap-4 border-t border-[#252832] pt-4">
-      <div><p className="text-xs font-bold">{label}</p><p className="text-[10px] text-[#5E626F]">{description}</p></div>
-      <button onClick={() => onChange(!value)} className={`rounded-full px-3 py-1.5 text-[10px] font-black ${value ? 'bg-cyan-600 text-white' : 'bg-[#252832] text-[#A1A4B0]'}`}>{value ? 'ON' : 'OFF'}</button>
+    <div className="mt-4 flex items-center justify-between gap-4 border-t border-line pt-4">
+      <div><p className="text-xs font-bold">{label}</p><p className="text-xs text-soft">{description}</p></div>
+      <button onClick={() => onChange(!value)} className={`rounded-full px-3 py-1.5 text-2xs font-bold ${value ? 'bg-iris text-white ' : 'bg-raised text-soft'}`}>{value ? 'ON' : 'OFF'}</button>
     </div>
   );
 }

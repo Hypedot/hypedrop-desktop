@@ -7,6 +7,7 @@ import {
   Star, 
   Trash2, 
   Share2, 
+  Send,
   Play, 
   CheckCircle2, 
   AlertCircle, 
@@ -48,6 +49,9 @@ import AppModals from "./components/AppModals";
 
 
 import CommunityFeed from "./components/CommunityFeed";
+import Backdrop from "./components/Backdrop";
+import CaptureBar from "./components/CaptureBar";
+import NavRail from "./components/NavRail";
 import ClipTrimmer from "./components/ClipTrimmer";
 import logoSvg from "./assets/logo.svg";
 import { supabase } from "./lib/supabase";
@@ -191,30 +195,30 @@ type SettingsTab =
 
 const settingsGroups: { category: string; items: { id: SettingsTab; label: string }[] }[] = [
   {
-    category: 'ACCOUNT & PRO',
+    category: 'Account',
     items: [
       { id: 'profile', label: 'Profile & Plan' },
       { id: 'integrations', label: 'Discord & Web Hub' }
     ]
   },
   {
-    category: 'CAPTURE ENGINE',
+    category: 'Capture',
     items: [
-      { id: 'video', label: 'Clip Studio / Quality' },
+      { id: 'video', label: 'Quality' },
       { id: 'replay', label: 'Replay & Game Detect' },
       { id: 'keybinds', label: 'Keybinds' },
       { id: 'audio', label: 'Audio Sources' }
     ]
   },
   {
-    category: 'CLIPS & STORAGE',
+    category: 'Clips',
     items: [
       { id: 'storage', label: 'Local Storage' },
       { id: 'publishing', label: 'Cloud Defaults' }
     ]
   },
   {
-    category: 'PREFERENCES',
+    category: 'App',
     items: [
       { id: 'overlay', label: 'Overlay & Chimes' },
       { id: 'updates', label: 'Updates & About' }
@@ -275,182 +279,6 @@ function nameAuraStyle(profile: Pick<ProfileProgress, 'nameAuraEnabled' | 'nameA
   };
 }
 
-function ClipThumbnail({ filePath }: { filePath: string }) {
-  const [thumbnail, setThumbnail] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [isHovered, setIsHovered] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    setThumbnail(null);
-    window.electronAPI?.getClipThumbnail(filePath)
-      .then(data => {
-        if (!cancelled) setThumbnail(data);
-      })
-      .catch(() => {
-        if (!cancelled) setThumbnail(null);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-  return () => {
-      cancelled = true;
-    };
-  }, [filePath]);
-
-  return (
-    <div
-      className="w-full h-full bg-gradient-to-br from-[#181B22] to-[#0D0E12] flex items-center justify-center relative"
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
-    >
-      {thumbnail ? (
-        <img src={thumbnail} alt="Clip thumbnail" className="w-full h-full object-cover" />
-      ) : (
-        <Film size={28} className="text-[#5E626F]" />
-      )}
-      {loading && <div className="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent animate-pulse" />}
-      {isHovered && (
-        <video
-          src={fileUrl(filePath)}
-          autoPlay
-          loop
-          muted
-          playsInline
-          className="absolute inset-0 w-full h-full object-cover"
-        />
-      )}
-
-
-      {!isHovered && (
-        <div className="absolute inset-0 flex items-center justify-center pointer-events-none bg-black/10">
-          <Play size={20} className="text-white/80 drop-shadow" />
-        </div>
-      )}
-    </div>
-  
-
-  );
-}
-
-
-function LeftRail({ activeView, setActiveView, onPro, isBroadcasting, activeLiveStreams, unclaimedQuests }: any) {
-  const topItems = [
-    { id: 'capture', icon: Video, label: 'Recorder' },
-    { id: 'live', icon: Radio, label: 'Live' },
-    { id: 'discover', icon: Globe, label: 'Discover' },
-    { id: 'library', icon: Library, label: 'Library' },
-    { id: 'quests', icon: Gift, label: 'Quests & Shop' },
-    { id: 'games', icon: Gamepad2, label: 'Games' },
-    { id: 'challenges', icon: Trophy, label: 'Challenges' }
-  ];
-  const bottomItems = [
-    { id: 'profile', icon: UserRound, label: 'Creator Profile' },
-    { id: 'help', icon: HelpCircle, label: 'Help & Diagnostics' },
-    { id: 'settings', icon: Settings, label: 'Settings' }
-  ];
-
-  return (
-    <div className="w-[60px] flex-shrink-0 bg-[#060709] border-r border-[#1A1C23] flex flex-col items-center py-3 justify-between">
-      <div className="flex flex-col items-center gap-2">
-        <div className="w-10 h-10 rounded-xl flex items-center justify-center mb-2 overflow-hidden" title="HypeDrop">
-          <img
-            src="./icon.png"
-            alt="HypeDrop"
-            className="w-full h-full object-cover"
-            onError={event => {
-              event.currentTarget.style.display = 'none';
-              event.currentTarget.nextElementSibling?.classList.remove('hidden');
-            }}
-          />
-          <svg className="hidden w-6 h-6" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <defs><linearGradient id="hypedrop-fallback" x1="2" y1="4" x2="22" y2="20"><stop stopColor="#06B6D4" /><stop offset="1" stopColor="#FBBF24" /></linearGradient></defs>
-            <path d="M4 4h4v6h8V4h4v16h-4v-6H8v6H4V4z" fill="url(#hypedrop-fallback)" />
-            <path d="M14 2l-5 8h4l-2 7 7-10h-4l2-5z" fill="#FBBF24" />
-          </svg>
-        </div>
-        {topItems.map(item => (
-          <button
-            key={item.id}
-            onClick={() => setActiveView(item.id)}
-            className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition-all ${activeView === item.id ? 'bg-cyan-500 text-[#060709]' : 'text-[#5E626F] hover:bg-[#1A1C23] hover:text-cyan-300'}`}
-            title={item.label}
-          >
-            <item.icon size={19} />
-            {item.id === 'live' && (isBroadcasting || activeLiveStreams > 0) && (
-              <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#FF4655] animate-pulse border border-[#060709]" />
-            )}
-            {item.id === 'quests' && unclaimedQuests > 0 && (
-              <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-amber-400 text-[#111318] border border-[#060709] text-[9px] font-black leading-4 text-center">
-                {unclaimedQuests > 99 ? '99+' : unclaimedQuests}
-              </span>
-            )}
-          </button>
-        ))}
-        <button onClick={onPro} className="w-10 h-10 rounded-xl flex items-center justify-center text-amber-300 bg-amber-500/10 border border-amber-500/30 hover:bg-amber-500/20 transition-all" title="HypeDrop Pro">
-          <Zap size={19} />
-        </button>
-      </div>
-      <div className="flex flex-col items-center gap-2">
-        {bottomItems.map(item => (
-          <button
-            key={item.id}
-            onClick={() => setActiveView(item.id)}
-            className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all ${activeView === item.id ? 'bg-[#1A1C23] text-cyan-300' : 'text-[#5E626F] hover:bg-[#1A1C23] hover:text-white'}`}
-            title={item.label}
-          >
-            <item.icon size={19} />
-          </button>
-        ))}
-      </div>
-    </div>
-  
-
-  );
-}
-
-function LibrarySidebar({ libraryFilter, setLibraryFilter, handleImport, libraryData }: any) {
-  return (
-    <div className="w-[220px] flex-shrink-0 bg-[#060709] border-r border-[#1A1C23] flex flex-col py-4">
-      <div className="px-4 mb-6">
-        <h2 className="text-[11px] font-bold text-[#5E626F] tracking-widest uppercase mb-4">Library</h2>
-        <div className="flex flex-col gap-1">
-          {[
-            { id: 'all', icon: LayoutGrid, label: 'All Clips' },
-            { id: 'published', icon: Share2, label: 'Published' },
-            { id: 'favorites', icon: Star, label: 'Favorites' }
-          ].map(f => (
-            <button key={f.id} onClick={() => setLibraryFilter(f.id)} className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors ${libraryFilter === f.id ? 'bg-[#1A1C23] text-white' : 'text-[#A1A4B0] hover:bg-[#1A1C23]/50'}`}>
-              <f.icon size={18} /><span className="text-[13px] font-medium">{f.label}</span>
-              <span className="ml-auto text-[10px] text-[#5E626F]">
-                {f.id === 'all' ? libraryData.clips.length : f.id === 'published' ? libraryData.clips.filter((c: any) => c.publishedUrl).length : libraryData.clips.filter((c: any) => c.favorite).length}
-              </span>
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="px-4 mt-4">
-        <button onClick={handleImport} className="w-full flex items-center justify-center gap-2 py-2.5 bg-[#1A1C23] hover:bg-[#252832] border border-[#2D3039] rounded-lg transition-colors text-[13px] font-semibold">
-          <Download size={16} /><span>Import from PC</span>
-        </button>
-      </div>
-      <div className="mt-auto px-4 pb-4">
-        <div className="p-3 bg-[#0D0E12] rounded-xl border border-[#1A1C23]">
-          <div className="flex items-center justify-between mb-2">
-            <div className="flex items-center gap-2 text-[#5E626F]"><HardDrive size={14} /><span className="text-[11px] font-bold uppercase tracking-wider">PC Storage</span></div>
-            <span className="text-[11px] text-[#A1A4B0] font-medium">{libraryData.storageUsedMb >= 1024 ? `${(libraryData.storageUsedMb / 1024).toFixed(1)} GB` : `${libraryData.storageUsedMb} MB`}</span>
-          </div>
-          <div className="h-1.5 bg-[#1A1C23] rounded-full overflow-hidden">
-            <div className="h-full bg-gradient-to-r from-blue-500 to-indigo-500 transition-all duration-500" style={{ width: `${Math.min(100, (libraryData.storageUsedMb / 5000) * 100)}%` }} />
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-
-}
-
 export default function App() {
   const [showLiveModal, setShowLiveModal] = useState(false);
   const [hasDismissedModal, setHasDismissedModal] = useState(false);
@@ -461,6 +289,8 @@ export default function App() {
   const [sources, setSources] = useState<any[]>([]);
   const [isRecording, setIsRecording] = useState(false);
   const [recordingElapsed, setRecordingElapsed] = useState(0);
+  // The picture shown in the capture frame: whatever is being recorded or buffered right now.
+  const [previewStream, setPreviewStream] = useState<MediaStream | null>(null);
   const [selectedSource, setSelectedSource] = useState<any>(null);
   const [compressedVideo, setCompressedVideo] = useState<any>(null);
   const [isPublishing, setIsPublishing] = useState(false);
@@ -606,6 +436,7 @@ export default function App() {
   latestRef.current = {
     startRecording, stopRecording, saveReplayBuffer, startReplayBuffer, saveLiveClipSnapshot, endBroadcast, session
   };
+  const scrollRef = useRef<HTMLDivElement>(null);
   const stopRequestedRef = useRef(false);
   const replayRunRef = useRef(0);
   const isSavingReplayRef = useRef(false);
@@ -865,6 +696,8 @@ export default function App() {
     const interval = window.setInterval(updateEffectivePro, 60000);
   return () => window.clearInterval(interval);
   }, [session?.user?.id, profileProgress.isPro, profileProgress.proExpiresAt]);
+
+  useEffect(() => { scrollRef.current?.scrollTo(0, 0); }, [activeView]);
 
   useEffect(() => {
     if (!isRecording) {
@@ -2012,11 +1845,11 @@ export default function App() {
     const fromStreamer = (message: any) =>
       message.user_id === streamerId || (!!streamerName && message.username.toLowerCase() === streamerName.toLowerCase());
   return (
-      <div className={`${sizeClass} bg-[#1A1C23] border border-[#2D3039] rounded-2xl flex flex-col`}>
-        <div className="p-4 border-b border-[#2D3039] flex items-start justify-between gap-3">
+      <div className={`${sizeClass} bg-surface border border-line rounded-2xl flex flex-col`}>
+        <div className="p-4 border-b border-line flex items-start justify-between gap-3">
           <div>
             <h3 className="text-sm font-semibold">Live Chat</h3>
-            <p className="text-[10px] text-[#5E626F]">Realtime room broadcast</p>
+            <p className="text-2xs text-dim">Everyone watching can read this</p>
           </div>
           {hostChat && (
             <button
@@ -2027,9 +1860,9 @@ export default function App() {
                 chatSoundMutedRef.current = muted;
                 localStorage.setItem('hd_chat_sound_muted', String(muted));
               }}
-              className={`px-2 py-1 rounded-lg border text-[10px] font-bold whitespace-nowrap ${chatSoundMuted ? 'border-amber-500/50 bg-amber-500/10 text-amber-300' : 'border-cyan-500/30 bg-cyan-500/10 text-cyan-300'}`}
+              className={`px-2 py-1 rounded-lg border text-2xs font-bold whitespace-nowrap ${chatSoundMuted ? 'border-amber-500/50 bg-amber-500/10 text-amber-300' : 'border-cyan-500/30 bg-cyan-500/10 text-cyan-300'}`}
             >
-              {chatSoundMuted ? 'Unmute Chat Sound' : 'Mute Chat Sound'}
+              {chatSoundMuted ? 'Unmute sound' : 'Mute sound'}
             </button>
           )}
         </div>
@@ -2058,22 +1891,22 @@ export default function App() {
                 {message.username}
               </span>
               {message.active_badge && (
-                <span className="ml-1 text-[10px]" title={String(message.active_badge)}>{message.active_badge}</span>
+                <span className="ml-1 text-2xs" title={String(message.active_badge)}>{message.active_badge}</span>
               )}
               {Number(message.level || 1) > 1 && (
-                <span className="ml-1.5 px-1.5 py-px rounded bg-amber-500/15 text-[9px] font-bold text-amber-300">LVL {message.level}</span>
+                <span className="ml-1.5 px-1.5 py-px rounded bg-amber-500/15 text-2xs font-bold text-amber-300">LVL {message.level}</span>
               )}
               {Number(message.level || 1) >= 10 && (
-                <span className="ml-1 text-[10px]" title="Crown flair">👑</span>
+                <span className="ml-1 text-2xs" title="Crown flair">👑</span>
               )}
               {fromStreamer(message) && (
-                <span className="ml-1.5 px-1.5 py-px rounded bg-[#FF4655]/15 text-[9px] font-bold text-[#FF4655]">(Streamer)</span>
+                <span className="ml-1.5 px-1.5 py-px rounded bg-signal/15 text-2xs font-bold text-signal">(Streamer)</span>
               )}
-              <p className="text-[#A1A4B0] mt-0.5">{message.text}</p>
+              <p className="text-soft mt-0.5">{message.text}</p>
             </div>
           )).reverse()}
         </div>
-        <div className="p-3 border-t border-[#2D3039] flex gap-2">
+        <div className="p-3 border-t border-line flex gap-2">
           {session?.user ? (
             <>
               <input
@@ -2082,12 +1915,12 @@ export default function App() {
                 onKeyDown={e => { if (e.key === 'Enter') send(); }}
                 maxLength={240}
                 placeholder="Say something..."
-                className="flex-1 min-w-0 bg-[#0D0E12] border border-[#2D3039] rounded-lg px-3 py-2 text-xs"
+                className="flex-1 min-w-0 bg-well border border-line rounded-lg px-3 py-2 text-xs"
               />
-              <button onClick={send} className="px-3 rounded-lg bg-cyan-600"><Share2 size={14} /></button>
+              <button onClick={send} className="px-3 rounded-lg bg-ice text-ink"><Send size={15} aria-label="Send" /></button>
             </>
           ) : (
-            <button onClick={openSignIn} className="w-full py-2 rounded-lg bg-[#FF4655] hover:bg-[#FF4655]/80 text-xs font-bold">
+            <button onClick={openSignIn} className="w-full py-2 rounded-lg bg-signal hover:bg-signal/80 text-xs font-bold">
               Sign in to comment in Live Chat
             </button>
           )}
@@ -2193,6 +2026,7 @@ export default function App() {
       if (audioMissing) setErrorBanner(NO_GAME_AUDIO);
 
       replayStreamRef.current = stream;
+      setPreviewStream(stream);
       const mic = await requestMicrophone(audioSettings);
       if (run !== replayRunRef.current) {
         [stream, mic].forEach(input => input?.getTracks().forEach(track => track.stop()));
@@ -2265,6 +2099,7 @@ export default function App() {
     if (replayStreamRef.current) {
       replayStreamRef.current.getTracks().forEach(t => t.stop());
       replayStreamRef.current = null;
+      setPreviewStream(null);
     }
     replayAudioMixerRef.current?.close();
     replayAudioMixerRef.current = null;
@@ -2353,6 +2188,7 @@ export default function App() {
       captureAudioMixerRef.current?.close();
       captureAudioMixerRef.current = null;
       streamRef.current = null;
+      setPreviewStream(null);
       void file?.discard();
       window.electronAPI?.sendRecordingStopped();
       isRecordingRef.current = false;
@@ -2375,6 +2211,7 @@ export default function App() {
       });
       stream = captured.stream;
       streamRef.current = stream;
+      setPreviewStream(stream);
       if (captured.audioMissing) setErrorBanner(NO_GAME_AUDIO);
       const mic = await requestMicrophone(audioSettings);
       const mixer = createLiveMixer(stream, mic, audioSettings);
@@ -2398,6 +2235,7 @@ export default function App() {
         mixer.close();
         if (captureAudioMixerRef.current === mixer) captureAudioMixerRef.current = null;
         streamRef.current = null;
+      setPreviewStream(null);
         void saveRecording(output, duration);
       };
       // The game or window closed: finish the clip normally instead of recording a frozen picture.
@@ -2446,9 +2284,35 @@ export default function App() {
     }
   }
 
-  function openInPublisher(video: { path: string; size?: number; libraryId?: string }, title: string) {
+  function openInPublisher(video: { path: string; size?: number; libraryId?: string; publishedUrl?: string | null }, title: string) {
     setCompressedVideo(video);
     setFormData(current => ({ ...current, title }));
+  }
+
+  function chooseSource(id: string) {
+    const source = sources.find(item => item.id === id);
+    if (!source) return;
+    setSelectedSource(source);
+    selectedSourceRef.current = source;
+    window.electronAPI.setCaptureSource(source.id);
+  }
+
+  function clipActions(clip: any) {
+    return {
+      onOpen: () => {
+        openInPublisher({ path: clip.filePath, size: clip.size || 0, libraryId: clip.id, publishedUrl: clip.publishedUrl }, clip.title);
+        setActiveView('capture');
+        scrollRef.current?.scrollTo(0, 0);
+      },
+      onFavorite: () => void toggleFavorite(clip.id),
+      onTrim: () => setTrimmingClip(clip),
+      onDelete: () => void deleteClip(clip.id),
+      onCopyLink: () => {
+        void navigator.clipboard.writeText(clip.publishedUrl);
+        setSuccessBanner('Link copied!');
+        setTimeout(() => setSuccessBanner(null), 2500);
+      }
+    };
   }
 
   function selectCaptureQuality(quality: '1080p' | '1440p' | '4k') {
@@ -2698,9 +2562,9 @@ export default function App() {
 
   function settingsCard(title: string, description: string, content: React.ReactNode) {
   return (
-      <div className="p-5 bg-[#1A1C23] rounded-xl border border-[#2D3039] shadow-[0_10px_30px_rgba(0,0,0,0.12)]">
-        <h3 className="font-semibold text-sm text-white">{title}</h3>
-        <p className="text-xs text-[#5E626F] mt-1 mb-4">{description}</p>
+      <div className="p-5 bg-surface rounded-xl border border-line ">
+        <h2 className="display text-2xl">{title}</h2>
+        <p className="mb-7 mt-1.5 text-sm text-soft">{description}</p>
         {content}
       </div>
     );
@@ -2717,10 +2581,10 @@ export default function App() {
               <p className="text-sm font-semibold text-white">
                 {liveUsername || session?.user?.email || (isGuest ? 'Guest' : 'Not signed in')}
               </p>
-              <p className="text-xs text-[#5E626F]">{session?.user?.email || 'Sign in to sync your account'}</p>
+              <p className="text-xs text-dim">{session?.user?.email || 'Sign in to sync your account'}</p>
             </div>
             {isPro ? (
-              <span className="px-2 py-1 rounded bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 text-black text-[10px] font-extrabold">
+              <span className="px-2 py-1 rounded bg-amber-300 text-black text-2xs font-extrabold">
                 {proPassTimeLeft ? `PRO PASS · ${proPassTimeLeft}` : 'PRO'}
               </span>
             ) : (
@@ -2728,20 +2592,20 @@ export default function App() {
                 Upgrade PRO
               </button>
             )}
-            {isModerator && <span className="px-2 py-1 rounded border border-amber-500/40 bg-amber-500/20 text-amber-400 text-[10px] font-bold">MOD</span>}
+            {isModerator && <span className="px-2 py-1 rounded border border-amber-500/40 bg-amber-500/20 text-amber-400 text-2xs font-bold">MOD</span>}
             <button
               onClick={session ? handleSignOut : openSignIn}
-              className="px-3 py-1.5 rounded-lg bg-[#252832] hover:bg-[#2D3039] text-xs font-semibold text-white"
+              className="px-3 py-1.5 rounded-lg bg-raised hover:bg-lift text-xs font-semibold text-white"
             >
               {session ? 'Sign Out' : 'Sign In'}
             </button>
             {session?.user && <UsernameEditor userId={session.user.id} username={liveUsername} />}
-            <div className="w-full pt-3 border-t border-[#2D3039] grid grid-cols-2 gap-3">
-              <div className="text-xs text-[#A1A4B0]">
-                <span className="font-black text-cyan-300">LVL {profileProgress.level}</span>
+            <div className="w-full pt-3 border-t border-line grid grid-cols-2 gap-3">
+              <div className="text-xs text-soft">
+                <span className="font-bold text-cyan-300">LVL {profileProgress.level}</span>
                 <p className="mt-1">{profileProgress.xp % 250} / 250 XP · {profileProgress.hypePoints} HypePoints</p>
-                <div className="mt-2 h-1.5 rounded-full bg-[#0D0E12] overflow-hidden">
-                  <div className="h-full bg-cyan-500" style={{ width: `${((profileProgress.xp % 250) / 250) * 100}%` }} />
+                <div className="mt-2 h-1.5 rounded-full bg-well overflow-hidden">
+                  <div className="h-full bg-beam" style={{ width: `${((profileProgress.xp % 250) / 250) * 100}%` }} />
                 </div>
               </div>
               {profileProgress.level >= 3 && (
@@ -2751,9 +2615,9 @@ export default function App() {
                     aria-label="Name aura color"
                     value={profileProgress.nameAuraColor}
                     onChange={e => void updateNameAura({ nameAuraColor: e.target.value })}
-                    className="h-8 w-10 rounded-lg bg-[#0D0E12]"
+                    className="h-8 w-10 rounded-lg bg-well"
                   />
-                  <span className="px-2 py-1 rounded-lg bg-[#0D0E12] text-xs font-bold" style={nameAuraStyle(profileProgress)}>
+                  <span className="px-2 py-1 rounded-lg bg-well text-xs font-bold" style={nameAuraStyle(profileProgress)}>
                     @{liveUsername || 'creator'}
                   </span>
                 </div>
@@ -2763,7 +2627,7 @@ export default function App() {
                   onClick={() => {
                     void updateNameAura({ nameAuraEnabled: !profileProgress.nameAuraEnabled });
                   }}
-                  className={`px-3 py-2 rounded-lg text-xs font-bold ${profileProgress.nameAuraEnabled ? 'bg-cyan-600' : 'bg-[#252832]'}`}
+                  className={`px-3 py-2 rounded-lg text-xs font-bold ${profileProgress.nameAuraEnabled ? 'bg-iris text-white' : 'bg-raised'}`}
                 >
                   Name Aura {profileProgress.nameAuraEnabled ? 'On' : 'Off'}
                 </button>
@@ -2777,7 +2641,7 @@ export default function App() {
                     saveProfileProgress(next);
                     void (supabase as any).from('profiles').upsert({ id: session?.user?.id, xp: next.xp, level: next.level, hype_points: next.hypePoints, name_color: next.nameColor, name_glow: next.nameGlow, name_font: next.nameFont }, { onConflict: 'id' });
                   }}
-                  className="h-8 bg-[#0D0E12] border border-[#2D3039] rounded-lg px-2 text-xs"
+                  className="h-8 bg-well border border-line rounded-lg px-2 text-xs"
                 >
                   <option>Inter</option>
                   <option>Orbitron</option>
@@ -2794,7 +2658,7 @@ export default function App() {
           'Configure Discord defaults and open the HypeDrop web hub.',
           <div className="space-y-3">
             <div>
-              <label className="block text-xs text-[#A1A4B0] mb-1">Discord Handle</label>
+              <label className="block text-xs text-soft mb-1">Discord Handle</label>
               <input
                 type="text"
                 value={formData.discordHandle}
@@ -2802,11 +2666,11 @@ export default function App() {
                   setFormData({ ...formData, discordHandle: e.target.value });
                   localStorage.setItem('discordHandle', e.target.value);
                 }}
-                className="w-full bg-[#0D0E12] border border-[#2D3039] rounded-lg p-2 text-sm text-white"
+                className="w-full bg-well border border-line rounded-lg p-2 text-sm text-white"
               />
             </div>
             <div>
-              <label className="block text-xs text-[#A1A4B0] mb-1">Webhook URL</label>
+              <label className="block text-xs text-soft mb-1">Webhook URL</label>
               <input
                 type="text"
                 value={formData.webhookUrl}
@@ -2814,7 +2678,7 @@ export default function App() {
                   setFormData({ ...formData, webhookUrl: e.target.value });
                   localStorage.setItem('webhookUrl', e.target.value);
                 }}
-                className="w-full bg-[#0D0E12] border border-[#2D3039] rounded-lg p-2 text-sm text-white"
+                className="w-full bg-well border border-line rounded-lg p-2 text-sm text-white"
               />
             </div>
             <a
@@ -2840,14 +2704,14 @@ export default function App() {
           'Replay & Game Detect',
           'Configure instant replay and automatic game-window capture.',
           <div className="space-y-4">
-            <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-[#060709] border border-[#2D3039] text-[11px] tabular-nums">
+            <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-deep border border-line text-2xs">
               <span className="text-cyan-300">{formatLiveElapsed(replayDurationSec)}</span>
-              <span className="text-[#A1A4B0]">{captureQuality === '4k' ? '4K' : captureQuality} • {clipFps}fps • {Math.round(qualitySettings.bitrateKbps / 1000)} Mbps</span>
+              <span className="text-soft">{captureQuality === '4k' ? '4K' : captureQuality} • {clipFps}fps • {Math.round(qualitySettings.bitrateKbps / 1000)} Mbps</span>
             </div>
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-xs font-semibold text-white">Clipping</p>
-                <p className="text-[11px] text-[#5E626F]">{clippingActive ? 'Active' : 'Paused'} — clip hotkeys</p>
+                <p className="text-2xs text-dim">{clippingActive ? 'Active' : 'Paused'} — clip hotkeys</p>
               </div>
               <button
                 onClick={() => {
@@ -2856,7 +2720,7 @@ export default function App() {
                   localStorage.setItem('hd_clipping_active', String(active));
                   window.electronAPI?.setClippingActive?.(active);
                 }}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold ${clippingActive ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300' : 'bg-[#252832] border border-[#2D3039] text-[#A1A4B0]'}`}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold ${clippingActive ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-300' : 'bg-raised border border-line text-soft'}`}
               >
                 Clipping: {clippingActive ? 'Active' : 'Paused'}
               </button>
@@ -2874,7 +2738,7 @@ export default function App() {
                       }
                       updateQualitySettings({ ...qualitySettings, preset: 'custom', fps });
                     }}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${clipFps === fps ? 'bg-cyan-600 text-white' : 'bg-[#0D0E12] border border-[#2D3039] text-[#A1A4B0]'}`}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${clipFps === fps ? 'bg-iris text-white ' : 'bg-well border border-line text-soft'}`}
                   >
                     {fps} FPS{fps >= 120 ? ' PRO' : ''}
                   </button>
@@ -2882,10 +2746,10 @@ export default function App() {
               </div>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-xs text-[#A1A4B0]">Replay Buffer</span>
+              <span className="text-xs text-soft">Replay Buffer</span>
               <label className="relative inline-flex items-center cursor-pointer">
                 <input type="checkbox" checked={replayEnabled} onChange={e => setReplayEnabled(e.target.checked)} className="sr-only peer" />
-                <div className="w-11 h-6 bg-gray-700 rounded-full peer peer-checked:bg-cyan-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full"></div>
+                <div className="w-11 h-6 bg-raised rounded-full peer peer-checked:bg-iris after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full"></div>
               </label>
             </div>
             {(() => {
@@ -2901,18 +2765,18 @@ export default function App() {
                 : 0;
               const restFraction = Math.max(0, 100 - clipsFraction - freeFraction);
   return (
-                <div className="space-y-3 pt-3 border-t border-[#2D3039]">
+                <div className="space-y-3 pt-3 border-t border-line">
                   <div className="grid grid-cols-2 gap-3">
-                    <div className="p-3 rounded-lg bg-[#0D0E12] border border-[#2D3039]">
-                      <p className="text-[10px] text-[#5E626F]">Estimated clip size</p>
+                    <div className="p-3 rounded-lg bg-well border border-line">
+                      <p className="text-2xs text-dim">Estimated clip size</p>
                       <p className="text-sm font-bold text-white">{formatBytes(estimatedBytes)}</p>
-                      <p className="mt-1 text-[10px] text-cyan-300">{remaining} possible clips remaining</p>
+                      <p className="mt-1 text-2xs text-cyan-300">{remaining} possible clips remaining</p>
                     </div>
-                    <div className="p-3 rounded-lg bg-[#0D0E12] border border-[#2D3039]">
-                      <p className="text-[10px] text-[#5E626F]">Storage location</p>
+                    <div className="p-3 rounded-lg bg-well border border-line">
+                      <p className="text-2xs text-dim">Storage location</p>
                       <button
                         onClick={() => { if (clipsLocation) void window.electronAPI.openClipsLocation(clipsLocation); }}
-                        className="mt-1 max-w-full truncate text-left text-[11px] text-cyan-300 hover:text-cyan-200"
+                        className="mt-1 max-w-full truncate text-left text-2xs text-cyan-300 hover:text-cyan-200"
                         title={clipsLocation}
                       >
                         {clipsLocation || 'Loading...'}
@@ -2925,19 +2789,19 @@ export default function App() {
                             await Promise.all([refreshDiskSpace(), refreshLibrary()]);
                           }
                         }}
-                        className="mt-2 px-2 py-1 rounded border border-[#2D3039] text-[9px] font-bold"
+                        className="mt-2 px-2 py-1 rounded border border-line text-2xs font-bold"
                       >
-                        CHANGE LOCATION
+                        Change folder
                       </button>
                     </div>
                   </div>
                   <div>
-                    <div className="flex h-2 overflow-hidden rounded-full bg-[#252832]">
-                      <div className="bg-cyan-500" style={{ width: `${clipsFraction}%` }} />
+                    <div className="flex h-2 overflow-hidden rounded-full bg-raised">
+                      <div className="bg-beam" style={{ width: `${clipsFraction}%` }} />
                       <div className="bg-emerald-500/70" style={{ width: `${freeFraction}%` }} />
-                      <div className="bg-[#343843]" style={{ width: `${restFraction}%` }} />
+                      <div className="bg-lift" style={{ width: `${restFraction}%` }} />
                     </div>
-                    <p className="mt-2 text-[10px] text-[#A1A4B0]">
+                    <p className="mt-2 text-2xs text-soft">
                       {diskSpace ? `${formatBytes(diskSpace.freeBytes)} free of ${formatBytes(diskSpace.totalBytes)}` : 'Reading disk space...'}
                     </p>
                   </div>
@@ -2955,16 +2819,16 @@ export default function App() {
                     }
                     setReplayDurationSec(sec);
                   }}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${replayDurationSec === sec ? 'bg-cyan-600 text-white' : 'bg-[#0D0E12] text-[#A1A4B0] border border-[#2D3039]'}`}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${replayDurationSec === sec ? 'bg-iris text-white ' : 'bg-well text-soft border border-line'}`}
                 >
                   {sec === 120 ? '2m PRO' : sec === 300 ? '5m PRO' : `${sec}s`}
                 </button>
               ))}
             </div>
-            <div className="flex items-center justify-between pt-3 border-t border-[#2D3039]">
+            <div className="flex items-center justify-between pt-3 border-t border-line">
               <div>
                 <p className="text-xs font-semibold text-white">Automatic Game Capture</p>
-                <p className="text-[11px] text-[#5E626F]">Use the detected game window before screen fallback.</p>
+                <p className="text-2xs text-dim">Use the detected game window before screen fallback.</p>
               </div>
               <label className="relative inline-flex items-center cursor-pointer">
                 <input
@@ -2976,7 +2840,7 @@ export default function App() {
                   }}
                   className="sr-only peer"
                 />
-                <div className="w-11 h-6 bg-gray-700 rounded-full peer peer-checked:bg-cyan-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full"></div>
+                <div className="w-11 h-6 bg-raised rounded-full peer peer-checked:bg-iris after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full"></div>
               </label>
             </div>
           </div>
@@ -3007,12 +2871,12 @@ export default function App() {
           'Local Storage',
           'Saved clips stored on this PC.',
           <div className="grid grid-cols-2 gap-3">
-            <div className="p-3 bg-[#0D0E12] border border-[#2D3039] rounded-lg">
-              <p className="text-[11px] text-[#5E626F]">Saved Clips</p>
+            <div className="p-3 bg-well border border-line rounded-lg">
+              <p className="text-2xs text-dim">Saved Clips</p>
               <p className="text-lg font-bold text-white">{libraryData.clips.length}</p>
             </div>
-            <div className="p-3 bg-[#0D0E12] border border-[#2D3039] rounded-lg">
-              <p className="text-[11px] text-[#5E626F]">Disk Size</p>
+            <div className="p-3 bg-well border border-line rounded-lg">
+              <p className="text-2xs text-dim">Disk Size</p>
               <p className="text-lg font-bold text-white">{libraryData.storageUsedMb} MB</p>
             </div>
           </div>
@@ -3023,14 +2887,14 @@ export default function App() {
           'Default region and mode used for publishing.',
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs text-[#A1A4B0] mb-1">Region</label>
+              <label className="block text-xs text-soft mb-1">Region</label>
               <select
                 value={formData.region}
                 onChange={e => {
                   setFormData({ ...formData, region: e.target.value });
                   localStorage.setItem('hd_default_region', e.target.value);
                 }}
-                className="w-full bg-[#0D0E12] border border-[#2D3039] rounded-lg p-2 text-sm text-white"
+                className="w-full bg-well border border-line rounded-lg p-2 text-sm text-white"
               >
                 <option value="EU">EU</option>
                 <option value="NA">NA</option>
@@ -3038,14 +2902,14 @@ export default function App() {
               </select>
             </div>
             <div>
-              <label className="block text-xs text-[#A1A4B0] mb-1">Mode</label>
+              <label className="block text-xs text-soft mb-1">Mode</label>
               <select
                 value={formData.mode}
                 onChange={e => {
                   setFormData({ ...formData, mode: e.target.value });
                   localStorage.setItem('hd_default_mode', e.target.value);
                 }}
-                className="w-full bg-[#0D0E12] border border-[#2D3039] rounded-lg p-2 text-sm text-white"
+                className="w-full bg-well border border-line rounded-lg p-2 text-sm text-white"
               >
                 <option value="Veterans">Veterans</option>
                 <option value="Standard">Standard</option>
@@ -3062,7 +2926,7 @@ export default function App() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-xs font-semibold text-white">Web Audio Capture Chimes</p>
-                <p className="text-[11px] text-[#5E626F]">Play start, stop, and clip sounds.</p>
+                <p className="text-2xs text-dim">Play start, stop, and clip sounds.</p>
               </div>
               <label className="relative inline-flex items-center cursor-pointer">
                 <input
@@ -3074,10 +2938,10 @@ export default function App() {
                   }}
                   className="sr-only peer"
                 />
-                <div className="w-11 h-6 bg-gray-700 rounded-full peer peer-checked:bg-cyan-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full"></div>
+                <div className="w-11 h-6 bg-raised rounded-full peer peer-checked:bg-iris after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full"></div>
               </label>
             </div>
-            <p className="text-xs text-[#A1A4B0] bg-[#0D0E12] border border-[#2D3039] rounded-lg p-3">
+            <p className="text-xs text-soft bg-well border border-line rounded-lg p-3">
               Recording overlay indicators appear during capture and instant replay actions.
             </p>
           </div>
@@ -3087,7 +2951,7 @@ export default function App() {
           'Updates & About',
           'Check for the latest HypeDrop release.',
           <div className="space-y-3">
-            <p className="text-xs text-[#A1A4B0]">Current Version: v{appVersion}</p>
+            <p className="text-xs text-soft">Current Version: v{appVersion}</p>
             <div className="flex items-center gap-3">
               <button
                 onClick={async () => {
@@ -3097,7 +2961,7 @@ export default function App() {
                     console.error('Check for updates error:', e);
                   }
                 }}
-                className="px-4 py-2 bg-cyan-600 hover:bg-cyan-500 rounded-lg text-xs font-semibold text-white"
+                className="px-4 py-2 bg-ice text-ink hover:bg-white rounded-lg text-xs font-semibold "
               >
                 Check for Updates
               </button>
@@ -3106,14 +2970,14 @@ export default function App() {
                 {updateState === 'available' ? 'Update available' : updateState === 'downloading' ? `Downloading ${downloadPercent}%` : updateState === 'downloaded' ? 'Ready to install' : 'Up to date'}
               </span>
             </div>
-            <button onClick={() => window.electronAPI?.quitApp?.()} className="px-4 py-2 bg-[#FF4655] hover:bg-[#FF4655]/80 text-white rounded-lg text-xs font-semibold">
+            <button onClick={() => window.electronAPI?.quitApp?.()} className="px-4 py-2 bg-signal hover:bg-signal/80 text-ink rounded-lg text-xs font-semibold">
               Quit HypeDrop
             </button>
-            <button onClick={() => setShowReleaseNotes(true)} className="px-4 py-2 rounded-lg border border-cyan-500/30 bg-cyan-500/10 text-cyan-300 text-xs font-semibold">
-              Release Notes / Changelog
+            <button onClick={() => setShowReleaseNotes(true)} className="ml-2 rounded-lg bg-raised px-4 py-2 text-xs font-semibold">
+              Release notes
             </button>
             <div className="pt-3 mt-3 border-t border-red-500/20">
-              <p className="mb-2 text-[10px] font-bold tracking-widest text-red-400">DANGER ZONE</p>
+              <p className="mb-2 text-2xs font-bold text-red-400">Remove the app</p>
               <button
                 onClick={async () => {
                   if (!confirm('Are you sure you want to uninstall HypeDrop? Your saved clips folder will not be deleted unless you choose to remove it in the uninstaller.')) return;
@@ -3149,23 +3013,25 @@ export default function App() {
   }
 
   return (
-    <div className="flex h-screen w-screen bg-[#0D0E12] text-white overflow-hidden select-none pt-8">
+    <div className="relative flex h-screen w-screen overflow-hidden select-none pt-8 text-chalk">
+      <Backdrop />
       <div className="absolute top-0 left-0 right-0 h-8 z-50 flex items-center justify-between px-3" style={{ WebkitAppRegion: 'drag' } as any}>
-        <div className="flex items-center gap-2 text-xs font-semibold text-[#5E626F]">HypeDrop Studio</div>
+        <div className="pl-2 text-xs font-medium text-soft">HypeDrop Studio</div>
         <div className="flex items-center gap-2" style={{ WebkitAppRegion: 'no-drag' } as any}>
           <UpdatePill {...updateProps} />
-          <button onClick={() => window.electronAPI?.minimizeWindow?.()} className="w-7 h-7 flex items-center justify-center text-[#8B909D] hover:text-white hover:bg-[#1A1C23] rounded-md" title="Minimize">
+          <button onClick={() => window.electronAPI?.minimizeWindow?.()} className="w-7 h-7 flex items-center justify-center text-dim hover:text-white hover:bg-surface rounded-md" title="Minimize">
             <Minus size={14} />
           </button>
-          <button onClick={() => window.electronAPI?.toggleMaximizeWindow?.()} className="w-7 h-7 flex items-center justify-center text-[#8B909D] hover:text-white hover:bg-[#1A1C23] rounded-md" title="Maximize / Restore">
+          <button onClick={() => window.electronAPI?.toggleMaximizeWindow?.()} className="w-7 h-7 flex items-center justify-center text-dim hover:text-white hover:bg-surface rounded-md" title="Maximize / Restore">
             <Square size={13} />
           </button>
-          <button onClick={() => window.electronAPI?.closeWindow?.()} className="w-7 h-7 flex items-center justify-center text-[#8B909D] hover:text-white hover:bg-[#FF4655] rounded-md" title="Close">
+          <button onClick={() => window.electronAPI?.closeWindow?.()} className="w-7 h-7 flex items-center justify-center text-dim hover:text-white hover:bg-red-400 rounded-md" title="Close">
             <X size={14} />
           </button>
         </div>
       </div>
-      <LeftRail
+      <NavRail
+        isPro={isPro}
         activeView={activeView}
         setActiveView={setActiveView}
         onPro={() => setShowProModal(true)}
@@ -3173,26 +3039,9 @@ export default function App() {
         activeLiveStreams={activeLiveStreams.length}
         unclaimedQuests={questsShopData.unclaimedCount}
       />
-      <div className="flex-1 flex flex-col min-w-0">
-        <div className="flex-1 overflow-y-auto">
+      <div className="relative z-10 flex-1 flex flex-col min-w-0">
+        <div ref={scrollRef} className="scroll-fade flex-1 overflow-y-auto">
           <div className="w-full max-w-[1520px] mx-auto px-6 lg:px-8 py-6 min-h-[calc(100vh-56px)] flex flex-col">
-            <HubViews ctx={{
-              activeView, setActiveView, session, isModerator, isRecording, isGuest, isPro,
-              openInPublisher, hotkeys, latestRelease: releaseNotes[0], statusMessage, errorBanner, setErrorBanner, successBanner, setSuccessBanner,
-              setTrimmingClip, captureQuality, selectCaptureQuality, toggleRecording, toggleFavorite, deleteClip,
-              saveReplayBuffer, replayEnabled, setReplayEnabled, replayDurationSec, setReplayDurationSec, replayBufferedSec,
-              filteredClips, libraryVisibleClips, libraryData, libraryFilter, setLibraryFilter,
-              librarySearch, setLibrarySearch, librarySort, setLibrarySort, handleImport,
-              ClipThumbnail, LibrarySidebar,
-              liveTab, setLiveTab, streamMode, setStreamMode,
-              featuredGame, setFeaturedGame, featuredGames, detectedGame,
-              challengeMilestones, challengeFilter, setChallengeFilter, challengeSearch, setChallengeSearch,
-              questsShopData, questsLoading, questAction, refreshQuests, handleClaimQuest, handleRedeemReward, openSponsoredOffer,
-              profileProgress, liveUsername, formData, setSettingsTab,
-              profileTab, setProfileTab, profileAccent, setProfileAccent, proPassTimeLeft, nameAuraStyle,
-              appVersion, quickRepair, diagnosticReport, activitySnapshot, totalCaptureSeconds, formatDuration,
-              setShowProModal, openSignIn
-            }} />
             {activeView === 'capture' && compressedVideo && (
               <ClipPublisher
                 key={compressedVideo.path}
@@ -3213,6 +3062,24 @@ export default function App() {
                 onClose={() => setCompressedVideo(null)}
               />
             )}
+            <HubViews ctx={{
+              sources, selectedSource, chooseSource, refreshCaptureSources, recordingElapsed, previewStream, clipActions,
+              activeLiveStreams, watchStream,
+              activeView, setActiveView, session, isModerator, isRecording, isGuest, isPro,
+              openInPublisher, hotkeys, latestRelease: releaseNotes[0], statusMessage, errorBanner, setErrorBanner, successBanner, setSuccessBanner,
+              setTrimmingClip, captureQuality, selectCaptureQuality, toggleRecording, toggleFavorite, deleteClip,
+              saveReplayBuffer, replayEnabled, setReplayEnabled, replayDurationSec, setReplayDurationSec, replayBufferedSec,
+              filteredClips, libraryVisibleClips, libraryData, libraryFilter, setLibraryFilter,
+              librarySearch, setLibrarySearch, librarySort, setLibrarySort, handleImport,
+              liveTab, setLiveTab, streamMode, setStreamMode,
+              featuredGame, setFeaturedGame, featuredGames, detectedGame,
+              challengeMilestones, challengeFilter, setChallengeFilter, challengeSearch, setChallengeSearch,
+              questsShopData, questsLoading, questAction, refreshQuests, handleClaimQuest, handleRedeemReward, openSponsoredOffer,
+              profileProgress, liveUsername, formData, setSettingsTab,
+              profileTab, setProfileTab, profileAccent, setProfileAccent, proPassTimeLeft, nameAuraStyle,
+              appVersion, quickRepair, diagnosticReport, activitySnapshot, totalCaptureSeconds, formatDuration,
+              setShowProModal, openSignIn
+            }} />
             {activeView === 'creator' && creatorProfile && (
               <CreatorProfile
                 username={creatorProfile.username}
@@ -3225,7 +3092,7 @@ export default function App() {
               />
             )}
             <LiveStudioView ctx={{ 
-              micAvailable: hasMic, hotkeys,
+              micAvailable: hasMic, hotkeys, chooseSource,
               streamMuted, micMuted, toggleStreamMute, toggleMicMute, saveLiveClipSnapshot, setActiveView,
               audioLevels: audioSettings.levels, setLiveLevel,
               activeView, watchingStream, activeLiveStreams, liveTab, setLiveTab,
@@ -3262,8 +3129,8 @@ export default function App() {
 
         </div>
         </div>
-        {['discover', 'games', 'challenges', 'profile', 'help', 'settings', 'creator'].includes(activeView) && (errorBanner || successBanner) && (
-          <div role="status" className={`fixed bottom-6 left-1/2 z-[90] flex max-w-lg -translate-x-1/2 items-center gap-3 rounded-xl px-4 py-3 text-xs text-white shadow-2xl ${errorBanner ? 'bg-red-900' : 'bg-emerald-900'}`}>
+        {(errorBanner || successBanner) && (
+          <div role="status" className={`fixed bottom-28 left-1/2 z-[90] flex max-w-lg -translate-x-1/2 items-center gap-4 rounded-2xl px-5 py-4 text-sm text-chalk shadow-2xl ${errorBanner ? 'bg-red-900' : 'bg-emerald-900'}`}>
             <span>{errorBanner || successBanner}</span>
             <button onClick={() => { setErrorBanner(null); setSuccessBanner(null); }} aria-label="Dismiss"><X size={14} /></button>
           </div>
@@ -3279,6 +3146,12 @@ export default function App() {
               setTimeout(() => setSuccessBanner(null), 3000);
             }}
           />
+        )}
+        {activeView !== 'capture' && !isBroadcasting && (
+          <CaptureBar ctx={{
+            previewStream, selectedSource, detectedGame, isRecording, recordingElapsed, statusMessage, hotkeys, setActiveView,
+            replayEnabled, setReplayEnabled, replayDurationSec, replayBufferedSec, saveReplayBuffer, toggleRecording
+          }} />
         )}
         <AppModals ctx={{ watchReaction, showWhatsNew, setShowWhatsNew, setShowReleaseNotes, showReleaseNotes, releaseNotes, appVersion, pendingPrivateStream, privateWatchPassword, setPrivateWatchPassword, unlockPrivateStream, privateWatchError, setPendingPrivateStream, showExitSavingConfirm, setShowExitSavingConfirm, confirmExitSaving, postStreamRecording, formatLiveElapsed, discardPostStreamRecording, isSavingLiveRecording, savePostStreamRecording, liveAlert, setLiveAlert, setActiveView, setLiveTab, watchStream, showProModal, setShowProModal, billingCycle, setBillingCycle, checkoutBanner, isPro, handleProUpgrade }} />
       </div>

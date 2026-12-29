@@ -1,16 +1,44 @@
+@import '@fontsource-variable/mona-sans/wdth.css';
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-body {
-  @apply bg-[#0f1117];
+@layer base {
+  html { font-family: 'Mona Sans Variable', system-ui, sans-serif; }
+  body { @apply bg-ink text-chalk antialiased; }
+  /* Native menus ignore glass, so they need a solid colour of their own. */
+  option { background: #0A1130; color: #F6F8FF; }
+  ::selection { background: #EAEEFF; color: #040A26; }
+  :focus-visible { outline: 2px solid #EAEEFF; outline-offset: 2px; }
+  input::placeholder { color: #97A3D4; opacity: 1; }
+  button:disabled { cursor: not-allowed; }
 }
 
-* {
-  scrollbar-width: none;
+@layer components {
+  /* The wide cut of the typeface is the voice of the app: titles and time, nothing else. */
+  .display { font-stretch: 122%; font-weight: 640; letter-spacing: -0.022em; line-height: 1.08; }
+  .numerals { font-stretch: 125%; font-weight: 600; letter-spacing: -0.045em; line-height: 0.9; }
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors disabled:opacity-45; }
+  .btn-ice { @apply btn bg-ice text-ink hover:bg-white; }
+  .btn-glass { @apply btn bg-raised text-chalk hover:bg-lift; }
+  .btn-signal { @apply btn bg-signal text-ink hover:bg-red-400; }
+  .keycap { @apply rounded-md px-1.5 py-px text-2xs font-semibold; background: rgb(0 0 0 / 0.14); }
+  .glass { @apply rounded-2xl bg-surface; box-shadow: inset 0 0 0 1px rgb(100 128 235 / 0.17), inset 0 1px 0 rgb(150 172 255 / 0.12); }
 }
-*::-webkit-scrollbar {
-  display: none;
-  width: 0;
-  height: 0;
+
+/* Content dissolves at the edges instead of being cut off. */
+.scroll-fade { mask-image: linear-gradient(transparent, #000 20px, #000 calc(100% - 28px), transparent); }
+
+.game-light { animation: game-light 2.4s ease-out both; }
+@keyframes game-light { from { opacity: 0; } to { opacity: 1; } }
+
+
+.loader-edge { animation: loader-edge 1.6s linear infinite; }
+@keyframes loader-edge { to { stroke-dashoffset: -100; } }
+
+* { scrollbar-width: none; }
+*::-webkit-scrollbar { display: none; width: 0; height: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }

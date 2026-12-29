@@ -1,0 +1,94 @@
+import React, { useState } from 'react';
+import { Compass, Gamepad2, Gift, HelpCircle, Library, PanelLeftClose, PanelLeftOpen, Radio, Settings, Trophy, UserRound, Video, Zap } from 'lucide-react';
+
+const groups = [
+  [
+    { id: 'capture', icon: Video, label: 'Recorder' },
+    { id: 'live', icon: Radio, label: 'Live' },
+    { id: 'library', icon: Library, label: 'Library' }
+  ],
+  [
+    { id: 'discover', icon: Compass, label: 'Discover' },
+    { id: 'games', icon: Gamepad2, label: 'Games' },
+    { id: 'challenges', icon: Trophy, label: 'Challenges' },
+    { id: 'quests', icon: Gift, label: 'Quests & Shop' }
+  ],
+  [
+    { id: 'profile', icon: UserRound, label: 'Creator Profile' },
+    { id: 'help', icon: HelpCircle, label: 'Help & Diagnostics', short: 'Help' },
+    { id: 'settings', icon: Settings, label: 'Settings' }
+  ]
+];
+
+type Props = {
+  activeView: string;
+  setActiveView: (view: any) => void;
+  onPro: () => void;
+  isPro: boolean;
+  isBroadcasting: boolean;
+  activeLiveStreams: number;
+  unclaimedQuests: number;
+};
+
+export default function NavRail({ activeView, setActiveView, onPro, isPro, isBroadcasting, activeLiveStreams, unclaimedQuests }: Props) {
+  // Starts as icons; the choice is remembered.
+  const [open, setOpen] = useState(() => localStorage.getItem('hd_nav_open') === 'true');
+  const toggle = () => {
+    localStorage.setItem('hd_nav_open', String(!open));
+    setOpen(!open);
+  };
+  const Toggle = open ? PanelLeftClose : PanelLeftOpen;
+  const row = `flex flex-shrink-0 items-center gap-3 rounded-xl text-sm font-medium transition-colors h-10 [@media(min-height:760px)]:h-11 ${open ? 'px-3.5' : 'justify-center'}`;
+
+  return (
+    <nav aria-label="Main" className={`relative z-10 flex flex-shrink-0 flex-col gap-4 overflow-y-auto [@media(min-height:760px)]:gap-6 px-3 pb-4 pt-3 transition-[width] duration-200 ${open ? 'w-[216px]' : 'w-[76px]'}`}>
+      <div className={`flex flex-shrink-0 items-center gap-2 ${open ? 'justify-between pl-1.5' : 'flex-col'}`}>
+        <img src="./icon.png" alt="HypeDrop Studio" className="h-10 w-10 rounded-xl object-cover" />
+        <button
+          onClick={toggle}
+          aria-expanded={open}
+          aria-label={open ? 'Shrink the menu to icons' : 'Show menu names'}
+          title={open ? 'Shrink to icons' : 'Show names'}
+          className="grid h-9 w-9 place-items-center rounded-xl text-dim transition-colors hover:bg-surface hover:text-chalk"
+        >
+          <Toggle size={18} strokeWidth={1.8} />
+        </button>
+      </div>
+      {groups.map((group, index) => (
+        <div key={index} className={`flex flex-col gap-0.5 ${index === 2 ? 'mt-auto' : ''}`}>
+          {group.map(({ id, icon: Icon, label, ...item }) => {
+            const active = activeView === id;
+            const count = id === 'quests' ? unclaimedQuests : id === 'live' ? activeLiveStreams : 0;
+            return (
+              <button
+                key={id}
+                onClick={() => setActiveView(id)}
+                title={label}
+                aria-current={active ? 'page' : undefined}
+                className={`relative ${row} ${active ? 'bg-iris text-white' : 'text-soft hover:bg-surface hover:text-chalk'}`}
+              >
+                <Icon size={19} strokeWidth={1.8} className="flex-shrink-0" />
+                {open && <span className="truncate">{'short' in item ? (item as any).short : label}</span>}
+                {id === 'live' && isBroadcasting ? (
+                  open
+                    ? <span className="ml-auto rounded-md bg-signal px-1.5 text-2xs font-semibold text-ink">On air</span>
+                    : <span role="img" aria-label="On air" className="absolute right-2 top-1.5 h-2.5 w-2.5 rounded-full bg-signal" />
+                ) : count > 0 && (
+                  <span className={`text-2xs font-semibold ${open ? 'ml-auto' : 'absolute right-1.5 top-0.5'} ${active ? 'text-white' : id === 'quests' ? 'text-amber-300' : 'text-cyan-300'}`}>
+                    {count > 99 ? '99+' : count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+          {index === 2 && !isPro && (
+            <button onClick={onPro} title="HypeDrop Pro" className={`mt-2 ${row} bg-amber-300/15 text-amber-300 hover:bg-amber-300/25`}>
+              <Zap size={19} strokeWidth={1.8} className="flex-shrink-0" />
+              {open && <span>Get Pro</span>}
+            </button>
+          )}
+        </div>
+      ))}
+    </nav>
+  );
+}

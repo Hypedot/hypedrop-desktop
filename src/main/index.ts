@@ -213,7 +213,7 @@ function createOverlayWindow() {
       body {
         margin: 0;
         background: rgba(12, 14, 18, 0.88);
-        border: 1px solid rgba(255, 70, 85, 0.5);
+        border: 1px solid rgba(255, 255, 255, 0.14);
         border-radius: 999px;
         color: #fff;
         font-family: system-ui, sans-serif;
@@ -226,7 +226,7 @@ function createOverlayWindow() {
         user-select: none;
       }
       .logo { width: 22px; height: 22px; border-radius: 6px; object-fit: contain; }
-      .dot { width: 8px; height: 8px; background: #ff4655; border-radius: 50%; animation: pulse 1.5s infinite; }
+      .dot { width: 8px; height: 8px; background: #FF4D5E; border-radius: 50%; animation: pulse 1.5s infinite; }
       @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.3; } 100% { opacity: 1; } }
     </style>
     <img class="logo" src="data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect rx='14' width='64' height='64' fill='%2306121b'/%3E%3Ccircle cx='32' cy='32' r='20' fill='none' stroke='%2306b6d4' stroke-width='7'/%3E%3Ccircle cx='32' cy='32' r='7' fill='%2310b981'/%3E%3C/svg%3E" />
@@ -354,7 +354,7 @@ function createSplash() {
     alwaysOnTop: true,
     resizable: false,
     skipTaskbar: true,
-    backgroundColor: '#080a0f',
+    backgroundColor: '#040A26',
     webPreferences: { nodeIntegration: true, contextIsolation: false }
   });
   splash.on('closed', () => { if (splashWindow === splash) splashWindow = null; });
@@ -385,7 +385,7 @@ function createWindow() {
       // Recording, the mic gate and streaming must keep full speed while a game covers the window.
       backgroundThrottling: false
     },
-    backgroundColor: '#0D0E12',
+    backgroundColor: '#040A26',
     icon: appIcon
   });
   mainWindow.setMenuBarVisibility(false);
@@ -788,7 +788,7 @@ function createWindow() {
           body {
             margin: 0;
             background: rgba(12, 14, 18, 0.92);
-            border: 1px solid rgba(0, 255, 200, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.14);
             border-radius: 999px;
             color: #fff;
             font-family: system-ui, sans-serif;
@@ -800,11 +800,10 @@ function createWindow() {
             font-weight: 600;
             gap: 8px;
             user-select: none;
-            box-shadow: 0 0 15px rgba(0, 255, 200, 0.3);
           }
-          .badge { color: #00ffc8; }
+          .badge { color: #EAEEFF; }
         </style>
-        <div>⚡ <span class="badge">REPLAY SAVED (${seconds}s)</span></div>
+        <div><span class="badge">Last ${seconds} seconds saved</span></div>
         `)}`).catch(err => console.error('[Main] Failed to load replay overlay:', err));
 
         toastTimeout = setTimeout(() => {

@@ -23,24 +23,24 @@ export default function UsernameEditor({ userId, username }: { userId: string; u
   }
 
   return (
-    <form onSubmit={submit} className="w-full pt-3 border-t border-[#2D3039]">
-      <label className="block text-xs text-[#A1A4B0] mb-1">Username ({USERNAME_HELP})</label>
+    <form onSubmit={submit} className="w-full pt-3 border-t border-line">
+      <label className="block text-xs text-soft mb-1">Username ({USERNAME_HELP})</label>
       <div className="flex gap-2">
         <input
           value={value}
           onChange={e => { setValue(e.target.value); setResult(null); }}
           maxLength={20}
-          className="flex-1 min-w-0 bg-[#0D0E12] border border-[#2D3039] rounded-lg p-2 text-sm text-white"
+          className="flex-1 min-w-0 bg-well border border-line rounded-lg p-2 text-sm text-white"
         />
         <button
           type="submit"
           disabled={saving || !value.trim() || value.trim() === username}
-          className="px-3 rounded-lg bg-cyan-600 text-xs font-bold disabled:opacity-50"
+          className="px-3 rounded-lg bg-ice text-ink text-xs font-bold disabled:opacity-50"
         >
           {saving ? 'Saving...' : 'Save'}
         </button>
       </div>
-      {result && <p className={`mt-2 text-xs ${result.ok ? 'text-emerald-400' : 'text-[#FF4655]'}`}>{result.message}</p>}
+      {result && <p className={`mt-2 text-xs ${result.ok ? 'text-emerald-400' : 'text-signal'}`}>{result.message}</p>}
     </form>
   );
 }
