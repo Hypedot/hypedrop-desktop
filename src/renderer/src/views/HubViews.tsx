@@ -2,7 +2,7 @@ import React from 'react';
 import { Camera, Gamepad2, Info, Keyboard } from 'lucide-react';
 
 export default function HubViews({ ctx }: { ctx: any }) {
-  const { capture, text,  activeView, setActiveView } = ctx;
+  const { text,  activeView, setActiveView } = ctx;
 
   const views = [
     { id: 'capture', label: 'Capture', icon: Camera },
