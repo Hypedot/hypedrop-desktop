@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { X, Scissors, Play, Check } from 'lucide-react';
+import { fileUrl } from '../lib/fileUrl';
 
 interface ClipTrimmerProps {
   clip: { id: string; title: string; filePath: string; durationSec?: number };
@@ -89,7 +90,7 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed }: ClipTrimmerPro
           <div className="aspect-video bg-black rounded-xl overflow-hidden relative border border-[#1A1C23]">
             <video
               ref={videoRef}
-              src={`file://${clip.filePath}`}
+              src={fileUrl(clip.filePath)}
               controls
               className="w-full h-full object-contain"
             />

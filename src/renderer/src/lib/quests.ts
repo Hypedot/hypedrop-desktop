@@ -155,7 +155,7 @@ export async function loadQuestsShop(userId: string): Promise<QuestsShopData> {
   return {
     quests,
     rewards,
-    unclaimedCount: quests.filter(quest => quest.completed && !quest.claimed).length
+    unclaimedCount: quests.filter((quest: QuestProgress) => quest.completed && !quest.claimed).length
   };
 }
 

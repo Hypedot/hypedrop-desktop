@@ -17,14 +17,29 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getDiskSpace: () => ipcRenderer.invoke('get-disk-space'),
   setClippingActive: (active: boolean) => ipcRenderer.send('clipping:set-active', active),
   startLiveRecording: (title: string) => ipcRenderer.invoke('live-recording:start', { title }),
-  writeLiveRecordingChunk: (bytes: number[]) => ipcRenderer.send('live-recording:chunk', bytes),
+  writeLiveRecordingChunk: (bytes: Uint8Array) => ipcRenderer.send('live-recording:chunk', bytes),
   stopLiveRecording: () => ipcRenderer.invoke('live-recording:stop'),
   saveLiveRecording: (data: any) => ipcRenderer.invoke('live-recording:save', data),
   discardLiveRecording: (tempPath: string) => ipcRenderer.invoke('live-recording:discard', tempPath),
   cancelLiveSave: (tempPath: string) => ipcRenderer.invoke('live-recording:cancel-save', tempPath),
   compressVideo: (data: any) => ipcRenderer.invoke('compress-video', data),
+  openCaptureFile: () => ipcRenderer.invoke('capture-file:open'),
+  writeCaptureFile: (id: string, bytes: Uint8Array) => ipcRenderer.invoke('capture-file:write', { id, bytes }),
+  closeCaptureFile: (id: string, discard = false) => ipcRenderer.invoke('capture-file:close', { id, discard }),
+  setLiveActive: (active: boolean) => ipcRenderer.send('live:set-active', active),
+  getHotkeys: () => ipcRenderer.invoke('hotkeys:get'),
+  setHotkey: (action: 'record' | 'replay', accelerator: string) => ipcRenderer.invoke('hotkeys:set', { action, accelerator }),
+  onBeforeQuit: (callback: () => Promise<void>) => {
+    const handler = () => { void callback().catch(() => {}).then(() => ipcRenderer.send('app:quit-ready')); };
+    ipcRenderer.on('app:before-quit', handler);
+    return () => ipcRenderer.removeListener('app:before-quit', handler);
+  },
   saveVideo: (data: any) => ipcRenderer.invoke('save-video', data),
-  onRecordingStatus: (callback: (isRecording: boolean) => void) => ipcRenderer.on('recording-status', (_, data) => callback(data)),
+  onRecordingStatus: (callback: (isRecording: boolean) => void) => {
+    const handler = (_: any, data: boolean) => callback(data);
+    ipcRenderer.on('recording-status', handler);
+    return () => ipcRenderer.removeListener('recording-status', handler);
+  },
   checkForUpdates: () => ipcRenderer.invoke('updater:check'),
   downloadUpdate: () => ipcRenderer.invoke('updater:download'),
   installUpdate: () => ipcRenderer.send('updater:install'),

@@ -27,8 +27,6 @@ export async function requestMicrophone(settings?: Partial<AudioSettings>): Prom
 export function createLiveMixer(capture: MediaStream, mic: MediaStream | null, settings?: AudioSettings) {
   const context = new AudioContext();
   const destination = context.createMediaStreamDestination();
-  const micDestination = context.createMediaStreamDestination();
-  const systemDestination = context.createMediaStreamDestination();
   const addInput = (tracks: MediaStreamTrack[], target = destination, volume = 1) => {
     const gain = context.createGain();
     gain.gain.value = volume;
@@ -41,30 +39,30 @@ export function createLiveMixer(capture: MediaStream, mic: MediaStream | null, s
   };
   const gameEnabled = settings?.enabledSources.game !== false;
   const micEnabled = settings?.enabledSources.microphone !== false;
-  const streamLevel = (settings?.levels.game ?? 100) / 100;
-  const micLevel = (settings?.levels.microphone ?? 50) / 100;
+  let streamMuted = false;
+  let streamLevel = (settings?.levels.game ?? 100) / 100;
+  let micLevel = (settings?.levels.microphone ?? 50) / 100;
   const streamGain = addInput(gameEnabled ? capture.getAudioTracks() : [], destination, streamLevel);
   const micGain = addInput(micEnabled ? mic?.getAudioTracks() ?? [] : [], destination, micLevel);
-  if (settings?.separateTracks) {
-    addInput(gameEnabled ? capture.getAudioTracks() : [], systemDestination, streamLevel);
-    addInput(micEnabled ? mic?.getAudioTracks() ?? [] : [], micDestination, micLevel);
-  }
   void context.resume();
   const stream = new MediaStream([...capture.getVideoTracks(), ...destination.stream.getAudioTracks()]);
-  const recordingStream = settings?.separateTracks
-    ? new MediaStream([
-        ...capture.getVideoTracks(),
-        ...systemDestination.stream.getAudioTracks(),
-        ...micDestination.stream.getAudioTracks()
-      ])
-    : stream;
+  // MediaRecorder keeps only the first audio track, so recordings must use the mixed one
+  // or the microphone is lost. The mix also respects mute and push-to-talk.
+  const recordingStream = stream;
   let pttPressed = !settings?.pushToTalk;
+  let micMuted = false;
   let noiseGateOpen = true;
   const applyMicLevel = () => {
-    micGain.gain.setTargetAtTime(micEnabled && pttPressed && noiseGateOpen ? micLevel : 0, context.currentTime, 0.015);
+    micGain.gain.setTargetAtTime(micEnabled && !micMuted && pttPressed && noiseGateOpen ? micLevel : 0, context.currentTime, 0.015);
   };
   applyMicLevel();
-  let meterFrame = 0;
+  const applyStreamLevel = () => {
+    streamGain.gain.setTargetAtTime(streamMuted ? 0 : streamLevel, context.currentTime, 0.015);
+  };
+  // A timer, not requestAnimationFrame: animation frames stop while the window is hidden behind a game,
+  // which froze the gate and could leave the microphone silent for the whole recording.
+  let gateTimer = 0;
+  let lastLoudAt = 0;
   if (mic?.getAudioTracks().length && settings?.noiseSuppression) {
     const meterSource = context.createMediaStreamSource(mic);
     const analyser = context.createAnalyser();
@@ -77,20 +75,32 @@ export function createLiveMixer(capture: MediaStream, mic: MediaStream | null, s
         const normalized = (value - 128) / 128;
         return sum + normalized * normalized;
       }, 0) / samples.length);
-      noiseGateOpen = rms * 100 >= (settings.noiseThreshold || 0);
+      if (rms * 100 >= (settings.noiseThreshold || 0)) lastLoudAt = performance.now();
+      // Stay open briefly after speech so word endings are not cut off.
+      const open = performance.now() - lastLoudAt < 300;
+      if (open === noiseGateOpen) return;
+      noiseGateOpen = open;
       applyMicLevel();
-      meterFrame = requestAnimationFrame(sample);
     };
-    meterFrame = requestAnimationFrame(sample);
+    gateTimer = window.setInterval(sample, 30);
   }
 
   return {
     stream,
     recordingStream,
     context,
-    setStreamMuted(muted: boolean) { streamGain.gain.setTargetAtTime(muted ? 0 : streamLevel, context.currentTime, 0.015); },
+    setStreamMuted(muted: boolean) {
+      streamMuted = muted;
+      applyStreamLevel();
+    },
+    setLevels(game: number, microphone: number) {
+      streamLevel = game / 100;
+      micLevel = microphone / 100;
+      applyStreamLevel();
+      applyMicLevel();
+    },
     setMicMuted(muted: boolean) {
-      pttPressed = !muted;
+      micMuted = muted;
       applyMicLevel();
     },
     setPushToTalkPressed(pressed: boolean) {
@@ -98,7 +108,7 @@ export function createLiveMixer(capture: MediaStream, mic: MediaStream | null, s
       applyMicLevel();
     },
     close() {
-      cancelAnimationFrame(meterFrame);
+      window.clearInterval(gateTimer);
       [capture, mic, stream, recordingStream].forEach(source => source?.getTracks().forEach(track => track.stop()));
       void context.close();
     }

@@ -10,8 +10,11 @@ import ViewerContextMenu from '../components/ViewerContextMenu';
 
 export default function LiveStudioView({ ctx }: { ctx: any }) {
   const {
+    micAvailable, hotkeys, streamMuted, micMuted, toggleStreamMute, toggleMicMute, saveLiveClipSnapshot, setActiveView, audioLevels, setLiveLevel,
     activeView, watchingStream, activeLiveStreams, liveTab, setLiveTab, isBroadcasting, streamMode, setStreamMode, startBroadcast, endBroadcast, isStartingStream, session, liveTitle, setLiveTitle, selectedSource, setSelectedSource, selectedSourceRef, refreshCaptureSources, sources, hotSwapCaptureSource, liveGame, setLiveGame, livePrivacy, setLivePrivacy, livePassword, setLivePassword, streamQuality, setStreamQuality, liveUsername, setSuccessBanner, showLawsModal, setShowLawsModal, showChecklist, setShowChecklist, livePreviewRef, watchUrlInput, setWatchUrlInput, watchQueue, playWatchUrlNow, addWatchQueueItem, advanceWatchQueue, watchSourceMode, changeWatchSourceMode, allowViewerLinks, setAllowViewerLinks, broadcastPlayback, emitWatchReaction, renderLiveChat, hostChatMessages, liveHostChatChannelRef, setHostChatMessages, sendLiveChat, liveWatchVideoRef, watchedStreamMuted, toggleWatchedStreamMute, watchedStreamVolume, changewatchedStreamVolume, leaveWatchingStream, liveChatMessages, liveViewerChannelRef, setLiveChatMessages, follow, openSignIn, openCreatorProfile, joinWatchingStream, unlockedPrivateStream, privateWatchPassword, setPrivateWatchPassword, privateWatchError, unlockPrivateStream, errorBanner, successBanner, broadcastHealth, supabase, isGuest, stopWatching, livePeerRef, liveChatChannelRef, setWatchReaction, watchReaction, submitViewerWatchUrl, watchStream, creatorProfile, setPendingPrivateStream, pendingPrivateStream, postStreamRecording, formatLiveElapsed, isPro, isModerator, formData, setSettingsTab, nameAuraStyle, profileProgress, proPassTimeLeft, profileTab, setProfileTab, profileAccent, setProfileAccent, detectedGame, featuredGame, setFeaturedGame, featuredGames, libraryData, totalCaptureSeconds, setLibrarySearch
   } = ctx;
+
+  const watchLink = `https://hyped-rob-run-tracker.pages.dev/live/?user=${encodeURIComponent(liveUsername || '')}`;
 
   return (
     <>
@@ -89,7 +92,7 @@ export default function LiveStudioView({ ctx }: { ctx: any }) {
                       onMouseDown={() => void refreshCaptureSources()}
                       onFocus={() => void refreshCaptureSources()}
                       onChange={e => {
-                        const source = sources.find(s => s.id === e.target.value);
+                        const source = sources.find((s: any) => s.id === e.target.value);
                         if (source) {
                           setSelectedSource(source);
                           selectedSourceRef.current = source;
@@ -99,7 +102,7 @@ export default function LiveStudioView({ ctx }: { ctx: any }) {
                       }}
                       className="bg-[#0D0E12] border border-[#2D3039] rounded-lg px-3 py-2 text-xs text-white"
                     >
-                      {sources.map(source => <option key={source.id} value={source.id}>{source.name}</option>)}
+                      {sources.map((source: any) => <option key={source.id} value={source.id}>{source.name}</option>)}
                     </select>
                     <div className="flex items-center gap-1 p-1 bg-[#0D0E12] border border-[#2D3039] rounded-lg">
                       {([
@@ -155,7 +158,7 @@ export default function LiveStudioView({ ctx }: { ctx: any }) {
                     </div>
                     <button
                       onClick={() => {
-                        const link = 'https://pages.dev' + encodeURIComponent(liveUsername);
+                        const link = watchLink;
                         navigator.clipboard.writeText(link);
                         setSuccessBanner('Watch link copied!');
                         setTimeout(() => setSuccessBanner(null), 2500);
@@ -165,7 +168,7 @@ export default function LiveStudioView({ ctx }: { ctx: any }) {
                       Copy Link
                     </button>
                     <button
-                      onClick={() => window.electronAPI.openExternal('https://pages.dev' + encodeURIComponent(liveUsername))}
+                      onClick={() => window.electronAPI.openExternal?.(watchLink)}
                       className="px-2.5 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-[11px] font-semibold"
                     >
                       Open Link
@@ -190,7 +193,7 @@ export default function LiveStudioView({ ctx }: { ctx: any }) {
                   <div className="flex flex-col xl:flex-row gap-4 items-start">
                     {showChecklist && (
                       <div className="w-full xl:w-64 shrink-0">
-                        <PreFlightChecklist onClose={() => setShowChecklist(false)} />
+                        <PreFlightChecklist hasSource={!!selectedSource} isLive={isBroadcasting} micLive={micAvailable} onClose={() => setShowChecklist(false)} />
                       </div>
                     )}
 
@@ -244,7 +247,23 @@ export default function LiveStudioView({ ctx }: { ctx: any }) {
 
                   {isBroadcasting && (
                     <div className="fixed bottom-0 left-16 right-0 h-16 z-40">
-                      <BroadcastDock onGoLive={() => setShowLawsModal(true)} />
+                      <BroadcastDock
+                        isBroadcasting={isBroadcasting}
+                        streamMuted={streamMuted}
+                        micMuted={micMuted}
+                        streamLevel={audioLevels.game}
+                        micLevel={audioLevels.microphone}
+                        onStreamLevel={level => setLiveLevel('game', level)}
+                        onMicLevel={level => setLiveLevel('microphone', level)}
+                        clipKey={hotkeys.record}
+                        onGoLive={() => setShowLawsModal(true)}
+                        onEndStream={endBroadcast}
+                        onToggleStreamMute={toggleStreamMute}
+                        onToggleMicMute={toggleMicMute}
+                        onToggleChecklist={() => setShowChecklist((shown: boolean) => !shown)}
+                        onSaveClip={saveLiveClipSnapshot}
+                        onOpenSettings={() => setActiveView('settings')}
+                      />
                     </div>
                   )}
 
@@ -365,7 +384,7 @@ export default function LiveStudioView({ ctx }: { ctx: any }) {
                     <>
                       {activeLiveStreams.length > 0 ? (
                         <div className="grid grid-cols-3 gap-4">
-                          {activeLiveStreams.map(stream => (
+                          {activeLiveStreams.map((stream: any) => (
                             <button
                               key={stream.user_id}
                               onClick={() => watchStream(stream)}

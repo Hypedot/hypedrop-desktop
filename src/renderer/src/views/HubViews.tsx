@@ -13,7 +13,9 @@ export default function HubViews({ ctx }: { ctx: any }) {
     isRecording,
     isGuest,
     isPro,
-    setCompressedVideo,
+    openInPublisher,
+    hotkeys,
+    latestRelease,
     statusMessage,
     errorBanner,
     setErrorBanner,
@@ -90,9 +92,9 @@ export default function HubViews({ ctx }: { ctx: any }) {
               <div className="p-4 rounded-lg bg-gray-900">
                 {errorBanner && <div className="bg-red-900 text-white p-2 rounded mb-2">{errorBanner}</div>}
                 {successBanner && <div className="bg-emerald-900 text-white p-2 rounded mb-2">{successBanner}</div>}
-                <p className="mb-4">Status: {isRecording ? "RECORDING (F8 to Stop)" : (statusMessage || "READY (F8 to Start)")}</p>
+                <p className="mb-4">Status: {isRecording ? `RECORDING (${hotkeys.record} to stop)` : (statusMessage || `READY (${hotkeys.record} to start)`)}</p>
                 <button onClick={toggleRecording} className={isRecording ? "bg-red-600 px-4 py-2 rounded" : "bg-blue-600 px-4 py-2 rounded"}>
-                  {isRecording ? "Stop Recording (F8)" : "Start Recording"}
+                  {isRecording ? `Stop Recording (${hotkeys.record})` : "Start Recording"}
                 </button>
                 <div className="mt-4 flex items-center gap-2">
                   <span className="text-xs font-semibold text-gray-400 mr-1">Capture quality</span>
@@ -115,7 +117,7 @@ export default function HubViews({ ctx }: { ctx: any }) {
               <div className="p-4 rounded-lg bg-gray-900 mt-4 border border-gray-800">
                 <div className="flex items-center justify-between mb-3">
                   <div className="flex items-center gap-2">
-                  {filteredClips.map(clip => (
+                  {filteredClips.map((clip: any) => (
                     <div key={clip.id} className="h-full min-w-0 bg-[#1A1C23] border border-[#2D3039] rounded-xl overflow-hidden p-3 flex flex-col gap-2">
                       <div className="aspect-video bg-black rounded-lg overflow-hidden relative group">
                         <ClipThumbnail filePath={clip.filePath} />
@@ -131,7 +133,7 @@ export default function HubViews({ ctx }: { ctx: any }) {
                         <button onClick={() => setTrimmingClip(clip)} className="px-2.5 py-1.5 bg-[#252832] hover:bg-[#2D3039] rounded-lg text-xs font-medium transition-colors flex items-center gap-1 text-cyan-400" title="Trim Clip">
                           <Scissors size={14} /><span>Trim</span>
                         </button>
-                        <button onClick={() => { setCompressedVideo({ path: clip.filePath, size: clip.size || 0, libraryId: clip.id }); setActiveView('capture'); }} className="flex-1 py-1.5 bg-[#252832] hover:bg-[#2D3039] rounded-lg text-xs font-medium transition-colors">Studio</button>
+                        <button onClick={() => { openInPublisher({ path: clip.filePath, size: clip.size || 0, libraryId: clip.id, publishedUrl: clip.publishedUrl }, clip.title); setActiveView('capture'); }} className="flex-1 py-1.5 bg-[#252832] hover:bg-[#2D3039] rounded-lg text-xs font-medium transition-colors">Studio</button>
                         {clip.publishedUrl && (
                           <button
                             onClick={() => {
@@ -190,7 +192,7 @@ export default function HubViews({ ctx }: { ctx: any }) {
                     disabled={!replayEnabled || replayBufferedSec === 0}
                     className={`px-4 py-2 rounded text-sm font-semibold flex items-center gap-2 ${replayEnabled && replayBufferedSec > 0 ? 'bg-cyan-600 hover:bg-cyan-500 text-white shadow-[0_0_12px_rgba(0,255,200,0.3)]' : 'bg-gray-800 text-gray-500 cursor-not-allowed'}`}
                   >
-                    <span>⚡ Save Last {replayDurationSec}s [F9]</span>
+                    <span>⚡ Save Last {replayDurationSec}s [{hotkeys.replay}]</span>
                   </button>
                 </div>
               </div>
@@ -217,7 +219,7 @@ export default function HubViews({ ctx }: { ctx: any }) {
                   </select>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4">
-                  {libraryVisibleClips.map(clip => (
+                  {libraryVisibleClips.map((clip: any) => (
                     <div key={clip.id} className="h-full min-w-0 bg-[#1A1C23] border border-[#2D3039] rounded-xl overflow-hidden p-3 flex flex-col gap-2">
                       <div className="aspect-video bg-black rounded-lg overflow-hidden relative group">
                         <ClipThumbnail filePath={clip.filePath} />
@@ -236,7 +238,7 @@ export default function HubViews({ ctx }: { ctx: any }) {
                         <button onClick={() => setTrimmingClip(clip)} className="p-1.5 bg-[#252832] hover:bg-[#2D3039] rounded-lg text-cyan-400 transition-colors" title="Trim Clip">
                           <Scissors size={16} />
                         </button>
-                        <button onClick={() => { setCompressedVideo({ path: clip.filePath, size: clip.size || 0, libraryId: clip.id }); setActiveView('capture'); }} className="flex-1 py-1.5 bg-[#252832] hover:bg-[#2D3039] rounded-lg text-xs font-medium transition-colors flex items-center justify-center gap-1.5">
+                        <button onClick={() => { openInPublisher({ path: clip.filePath, size: clip.size || 0, libraryId: clip.id, publishedUrl: clip.publishedUrl }, clip.title); setActiveView('capture'); }} className="flex-1 py-1.5 bg-[#252832] hover:bg-[#2D3039] rounded-lg text-xs font-medium transition-colors flex items-center justify-center gap-1.5">
                           <Sparkles size={14} /><span>Open in Studio</span>
                         </button>
                         <button
@@ -278,7 +280,7 @@ export default function HubViews({ ctx }: { ctx: any }) {
                   <div className="flex gap-2">
                     <button onClick={() => { setActiveView('live'); setLiveTab('broadcast'); setStreamMode('stream'); }} className="rounded-lg bg-[#FF4655] px-3 py-2 text-xs font-bold">Go Live</button>
                     <button onClick={() => { setActiveView('live'); setLiveTab('broadcast'); setStreamMode('watch_together'); }} className="rounded-lg bg-violet-600 px-3 py-2 text-xs font-bold">Watch Together</button>
-                    <button onClick={() => { setActiveView('capture'); toggleRecording(); }} className="rounded-lg border border-[#2D3039] bg-[#252832] px-3 py-2 text-xs font-bold">{isRecording ? 'Stop Clip' : 'Record Clip'} <kbd className="ml-1 text-[9px] text-cyan-300">F8</kbd></button>
+                    <button onClick={() => { setActiveView('capture'); toggleRecording(); }} className="rounded-lg border border-[#2D3039] bg-[#252832] px-3 py-2 text-xs font-bold">{isRecording ? 'Stop Clip' : 'Record Clip'} <kbd className="ml-1 text-[9px] text-cyan-300">{hotkeys.record}</kbd></button>
                   </div>
                 </div>
                 {!isPro && (
@@ -293,7 +295,7 @@ export default function HubViews({ ctx }: { ctx: any }) {
                 <div>
                   <h3 className="text-sm font-semibold mb-3">Trending Games</h3>
                   <div className="flex gap-2 overflow-x-auto pb-2">
-                    {['ROB RUN', 'Roblox', 'VALORANT', 'Minecraft', 'Counter-Strike 2', 'Fortnite'].map(game => (
+                    {['ROB RUN', 'Roblox', 'VALORANT', 'Minecraft', 'Counter-Strike 2', 'Fortnite'].map((game: any) => (
                       <button key={game} onClick={() => { setFeaturedGame(game); setActiveView('games'); }} className="px-4 py-2 rounded-full bg-[#1A1C23] border border-[#2D3039] text-xs text-[#A1A4B0] hover:border-cyan-500/50 hover:text-cyan-300 whitespace-nowrap">{game}</button>
                     ))}
                   </div>
@@ -301,7 +303,7 @@ export default function HubViews({ ctx }: { ctx: any }) {
                 <div>
                   <h3 className="text-sm font-semibold mb-3">Latest Local Clips</h3>
                   <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4">
-                    {filteredClips.slice(0, 6).map(clip => (
+                    {filteredClips.slice(0, 6).map((clip: any) => (
                       <div key={clip.id} className="h-full min-w-0 bg-[#1A1C23] border border-[#2D3039] rounded-xl overflow-hidden p-3">
                         <div className="aspect-video bg-black rounded-lg overflow-hidden relative">
                           <ClipThumbnail filePath={clip.filePath} />
@@ -332,7 +334,7 @@ export default function HubViews({ ctx }: { ctx: any }) {
                   <h3 className="text-sm font-semibold">Clip Recap</h3>
                   <p className="text-3xl font-black mt-3">{libraryData.clips.length}</p>
                   <p className="text-xs text-[#A1A4B0]">total clips · {formatDuration(totalCaptureSeconds)}</p>
-                  <button onClick={() => setActiveView('capture')} className="mt-4 w-full py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-xs font-bold">Start Recording [F8]</button>
+                  <button onClick={() => setActiveView('capture')} className="mt-4 w-full py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-xs font-bold">Start Recording [{hotkeys.record}]</button>
                 </div>
               </aside>
             </div>
@@ -353,11 +355,11 @@ export default function HubViews({ ctx }: { ctx: any }) {
               <div>
                 <h3 className="text-sm font-semibold mb-3">Supported Games Grid</h3>
                 <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3">
-                  {featuredGames.map(game => (
+                  {featuredGames.map((game: any) => (
                     <button key={game} onClick={() => setFeaturedGame(game)} className={`p-4 rounded-xl border text-left transition-all ${featuredGame === game ? 'border-cyan-500 bg-cyan-500/10' : 'border-[#2D3039] bg-[#1A1C23] hover:border-cyan-500/40'}`}>
                       <Gamepad2 size={20} className={featuredGame === game ? 'text-cyan-400' : 'text-[#5E626F]'} />
                       <p className="mt-3 text-xs font-semibold">{game}</p>
-                      <p className="text-[10px] text-[#5E626F]">{libraryData.clips.filter(c => String(c.title).toLowerCase().includes(game.toLowerCase())).length} local clips</p>
+                      <p className="text-[10px] text-[#5E626F]">{libraryData.clips.filter((c: any) => String(c.title).toLowerCase().includes(game.toLowerCase())).length} local clips</p>
                     </button>
                   ))}
                 </div>
@@ -384,9 +386,9 @@ export default function HubViews({ ctx }: { ctx: any }) {
               </div>
               <div className={`grid gap-4 ${streamMode === 'watch_together' ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-2'}`}>
                 {challengeMilestones
-                  .filter(item => !challengeSearch || item.title.toLowerCase().includes(challengeSearch.toLowerCase()))
-                  .filter(item => challengeFilter === 'All' || (challengeFilter === 'Completed' ? item.completed : !item.completed))
-                  .map(item => (
+                  .filter((item: any) => !challengeSearch || item.title.toLowerCase().includes(challengeSearch.toLowerCase()))
+                  .filter((item: any) => challengeFilter === 'All' || (challengeFilter === 'Completed' ? item.completed : !item.completed))
+                  .map((item: any) => (
                     <div key={item.title} className="p-5 bg-[#1A1C23] border border-[#2D3039] rounded-xl">
                       <div className="flex items-center justify-between">
                         <h3 className="text-sm font-semibold">{item.title}</h3>
@@ -459,13 +461,13 @@ export default function HubViews({ ctx }: { ctx: any }) {
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4">
                 <div className="p-5 bg-[#1A1C23] border border-[#2D3039] rounded-xl">
                   <h3 className="text-sm font-semibold">Published Clips</h3>
-                  <p className="text-3xl font-black mt-3">{libraryData.clips.filter(c => c.publishedUrl).length}</p>
+                  <p className="text-3xl font-black mt-3">{libraryData.clips.filter((c: any) => c.publishedUrl).length}</p>
                   <p className="text-xs text-[#5E626F]">Shared to the HypeDrop Hub</p>
                 </div>
                 <div className="p-5 bg-[#1A1C23] border border-[#2D3039] rounded-xl">
                   <h3 className="text-sm font-semibold">Unlocked Badges</h3>
                   <div className="flex flex-wrap gap-2 mt-3">
-                    {challengeMilestones.filter(c => c.completed).map(c => <span key={c.title} className="px-2 py-1 rounded-full bg-amber-500/15 text-amber-300 text-[9px]">{c.title}</span>)}
+                    {challengeMilestones.filter((c: any) => c.completed).map((c: any) => <span key={c.title} className="px-2 py-1 rounded-full bg-amber-500/15 text-amber-300 text-[9px]">{c.title}</span>)}
                   </div>
                   <p className="text-xs text-[#5E626F] mt-3">{libraryData.clips.length} clips · {formatDuration(totalCaptureSeconds)} captured</p>
                 </div>
@@ -483,21 +485,21 @@ export default function HubViews({ ctx }: { ctx: any }) {
               <div className="space-y-5">
                 <div className="p-5 bg-gradient-to-r from-cyan-500/10 to-[#1A1C23] border border-cyan-500/30 rounded-xl">
                   <p className="text-[10px] font-bold tracking-widest text-cyan-400">WHAT'S NEW</p>
-                  <h2 className="text-xl font-bold mt-2">HypeDrop v1.4.2</h2>
-                  <p className="text-xs text-[#A1A4B0] mt-2">A unified clip platform with Discover, Games, Challenges, Creator Profiles, and faster diagnostics.</p>
+                  <h2 className="text-xl font-bold mt-2">{latestRelease.title}</h2>
+                  <p className="text-xs text-[#A1A4B0] mt-2">{latestRelease.highlights.join('. ')}.</p>
                   <p className="text-xs text-[#5E626F] mt-3">Current Version: v{appVersion}</p>
                   <button onClick={async () => { try { await window.electronAPI?.checkForUpdates?.(); } catch (e) { console.error(e); } }} className="mt-4 px-4 py-2 rounded-lg bg-cyan-600 text-xs font-bold">Check for Updates</button>
                 </div>
                 <div className="p-5 bg-[#1A1C23] border border-[#2D3039] rounded-xl">
                   <h3 className="text-sm font-semibold">Help & Support</h3>
                   <div className="mt-4 space-y-2">
-                    <details className="p-3 bg-[#0D0E12] rounded-lg"><summary className="text-xs cursor-pointer">F8 / F9 hotkeys</summary><p className="text-[11px] text-[#5E626F] mt-2">F8 toggles recording. F9 saves the instant replay buffer.</p></details>
+                    <details className="p-3 bg-[#0D0E12] rounded-lg"><summary className="text-xs cursor-pointer">{hotkeys.record} / {hotkeys.replay} hotkeys</summary><p className="text-[11px] text-[#5E626F] mt-2">{hotkeys.record} toggles recording. {hotkeys.replay} saves the instant replay buffer. Change them in Settings → Keybinds.</p></details>
                     <details className="p-3 bg-[#0D0E12] rounded-lg"><summary className="text-xs cursor-pointer">Auto-game capture</summary><p className="text-[11px] text-[#5E626F] mt-2">Enable it in Settings to match the detected game window before screen fallback.</p></details>
                     <details className="p-3 bg-[#0D0E12] rounded-lg"><summary className="text-xs cursor-pointer">Local clip storage</summary><p className="text-[11px] text-[#5E626F] mt-2">Captured clips stay in your local library until you publish them.</p></details>
                     <details className="p-3 bg-[#0D0E12] rounded-lg"><summary className="text-xs cursor-pointer">Troubleshooting & FAQ</summary><div className="mt-2 space-y-2 text-[11px] text-[#5E626F]"><p><strong className="text-[#A1A4B0]">Black screen or flickering capture:</strong> select the exact window or display again, then restart the capture source.</p><p><strong className="text-[#A1A4B0]">No audio or quiet mic in clips:</strong> enable System/Game Audio, allow microphone access, and lower any duplicate mic mute.</p><p><strong className="text-[#A1A4B0]">Game window not detected:</strong> open the game before HypeDrop refreshes sources and use Capture Source to pick it explicitly.</p><p><strong className="text-[#A1A4B0]">Where clips are stored:</strong> open Clip Settings → Storage Location. Uninstall keeps Clips and app data by default.</p></div></details>
                   </div>
                   <div className="flex gap-2 mt-4">
-                    <a href="https://discord.com" target="_blank" rel="noreferrer" className="px-3 py-2 rounded-lg bg-[#252832] text-xs">Community Discord</a>
+                    <a href="https://discord.gg/8EQ28EBR2U" target="_blank" rel="noreferrer" className="px-3 py-2 rounded-lg bg-[#252832] text-xs">Community Discord</a>
                     <a href="https://hyped-rob-run-tracker.pages.dev/clips/" target="_blank" rel="noreferrer" className="px-3 py-2 rounded-lg bg-[#252832] text-xs">Web Clip Hub</a>
                   </div>
                 </div>

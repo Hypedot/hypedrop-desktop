@@ -52,23 +52,40 @@ function applyClipsLocation(location?: string) {
   } else {
     CLIPS_DIR = join(app.getPath('userData'), 'clips');
   }
+  try {
+    fs.mkdirSync(CLIPS_DIR, { recursive: true });
+  } catch (err) {
+    // The chosen drive may be unplugged. Use the default folder for now instead of failing to start.
+    console.error('[Main] Clips folder is unavailable, using the default one:', err);
+    CLIPS_DIR = join(app.getPath('userData'), 'clips');
+    fs.mkdirSync(CLIPS_DIR, { recursive: true });
+  }
   LIBRARY_FILE = join(CLIPS_DIR, 'library.json');
-  if (!fs.existsSync(CLIPS_DIR)) fs.mkdirSync(CLIPS_DIR, { recursive: true });
   if (!fs.existsSync(LIBRARY_FILE)) fs.writeFileSync(LIBRARY_FILE, JSON.stringify([]));
 }
 
 applyClipsLocation();
 
-function getLibrary() {
+function readLibraryFile(file: string): any[] | null {
   try {
-    return JSON.parse(fs.readFileSync(LIBRARY_FILE, 'utf-8'));
-  } catch (e) {
-    return [];
+    const data = JSON.parse(fs.readFileSync(file, 'utf-8'));
+    return Array.isArray(data) ? data : null;
+  } catch {
+    return null;
   }
 }
 
+function getLibrary() {
+  // The backup covers a library file damaged by a crash or power cut.
+  return readLibraryFile(LIBRARY_FILE) ?? readLibraryFile(`${LIBRARY_FILE}.bak`) ?? [];
+}
+
 function saveLibrary(data: any) {
-  fs.writeFileSync(LIBRARY_FILE, JSON.stringify(data, null, 2));
+  // Write a new file and swap it in, so an interrupted save can never leave a half-written library.
+  const temp = `${LIBRARY_FILE}.tmp`;
+  fs.writeFileSync(temp, JSON.stringify(data, null, 2));
+  if (readLibraryFile(LIBRARY_FILE)) fs.copyFileSync(LIBRARY_FILE, `${LIBRARY_FILE}.bak`);
+  fs.renameSync(temp, LIBRARY_FILE);
 }
 
 let mainWindow: BrowserWindow;
@@ -167,7 +184,7 @@ function createOverlayWindow() {
     <img class="logo" src="data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect rx='14' width='64' height='64' fill='%2306121b'/%3E%3Ccircle cx='32' cy='32' r='20' fill='none' stroke='%2306b6d4' stroke-width='7'/%3E%3Ccircle cx='32' cy='32' r='7' fill='%2310b981'/%3E%3C/svg%3E" />
     <div class="dot"></div>
     <div id="timer">00:00</div>
-    <div>[F8]</div>
+    <div>[${hotkeys.record}]</div>
     <script>
       let seconds = 0;
       setInterval(() => {
@@ -221,9 +238,84 @@ function restoreMainWindow() {
 }
 
 let isRecording = false;
+let isLive = false;
 let clippingActive = true;
 
+type HotkeyAction = 'record' | 'replay';
+const hotkeys: Record<HotkeyAction, string> = { record: 'F8', replay: 'F9' };
+const takenHotkeys = new Set<HotkeyAction>();
+
+function hotkeyState() {
+  return { ...hotkeys, taken: [...takenHotkeys].map(action => hotkeys[action]) };
+}
+
+function runHotkey(action: HotkeyAction) {
+  if (action === 'record') toggleRecording();
+  else if (clippingActive) mainWindow?.webContents.send('hotkey:save-replay');
+}
+
+/** Returns false when Windows or another program already owns the key. */
+function registerHotkey(action: HotkeyAction, accelerator: string) {
+  try {
+    return globalShortcut.register(accelerator, () => runHotkey(action));
+  } catch {
+    return false;
+  }
+}
+
+function changeHotkey(action: HotkeyAction, accelerator: string) {
+  if (action !== 'record' && action !== 'replay') return { ok: false, ...hotkeyState() };
+  const other: HotkeyAction = action === 'record' ? 'replay' : 'record';
+  if (hotkeys[other] === accelerator) return { ok: false, ...hotkeyState() };
+  const previous = hotkeys[action];
+  if (!takenHotkeys.has(action)) globalShortcut.unregister(previous);
+  if (!registerHotkey(action, accelerator)) {
+    if (!takenHotkeys.has(action)) registerHotkey(action, previous);
+    return { ok: false, ...hotkeyState() };
+  }
+  hotkeys[action] = accelerator;
+  takenHotkeys.delete(action);
+  saveAppSettings({ ...loadAppSettings(), hotkeys });
+  return { ok: true, ...hotkeyState() };
+}
+
+function toggleRecording() {
+  if (!clippingActive || !mainWindow || mainWindow.isDestroyed()) return;
+  if (isLive) {
+    // While live, the record key saves a clip of the stream, so the recording state must not change.
+    mainWindow.webContents.send('recording-status', true);
+    return;
+  }
+  isRecording = !isRecording;
+  if (isRecording) createOverlayWindow(); else closeOverlayWindow();
+  mainWindow.webContents.send('recording-status', isRecording);
+}
+
+function openExternalSafely(target: unknown) {
+  try {
+    const parsed = new URL(String(target));
+    if (['https:', 'http:', 'mailto:'].includes(parsed.protocol)) void shell.openExternal(parsed.href);
+  } catch {}
+}
+
+function createSplash() {
+  const splash = new BrowserWindow({
+    width: 440,
+    height: 180,
+    frame: false,
+    alwaysOnTop: true,
+    resizable: false,
+    skipTaskbar: true,
+    backgroundColor: '#080a0f',
+    webPreferences: { nodeIntegration: true, contextIsolation: false }
+  });
+  splash.on('closed', () => { if (splashWindow === splash) splashWindow = null; });
+  splash.loadFile(path.join(app.getAppPath(), 'src/main/splash.html')).catch(() => splash.destroy());
+  splashWindow = splash;
+}
+
 function createWindow() {
+  createSplash();
   const { width: screenW, height: screenH } = screen.getPrimaryDisplay().workAreaSize;
   mainWindow = new BrowserWindow({
     x: 0,
@@ -241,7 +333,9 @@ function createWindow() {
       preload: join(__dirname, '../preload/index.js'), 
       contextIsolation: true, 
       nodeIntegration: false,
-      webSecurity: false 
+      webSecurity: false,
+      // Recording, the mic gate and streaming must keep full speed while a game covers the window.
+      backgroundThrottling: false
     },
     backgroundColor: '#0D0E12',
     icon: appIcon
@@ -252,28 +346,13 @@ function createWindow() {
     mainWindow.maximize();
     mainWindow.show();
 
-  // Create Splash Window
-  splashWindow = new BrowserWindow({
-    width: 440,
-    height: 180,
-    frame: false,
-    alwaysOnTop: true,
-    resizable: false,
-    backgroundColor: '#080a0f',
-    webPreferences: {
-      nodeIntegration: true,
-      contextIsolation: false
-    }
+    splashWindow?.close();
+    splashWindow = null;
   });
-  splashWindow.loadFile(path.join(app.getAppPath(), 'src/main/splash.html'));
-
-  setTimeout(() => {
-    if (!splashWindow?.isDestroyed()) {
-      splashWindow?.close();
-      splashWindow = null;
-    }
-  }, 1800);
-
+  // Links open in the user's browser, never in an app window that has no address bar.
+  mainWindow.webContents.setWindowOpenHandler(({ url: target }) => {
+    openExternalSafely(target);
+    return { action: 'deny' };
   });
   mainWindow.webContents.on('render-process-gone', (_event, details) => {
     console.error('[Main] Renderer process gone:', details);
@@ -359,6 +438,12 @@ function createWindow() {
           </html>
         `);
       } else if (parsedUrl.pathname === '/token' && req.method === 'POST') {
+        // Only our own callback page may hand over a session, not any website open in the browser.
+        if (req.headers.origin !== 'http://127.0.0.1:54321') {
+          res.writeHead(403);
+          res.end();
+          return;
+        }
         let body = '';
         req.on('data', chunk => { body += chunk; });
         req.on('end', () => {
@@ -366,7 +451,6 @@ function createWindow() {
             const data = JSON.parse(body);
             const fullUrl = data.url || (data.search || data.hash ? `http://127.0.0.1:54321/callback${data.search || ''}${data.hash || ''}` : null);
             if (fullUrl) {
-              console.log('[Main] Sent auth:callback:', fullUrl);
               mainWindow?.webContents.send('auth:callback', fullUrl);
               if (mainWindow) {
                 if (mainWindow.isMinimized()) mainWindow.restore();
@@ -484,15 +568,15 @@ function createWindow() {
     });
   };
 
-  const gotTheLock = app.requestSingleInstanceLock();
-  if (!gotTheLock) {
-    setTimeout(() => {
-      if (app.requestSingleInstanceLock()) startPrimaryInstance();
-      else app.quit();
-    }, 1500);
-  } else {
-    startPrimaryInstance();
-  }
+  // A second copy waits here (after an update the old one may still be closing) and opens no window meanwhile.
+  const isPrimaryInstance = new Promise<boolean>(resolve => {
+    if (app.requestSingleInstanceLock()) return resolve(true);
+    setTimeout(() => resolve(app.requestSingleInstanceLock()), 1500);
+  }).then(primary => {
+    if (primary) startPrimaryInstance();
+    else app.quit();
+    return primary;
+  });
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = true;
 
@@ -527,42 +611,21 @@ function createWindow() {
   ipcMain.handle('updater:check', () => autoUpdater.checkForUpdates().catch(() => null));
   ipcMain.handle('updater:download', () => autoUpdater.downloadUpdate().catch(() => null));
   // Not silent, so Windows shows the installer's progress window; it relaunches HypeDrop when done.
-  ipcMain.on('updater:install', () => {
+  const installUpdate = () => {
+    if (isQuittingForUpdate || isRecording || isLive || hasActiveLiveFfmpeg()) return;
     isQuittingForUpdate = true;
-    if (tray) { tray.destroy(); tray = null; }
-    app.releaseSingleInstanceLock();
     prepareForQuit();
-    const watcher = spawn('cmd.exe', ['/c', `ping 127.0.0.1 -n 5 > nul && start "" "${app.getPath('exe')}"`], {
-      detached: true,
-      stdio: 'ignore',
-      windowsHide: true
-    });
-    watcher.unref();
-    setTimeout(() => {
-      autoUpdater.quitAndInstall(false, true);
-      setTimeout(() => app.exit(0), 100);
-    }, 250);
-  });
-  ipcMain.on('update:install-now', () => {
-    isQuittingForUpdate = true;
-    if (tray) { tray.destroy(); tray = null; }
     app.releaseSingleInstanceLock();
-    prepareForQuit();
-    const watcher = spawn('cmd.exe', ['/c', `ping 127.0.0.1 -n 5 > nul && start "" "${app.getPath('exe')}"`], {
-      detached: true,
-      stdio: 'ignore',
-      windowsHide: true
-    });
-    watcher.unref();
-    setTimeout(() => {
-      autoUpdater.quitAndInstall(false, true);
-      setTimeout(() => app.exit(0), 100);
-    }, 250);
-  });
+    // The installer starts the new version itself. Starting the app here as well would open the old one
+    // while its files are being replaced.
+    autoUpdater.quitAndInstall(false, true);
+    setTimeout(() => app.exit(0), 3000);
+  };
+  ipcMain.on('updater:install', installUpdate);
+  ipcMain.on('update:install-now', installUpdate);
 
-  ipcMain.on('shell:open-external', (_e, url: string) => {
-    shell.openExternal(url);
-  });
+  ipcMain.on('shell:open-external', (_e, url: string) => openExternalSafely(url));
+  ipcMain.on('live:set-active', (_e, active: boolean) => { isLive = !!active; });
 
   ipcMain.handle('video:get-gpus', async () => {
     try {
@@ -588,41 +651,31 @@ function createWindow() {
 
   registerClipUtilsIpc();
 
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
+    if (!(await isPrimaryInstance)) return;
     createWindow();
     tray = new Tray(appIcon);
     const contextMenu = Menu.buildFromTemplate([
       { label: 'Open HypeDrop', click: restoreMainWindow },
-      { label: 'Start / Stop Recording (F8)', click: () => {
-          isRecording = !isRecording;
-          if (isRecording) createOverlayWindow(); else closeOverlayWindow();
-          mainWindow.webContents.send('recording-status', isRecording);
-      }},
+      { label: 'Start / Stop Recording', click: toggleRecording },
       { type: 'separator' },
       { label: 'Quit HypeDrop', click: () => { isQuitting = true; app.quit(); } }
     ]);
-    tray.setToolTip('HypeDrop — Press F8 to Record');
+    tray.setToolTip('HypeDrop');
     tray.setContextMenu(contextMenu);
     tray.on('double-click', restoreMainWindow);
     tray.on('click', restoreMainWindow);
 
     initDiscordRpc(mainWindow);
 
-    globalShortcut.register('F8', () => {
-      if (!clippingActive) return;
-      isRecording = !isRecording;
-      if (isRecording) {
-        createOverlayWindow();
-      } else {
-        closeOverlayWindow();
-      }
-      mainWindow.webContents.send('recording-status', isRecording);
-    });
-
-    globalShortcut.register('F9', () => {
-      if (!clippingActive) return;
-      mainWindow?.webContents.send('hotkey:save-replay');
-    });
+    const savedHotkeys = loadAppSettings().hotkeys || {};
+    for (const action of ['record', 'replay'] as const) {
+      if (typeof savedHotkeys[action] === 'string' && savedHotkeys[action]) hotkeys[action] = savedHotkeys[action];
+      if (!registerHotkey(action, hotkeys[action])) takenHotkeys.add(action);
+    }
+    ipcMain.handle('hotkeys:get', hotkeyState);
+    ipcMain.handle('hotkeys:set', (_e, { action, accelerator }: { action: HotkeyAction; accelerator: string }) =>
+      changeHotkey(action, String(accelerator)));
 
     let toastTimeout: NodeJS.Timeout | null = null;
     ipcMain.on('replay:saved-toast', (_e, seconds: number) => {
@@ -703,19 +756,44 @@ function createWindow() {
   });
 
 app.on('will-quit', () => { globalShortcut.unregisterAll(); });
-  app.on('before-quit', prepareForQuit);
-  app.on('before-quit', (event) => {
-    if ((isRecording || hasActiveLiveFfmpeg()) && !isQuittingForUpdate) {
+  let quitApproved = false;
+  app.on('before-quit', event => {
+    if (quitApproved || isQuittingForUpdate) {
+      prepareForQuit();
+      return;
+    }
+    // Ask before closing anything: cancelling must leave the window, hotkeys and recording untouched.
+    if (isRecording || isLive || hasActiveLiveFfmpeg()) {
       const response = dialog.showMessageBoxSync({
         type: 'warning',
         buttons: ['Cancel', 'Quit'],
+        defaultId: 0,
+        cancelId: 0,
         title: 'Streaming/Recording Active',
-        message: 'You are currently streaming or recording. Are you sure you want to quit?'
+        message: 'You are currently streaming or recording. Quit anyway? Anything not saved yet will be lost.'
       });
       if (response === 0) {
         event.preventDefault();
+        isQuitting = false;
+        return;
       }
     }
+    quitApproved = true;
+    if (!isLive || !mainWindow || mainWindow.isDestroyed()) {
+      prepareForQuit();
+      return;
+    }
+    // Give the app a moment to mark the stream as ended, or it stays listed as live.
+    event.preventDefault();
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      app.quit();
+    };
+    ipcMain.once('app:quit-ready', finish);
+    setTimeout(finish, 3000);
+    mainWindow.webContents.send('app:before-quit');
   });
   app.on('child-process-gone', (_event, details) => {
     console.error('[Main] Child process gone:', details);
@@ -763,7 +841,12 @@ ipcMain.handle('clips:choose-location', async () => {
   const settings = loadAppSettings();
   settings.clipsLocation = location;
   saveAppSettings(settings);
+  // Clips stay where they are; carry the list over so they do not disappear from the library.
+  const previous = getLibrary();
   applyClipsLocation(location);
+  const current = getLibrary();
+  const known = new Set(current.map((clip: any) => clip.id));
+  saveLibrary([...current, ...previous.filter((clip: any) => !known.has(clip.id))]);
   return { clipsLocation: CLIPS_DIR, changed: true };
 });
 

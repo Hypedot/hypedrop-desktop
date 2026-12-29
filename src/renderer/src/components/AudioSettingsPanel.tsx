@@ -1,22 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Headphones, Mic, MessageSquare, Music2, Volume2 } from 'lucide-react';
+import { Headphones, Mic, Music2, Volume2 } from 'lucide-react';
 import { requestMicrophone } from '../lib/liveAudio';
 import { defaultAudioSettings, persistAudioSettings, type AudioSettings } from '../lib/recordingSettings';
 
 type Props = {
   settings: AudioSettings;
   onChange: (settings: AudioSettings) => void;
-  detectedApps?: string[];
 };
 
 const rows = [
-  { id: 'game', label: 'Game Audio', icon: Volume2 },
+  { id: 'game', label: 'PC Audio (game, Discord, music)', icon: Volume2 },
   { id: 'microphone', label: 'Microphone', icon: Mic },
-  { id: 'clipSound', label: 'HypeDrop Clip Sound', icon: Music2 },
-  { id: 'discord', label: 'Discord', icon: MessageSquare }
+  { id: 'clipSound', label: 'HypeDrop Clip Sound', icon: Music2 }
 ];
 
-export default function AudioSettingsPanel({ settings, onChange, detectedApps = [] }: Props) {
+export default function AudioSettingsPanel({ settings, onChange }: Props) {
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [testing, setTesting] = useState(false);
   const [level, setLevel] = useState(0);
@@ -82,14 +80,6 @@ export default function AudioSettingsPanel({ settings, onChange, detectedApps = 
     ...settings,
     enabledSources: { ...settings.enabledSources, [key]: enabled }
   });
-  const mixerRows = [
-    ...rows,
-    ...detectedApps.filter(Boolean).filter((app, index, apps) => apps.indexOf(app) === index).map(app => ({
-      id: `app:${app}`,
-      label: app,
-      icon: Headphones
-    }))
-  ];
 
   return (
     <div className="space-y-5">
@@ -97,20 +87,13 @@ export default function AudioSettingsPanel({ settings, onChange, detectedApps = 
         <div className="flex items-center justify-between gap-4">
           <div>
             <p className="text-[10px] font-black tracking-[0.2em] text-cyan-400">RECORDING AUDIO</p>
-            <h3 className="mt-1 text-sm font-bold">Per-source audio mixer</h3>
+            <h3 className="mt-1 text-sm font-bold">Volume mixer</h3>
           </div>
           <Headphones className="text-cyan-300" size={22} />
         </div>
-        <label className="mt-4 block text-xs text-[#A1A4B0]">
-          Audio Processes
-          <select value={settings.processMode} onChange={e => update({ ...settings, processMode: e.target.value as 'all' | 'specific' })} className="mt-2 w-full rounded-lg border border-[#2D3039] bg-[#12141C] px-3 py-2 text-xs">
-            <option value="all">All PC Audio</option>
-            <option value="specific">Specific apps</option>
-          </select>
-        </label>
         <div className="mt-4 space-y-2">
-          {mixerRows.map(row => (
-            <div key={row.id} className="grid grid-cols-[22px_145px_1fr_42px] items-center gap-3 rounded-xl border border-[#252832] bg-[#12141C] p-3">
+          {rows.map(row => (
+            <div key={row.id} className="grid grid-cols-[22px_230px_1fr_42px] items-center gap-3 rounded-xl border border-[#252832] bg-[#12141C] p-3">
               <input type="checkbox" checked={settings.enabledSources[row.id] !== false} onChange={e => setEnabled(row.id, e.target.checked)} className="accent-cyan-500" />
               <span className="flex items-center gap-2 text-xs font-semibold"><row.icon size={15} className="text-cyan-300" />{row.label}</span>
               <input type="range" min="0" max="100" value={settings.levels[row.id] ?? 100} onChange={e => update({ ...settings, levels: { ...settings.levels, [row.id]: Number(e.target.value) } })} className="accent-cyan-500" />
@@ -118,7 +101,6 @@ export default function AudioSettingsPanel({ settings, onChange, detectedApps = 
             </div>
           ))}
         </div>
-        <Toggle label="Separate Audio Tracks" description="Record system audio and microphone as separate tracks." value={settings.separateTracks} onChange={value => update({ ...settings, separateTracks: value })} />
       </section>
 
       <section className="rounded-2xl border border-[#30343F] bg-[#0B0D12] p-5">
@@ -157,7 +139,7 @@ export default function AudioSettingsPanel({ settings, onChange, detectedApps = 
           Noise Threshold <span className="float-right text-cyan-300">{settings.noiseThreshold}%</span>
           <input type="range" min="0" max="100" value={settings.noiseThreshold} onChange={e => update({ ...settings, noiseThreshold: Number(e.target.value) })} className="mt-2 w-full accent-cyan-500" />
         </label>
-        <Toggle label="Push To Talk" description="Mute the microphone until the bound key is held." value={settings.pushToTalk} onChange={value => update({ ...settings, pushToTalk: value })} />
+        <Toggle label="Push To Talk" description="Mute the microphone until the key is held. Works only while the HypeDrop window is focused." value={settings.pushToTalk} onChange={value => update({ ...settings, pushToTalk: value })} />
         <input
           value={settings.pushToTalkKey}
           onKeyDown={e => {

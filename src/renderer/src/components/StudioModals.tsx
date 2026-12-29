@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 
 export function GuestStreamWelcome() {
   return (
@@ -26,7 +26,29 @@ export function PreLiveLawsModal({ isOpen, onClose, onConfirm }: { isOpen: boole
   );
 }
 
-export function PreFlightChecklist({ onClose }: { onClose: () => void }) {
+export function PreFlightChecklist({ hasSource, isLive, micLive, onClose }: {
+  hasSource: boolean; isLive: boolean; micLive: boolean; onClose: () => void;
+}) {
+  const [micFound, setMicFound] = useState(false);
+  const [online, setOnline] = useState(navigator.onLine);
+
+  useEffect(() => {
+    const checkMic = () => void navigator.mediaDevices.enumerateDevices()
+      .then(devices => setMicFound(devices.some(device => device.kind === 'audioinput')))
+      .catch(() => setMicFound(false));
+    const checkNetwork = () => setOnline(navigator.onLine);
+    checkMic();
+    navigator.mediaDevices.addEventListener('devicechange', checkMic);
+    window.addEventListener('online', checkNetwork);
+    window.addEventListener('offline', checkNetwork);
+    return () => {
+      navigator.mediaDevices.removeEventListener('devicechange', checkMic);
+      window.removeEventListener('online', checkNetwork);
+      window.removeEventListener('offline', checkNetwork);
+    };
+  }, []);
+
+  const micReady = isLive ? micLive : micFound;
   return (
     <div className="w-full bg-[#080a0f] border border-[#2D3039] rounded-xl p-4 pointer-events-auto">
       <div className="flex items-center justify-between mb-3">
@@ -35,14 +57,13 @@ export function PreFlightChecklist({ onClose }: { onClose: () => void }) {
       </div>
       <div className="space-y-2">
         {[
-          { label: 'Microphone', status: 'connected' },
-          { label: 'Network Speed', status: 'connected' },
-          { label: 'Camera', status: 'optional' },
-          { label: 'Game Capture', status: 'active' }
+          { label: 'Microphone', ok: micReady, status: micReady ? 'connected' : 'not found' },
+          { label: 'Internet', ok: online, status: online ? 'connected' : 'offline' },
+          { label: 'Capture source', ok: hasSource, status: hasSource ? 'selected' : 'choose one' }
         ].map((item, i) => (
           <div key={i} className="flex items-center justify-between text-xs p-2 bg-[#1A1C23] rounded">
             <span className="text-[#A1A4B0]">{item.label}</span>
-            <span className="text-emerald-400">{item.status}</span>
+            <span className={item.ok ? "text-emerald-400" : "text-amber-400"}>{item.status}</span>
           </div>
         ))}
       </div>
