@@ -16,7 +16,7 @@ export default function LiveStudioView({ ctx }: { ctx: any }) {
     <>
           {(activeView === 'live' || (activeView === 'creator' && watchingStream)) && (
             // Kept mounted behind the Creator Profile so the stream keeps playing.
-            <div className={activeView === 'live' ? 'w-full max-w-6xl mx-auto space-y-5' : 'hidden'}>
+            <div className={activeView === 'live' ? 'w-full max-w-[1440px] mx-auto space-y-5' : 'hidden'}>
               {errorBanner && <div className="bg-red-900/80 text-white p-3 rounded-lg">{errorBanner}</div>}
               {successBanner && <div className="bg-emerald-900/80 text-white p-3 rounded-lg">{successBanner}</div>}
               <div className="flex flex-wrap items-center justify-between gap-3">

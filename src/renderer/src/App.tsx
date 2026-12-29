@@ -3311,7 +3311,7 @@ export default function App() {
       <div className="flex-1 flex flex-col min-w-0">
         <div className="flex-1 overflow-y-auto">
           <div className="w-full max-w-[1360px] mx-auto px-6 py-6 min-h-[calc(100vh-56px)] flex flex-col">
-            <HubViews ctx={{ activeView, setActiveView }} />
+            <HubViews ctx={{ activeView, setActiveView, session, isModerator, isRecording, setCompressedVideo, statusMessage, errorBanner, setErrorBanner, successBanner, setSuccessBanner, setTrimmingClip, isPro, setShowProModal, captureQuality, replayEnabled, setReplayEnabled, replayDurationSec, setReplayDurationSec, replayBufferedSec, isGuest, libraryData, libraryFilter, setLibraryFilter }} />
             <LiveStudioView ctx={{ 
               activeView, watchingStream, activeLiveStreams, liveTab, setLiveTab,
               isBroadcasting, streamMode, setStreamMode, startBroadcast, endBroadcast,

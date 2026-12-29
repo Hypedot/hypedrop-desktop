@@ -242,8 +242,14 @@ let isRecording = false;
 let clippingActive = true;
 
 function createWindow() {
+  const { width: screenW, height: screenH } = screen.getPrimaryDisplay().workAreaSize;
   mainWindow = new BrowserWindow({
-    width: 1000, height: 700,
+    x: 0,
+    y: 0,
+    width: screenW,
+    height: screenH,
+    frame: false,
+    resizable: true,
     minWidth: 960,
     minHeight: 620,
     frame: false,
