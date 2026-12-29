@@ -8,6 +8,7 @@ import FullscreenButton from '../components/FullscreenButton';
 import VolumeControl from '../components/VolumeControl';
 import FollowControl from '../components/FollowControl';
 import ViewerContextMenu from '../components/ViewerContextMenu';
+import { UserAnimatedBadge } from '../components/AnimatedIcon';
 
 export default function LiveStudioView({ ctx }: { ctx: any }) {
   const {
@@ -220,7 +221,7 @@ export default function LiveStudioView({ ctx }: { ctx: any }) {
                               title="Open Creator Profile"
                               className="max-w-[220px] truncate px-3 py-1 rounded-full bg-black/70 hover:bg-black border border-white/20 text-2xs font-bold"
                             >
-                              <span style={watchingStream.name_aura_enabled ? { color: watchingStream.name_aura_color, textShadow: `0 0 8px ${watchingStream.name_aura_color}` } : undefined}>@{watchingStream.username}</span>
+                              <span className="inline-flex items-center gap-1" style={watchingStream.name_aura_enabled ? { color: watchingStream.name_aura_color, textShadow: `0 0 8px ${watchingStream.name_aura_color}` } : undefined}><UserAnimatedBadge icon={watchingStream.active_icon} size={13} />@{watchingStream.username}</span>
                             </button>
                             <span className="px-3 py-1 rounded-full bg-signal text-ink text-2xs font-bold">Live</span>
                           </div>
@@ -244,7 +245,7 @@ export default function LiveStudioView({ ctx }: { ctx: any }) {
                         <div className="flex items-center justify-between">
                           <div>
                             <h3 className="text-sm font-semibold">{watchingStream.title}</h3>
-                            <p className="text-xs text-dim">{watchingStream.username} · {watchingStream.game}</p>
+                            <p className="flex items-center gap-1.5 text-xs text-dim"><UserAnimatedBadge icon={watchingStream.active_icon} size={13} />{watchingStream.username} · {watchingStream.game}</p>
                           </div>
                           <FollowControl
                             key={watchingStream.user_id}

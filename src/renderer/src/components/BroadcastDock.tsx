@@ -1,13 +1,11 @@
 import React from 'react';
 import {
   ListChecks,
-  Settings,
-  Mic,
   MicOff,
   Volume2,
   VolumeX,
-  Scissors,
 } from 'lucide-react';
+import AnimatedIcon from './AnimatedIcon';
 
 export default function BroadcastDock({
   isBroadcasting,
@@ -47,8 +45,8 @@ export default function BroadcastDock({
       <div className="flex items-center gap-3">
         <button onClick={onToggleChecklist} className="p-2 hover:bg-surface rounded text-soft" title="Checklist"><ListChecks size={20} /></button>
         <div className="flex gap-1">
-          <button onClick={onSaveClip} className="p-2 hover:bg-surface rounded text-dim" title={`Save the last 30 seconds [${clipKey}]`} aria-label="Save clip"><Scissors size={20} /></button>
-          <button onClick={onOpenSettings} className="p-2 hover:bg-surface rounded text-dim" title="Studio Settings"><Settings size={20} /></button>
+          <button onClick={onSaveClip} className="p-2 hover:bg-surface rounded text-dim" title={`Save the last 30 seconds [${clipKey}]`} aria-label="Save clip"><AnimatedIcon icon="scissors" size={20} interaction="click-replay" /></button>
+          <button onClick={onOpenSettings} className="p-2 hover:bg-surface rounded text-dim" title="Studio Settings"><AnimatedIcon icon="settings" size={20} interaction="click-replay" /></button>
         </div>
       </div>
 
@@ -61,7 +59,7 @@ export default function BroadcastDock({
         </div>
         <div className="flex items-center gap-2">
           <button onClick={onToggleMicMute} className="text-soft">
-            {micMuted ? <MicOff size={20} /> : <Mic size={20} />}
+            {micMuted ? <MicOff size={20} /> : <AnimatedIcon icon="microphone" size={20} interaction="click-toggle" active={!micMuted} />}
           </button>
           <input type="range" min={0} max={100} value={micLevel} onChange={e => onMicLevel(Number(e.target.value))} aria-label="Microphone volume" className="w-20 h-1 bg-surface rounded-full appearance-none [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:bg-cyan-400 [&::-webkit-slider-thumb]:rounded-full" />
         </div>

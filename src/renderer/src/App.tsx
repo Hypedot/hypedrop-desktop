@@ -41,7 +41,9 @@ import {
   Gift,
   Minus,
   Square,
-  X
+  X,
+  Bug,
+  Smile
 } from "lucide-react";
 import { GuestStreamWelcome, PreLiveLawsModal, PreFlightChecklist } from "./components/StudioModals";
 import BroadcastDock from "./components/BroadcastDock";
@@ -99,6 +101,15 @@ import BetaBadge from "./components/BetaBadge";
 import BetaKeyRedeem from "./components/BetaKeyRedeem";
 import BugTriage from "./components/BugTriage";
 import ReportBugModal from "./components/ReportBugModal";
+import UserManagement from "./components/UserManagement";
+import AnimatedIcon, {
+  AnimatedChatText,
+  ANIMATED_ICON_KEYS,
+  FREE_EMOTE_KEYS,
+  PRO_EMOTE_KEYS,
+  UserAnimatedBadge,
+  iconLabel
+} from "./components/AnimatedIcon";
 import { fileUrl } from "./lib/fileUrl";
 import { captureDesktop } from "./lib/desktopCapture";
 import { openCaptureFile } from "./lib/captureFile";
@@ -206,7 +217,8 @@ type SettingsTab =
   | 'publishing'
   | 'overlay'
   | 'updates'
-  | 'bugtriage';
+  | 'bugtriage'
+  | 'usermgmt';
 
 const settingsGroups: { category: string; items: { id: SettingsTab; label: string }[] }[] = [
   {
@@ -214,7 +226,8 @@ const settingsGroups: { category: string; items: { id: SettingsTab; label: strin
     items: [
       { id: 'profile', label: 'Profile & Plan' },
       { id: 'integrations', label: 'Discord & Web Hub' },
-      { id: 'bugtriage', label: 'Bug Triage' }
+      { id: 'bugtriage', label: 'Bug Triage' },
+      { id: 'usermgmt', label: 'User Management' }
     ]
   },
   {
@@ -333,7 +346,8 @@ export default function App() {
     const defaults: ProfileProgress = {
       xp: 0, level: 1, hypePoints: 0, nameColor: '#06B6D4', nameGlow: false, nameFont: 'Inter',
       isPro: false, proExpiresAt: null, activeBadge: null, chatFlair: null,
-      nameAuraEnabled: false, nameAuraColor: '#06B6D4', isBetaTester: false
+      nameAuraEnabled: false, nameAuraColor: '#06B6D4', isBetaTester: false,
+      isHeadMod: false, isDeveloper: false, isModerator: false, activeIcon: null
     };
     try {
       return { ...defaults, ...JSON.parse(localStorage.getItem('hd_profile_progress') || '{}') };
@@ -411,6 +425,7 @@ export default function App() {
   // Kept apart from the viewer chat so watching another stream while live doesn't disconnect it.
   const [hostChatMessages, setHostChatMessages] = useState<any[]>([]);
   const [liveChatInput, setLiveChatInput] = useState('');
+  const [chatEmoteOpen, setChatEmoteOpen] = useState(false);
   const [liveElapsed, setLiveElapsed] = useState(0);
   const [streamMuted, setStreamMuted] = useState(false);
   const [micMuted, setMicMuted] = useState(false);
@@ -743,6 +758,11 @@ export default function App() {
     void refreshQuests();
   }, [session?.user?.id]);
 
+  // Refresh roles/icons whenever Settings opens so head-mod state is never stale.
+  useEffect(() => {
+    if (activeView === 'settings' && session?.user?.id) void refreshAccountProgress();
+  }, [activeView, session?.user?.id]);
+
   useEffect(() => {
     if (!session?.user) {
       setIsPro(false);
@@ -1015,16 +1035,20 @@ export default function App() {
 
   async function checkModerator(userId: string) {
     try {
-      const { data, error } = await supabase
-        .from('moderators')
-        .select('user_id')
-        .eq('user_id', userId)
-        .maybeSingle();
-      if (!error && data) {
-        setIsModerator(true);
-      } else {
-        setIsModerator(false);
-      }
+      const [modResult, profileResult] = await Promise.all([
+        supabase
+          .from('moderators')
+          .select('user_id')
+          .eq('user_id', userId)
+          .maybeSingle(),
+        (supabase as any)
+          .from('profiles')
+          .select('is_moderator,is_head_mod')
+          .eq('id', userId)
+          .maybeSingle()
+      ]);
+      const { data, error } = modResult;
+      setIsModerator((!error && !!data) || profileResult.data?.is_moderator === true || profileResult.data?.is_head_mod === true);
     } catch {
       setIsModerator(false);
     }
@@ -1078,7 +1102,7 @@ export default function App() {
       let rows: any[] = data || [];
       if (rows.length) {
         const profileResult = await (supabase as any).from('profiles')
-          .select('id,name_aura_enabled,name_aura_color,name_color,active_badge')
+          .select('id,name_aura_enabled,name_aura_color,name_color,active_badge,active_icon')
           .in('id', rows.map((row: any) => row.user_id));
         if (!profileResult.error) {
           const profiles = new Map((profileResult.data || []).map((profile: any) => [profile.id, profile]));
@@ -1381,6 +1405,20 @@ export default function App() {
       if (fallback.error) console.warn('[Profile] Name aura persisted locally only:', fallback.error);
     }
   }
+
+  /** PRO/staff perk: equip an animated name icon saved on the profile row. */
+  async function updateActiveIcon(icon: string | null) {
+    const next = { ...profileProgress, activeIcon: icon };
+    setProfileProgress(next);
+    saveProfileProgress(next);
+    if (!session?.user?.id) return;
+    const { error } = await (supabase as any)
+      .from('profiles')
+      .upsert({ id: session.user.id, active_icon: icon }, { onConflict: 'id' });
+    if (error) console.warn('[Profile] Animated icon saved locally only:', error);
+  }
+
+  const canUseAnimatedIcons = isPro || profileProgress.isHeadMod || profileProgress.isDeveloper;
 
   async function refreshQuests(showErrors = false) {
     const userId = session?.user?.id;
@@ -1928,6 +1966,7 @@ export default function App() {
         name_aura_color: profileProgress.nameAuraColor,
         active_badge: profileProgress.activeBadge,
         chat_flair: profileProgress.chatFlair,
+        active_icon: profileProgress.activeIcon,
         beta_tester: profileProgress.isBetaTester,
         text,
         timestamp: Date.now()
@@ -1995,6 +2034,7 @@ export default function App() {
                   } : {})
                 }}
               >
+                <UserAnimatedBadge icon={message.active_icon} size={14} className="mr-1" />
                 {message.username}
               </span>
               {message.active_badge && (
@@ -2010,23 +2050,59 @@ export default function App() {
               {fromStreamer(message) && (
                 <span className="ml-1.5 px-1.5 py-px rounded bg-signal/15 text-2xs font-bold text-signal">(Streamer)</span>
               )}
-              <p className="text-soft mt-0.5">{message.text}</p>
+              <p className="text-soft mt-0.5"><AnimatedChatText text={message.text} /></p>
             </div>
           )).reverse()}
         </div>
         <div className="p-3 border-t border-line flex gap-2">
           {session?.user ? (
-            <>
+            <div className="relative flex min-w-0 flex-1 gap-2">
+              {chatEmoteOpen && (
+                <div className="absolute bottom-full left-0 z-30 mb-2 w-64 rounded-2xl border border-line bg-sheet p-3 shadow-2xl">
+                  <p className="mb-2 text-2xs font-bold uppercase tracking-wider text-dim">Emotes</p>
+                  <div className="grid grid-cols-5 gap-1">
+                    {[...FREE_EMOTE_KEYS, ...(canUseAnimatedIcons ? PRO_EMOTE_KEYS : [])].map(key => (
+                      <button
+                        key={key}
+                        title={iconLabel(key)}
+                        onClick={() => {
+                          setLiveChatInput(value => `${value ? `${value} ` : ''}:${key}:`);
+                          setChatEmoteOpen(false);
+                        }}
+                        className="grid h-9 w-9 place-items-center rounded-lg border border-line bg-well transition-colors hover:border-soft"
+                      >
+                        <AnimatedIcon icon={key} size={17} />
+                      </button>
+                    ))}
+                  </div>
+                  {!canUseAnimatedIcons && PRO_EMOTE_KEYS.length > 0 && (
+                    <button
+                      onClick={() => { setChatEmoteOpen(false); setShowProModal(true); }}
+                      className="mt-2 w-full rounded-lg border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-2xs font-bold text-amber-300 hover:bg-amber-500/20"
+                    >
+                      Unlock PRO emotes
+                    </button>
+                  )}
+                </div>
+              )}
+              <button
+                onClick={() => setChatEmoteOpen(open => !open)}
+                aria-label="Insert an emote"
+                aria-expanded={chatEmoteOpen}
+                className={`grid h-[34px] w-[34px] flex-shrink-0 place-items-center rounded-lg border ${chatEmoteOpen ? 'border-ice bg-iris/30 text-white' : 'border-line bg-well text-soft hover:text-white'}`}
+              >
+                <Smile size={15} />
+              </button>
               <input
                 value={liveChatInput}
                 onChange={e => setLiveChatInput(e.target.value)}
                 onKeyDown={e => { if (e.key === 'Enter') send(); }}
                 maxLength={240}
                 placeholder="Say something..."
-                className="flex-1 min-w-0 bg-well border border-line rounded-lg px-3 py-2 text-xs"
+                className="min-w-0 flex-1 bg-well border border-line rounded-lg px-3 py-2 text-xs"
               />
               <button onClick={send} className="px-3 rounded-lg bg-ice text-ink"><Send size={15} aria-label="Send" /></button>
-            </>
+            </div>
           ) : (
             <button onClick={openSignIn} className="w-full py-2 rounded-lg bg-signal hover:bg-signal/80 text-xs font-bold">
               Sign in to comment in Live Chat
@@ -2756,13 +2832,17 @@ export default function App() {
   };
 
   // Bug Triage is moderator-only: it never appears in the nav or in search for anyone else.
-  const accountSettingsItems = settingsItems.filter(item => item.id !== 'bugtriage' || isModerator);
+  const canModerate = isModerator || profileProgress.isModerator || profileProgress.isHeadMod;
+  const settingsItemVisible = (item: { id: SettingsTab }) =>
+    (item.id !== 'bugtriage' || canModerate) &&
+    (item.id !== 'usermgmt' || profileProgress.isHeadMod);
+  const accountSettingsItems = settingsItems.filter(settingsItemVisible);
   const normalizedSettingsSearch = settingsSearch.trim().toLowerCase();
   const filteredSettingsGroups = settingsGroups
     .map(group => ({
       ...group,
       items: group.items.filter(item =>
-        (item.id !== 'bugtriage' || isModerator) &&
+        settingsItemVisible(item) &&
         (!normalizedSettingsSearch ||
         `${group.category} ${item.label}`.toLowerCase().includes(normalizedSettingsSearch))
       )
@@ -2832,6 +2912,7 @@ export default function App() {
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex-1 min-w-[180px]">
               <p className="text-sm font-semibold text-white">
+                <UserAnimatedBadge icon={profileProgress.activeIcon} size={15} className="mr-1.5" />
                 {liveUsername || session?.user?.email || (isGuest ? 'Guest' : 'Not signed in')}
               </p>
               <p className="text-xs text-dim">{session?.user?.email || 'Sign in to sync your account'}</p>
@@ -2845,8 +2926,16 @@ export default function App() {
                 Upgrade PRO
               </button>
             )}
-            {isModerator && <span className="px-2 py-1 rounded border border-amber-500/40 bg-amber-500/20 text-amber-400 text-2xs font-bold">MOD</span>}
+            {profileProgress.isHeadMod && <span className="px-2 py-1 rounded border border-rose-400/50 bg-rose-500/15 text-rose-300 text-2xs font-extrabold">HEAD MOD</span>}
+            {profileProgress.isDeveloper && <span className="px-2 py-1 rounded border border-cyan-400/50 bg-cyan-500/15 text-cyan-300 text-2xs font-extrabold">DEV</span>}
+            {!profileProgress.isHeadMod && (isModerator || profileProgress.isModerator) && <span className="px-2 py-1 rounded border border-amber-500/40 bg-amber-500/20 text-amber-400 text-2xs font-bold">MOD</span>}
             {profileProgress.isBetaTester && <BetaBadge />}
+            <button
+              onClick={openBugReport}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-rose-400/40 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 text-xs font-bold"
+            >
+              <Bug size={13} /> Report a Bug
+            </button>
             <button
               onClick={session ? handleSignOut : openSignIn}
               className="px-3 py-1.5 rounded-lg bg-raised hover:bg-lift text-xs font-semibold text-white"
@@ -2860,6 +2949,40 @@ export default function App() {
                 onSignIn={openSignIn}
                 onRedeemed={() => { setSuccessBanner('Beta key redeemed — BETA TESTER unlocked!'); setTimeout(() => setSuccessBanner(null), 3000); void refreshAccountProgress(); }}
               />
+            </div>
+            <div className="w-full pt-3 border-t border-line">
+              <p className="text-xs font-semibold text-white">Animated Name Icon</p>
+              <p className="mt-0.5 text-2xs text-dim">Equip an animated flair next to your name in chat, leaderboards and profiles.</p>
+              {canUseAnimatedIcons ? (
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                  <button
+                    onClick={() => void updateActiveIcon(null)}
+                    title="No icon"
+                    className={`grid h-9 w-9 place-items-center rounded-lg border text-2xs font-bold ${!profileProgress.activeIcon ? 'border-ice bg-iris/30 text-white' : 'border-line bg-well text-dim hover:text-white'}`}
+                  >
+                    Off
+                  </button>
+                  {ANIMATED_ICON_KEYS.map(key => (
+                    <button
+                      key={key}
+                      onClick={() => void updateActiveIcon(key)}
+                      title={iconLabel(key)}
+                      aria-label={`Equip ${iconLabel(key)}`}
+                      className={`grid h-9 w-9 place-items-center rounded-lg border transition-colors ${profileProgress.activeIcon === key ? 'border-ice bg-iris/30' : 'border-line bg-well hover:border-soft'}`}
+                    >
+                      <AnimatedIcon icon={key} size={17} />
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <button
+                  onClick={() => setShowProModal(true)}
+                  className="mt-2 flex w-full items-center justify-between rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2.5 text-xs font-bold text-amber-300 hover:bg-amber-500/20"
+                >
+                  <span>Animated icons are a HypeDrop PRO perk</span>
+                  <span className="text-2xs">Upgrade PRO</span>
+                </button>
+              )}
             </div>
             <div className="w-full pt-3 border-t border-line grid grid-cols-2 gap-3">
               <div className="text-xs text-soft">
@@ -2878,7 +3001,8 @@ export default function App() {
                     onChange={e => void updateNameAura({ nameAuraColor: e.target.value })}
                     className="h-8 w-10 rounded-lg bg-well"
                   />
-                  <span className="px-2 py-1 rounded-lg bg-well text-xs font-bold" style={nameAuraStyle(profileProgress)}>
+                  <span className="px-2 py-1 rounded-lg bg-well text-xs font-bold inline-flex items-center gap-1" style={nameAuraStyle(profileProgress)}>
+                    <UserAnimatedBadge icon={profileProgress.activeIcon} size={14} />
                     @{liveUsername || 'creator'}
                   </span>
                 </div>
@@ -2914,9 +3038,31 @@ export default function App() {
           </div>
         );
       case 'bugtriage':
-        return isModerator
-          ? settingsCard('Bug Triage', 'Review reported bugs and award Hype Points for verified reports.', <BugTriage />)
-          : settingsCard('Bug Triage', 'Moderator only.', <p className="text-sm text-dim">This area is only visible to moderators.</p>);
+        return (
+          <div className="p-5 bg-surface rounded-xl border border-line">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2 className="display text-2xl">Bug Triage</h2>
+                <p className="mb-7 mt-1.5 text-sm text-soft">
+                  {canModerate ? 'Review reported bugs and award Hype Points for verified reports.' : 'Moderator only.'}
+                </p>
+              </div>
+              <button
+                onClick={openBugReport}
+                className="flex flex-shrink-0 items-center gap-1.5 rounded-lg border border-rose-400/40 bg-rose-500/10 px-3 py-1.5 text-xs font-bold text-rose-300 hover:bg-rose-500/20"
+              >
+                <Bug size={13} /> Report a Bug
+              </button>
+            </div>
+            {canModerate
+              ? <BugTriage />
+              : <p className="text-sm text-dim">This area is only visible to moderators.</p>}
+          </div>
+        );
+      case 'usermgmt':
+        return profileProgress.isHeadMod
+          ? settingsCard('User Management', 'Head moderator console: beta keys and team roles.', <UserManagement />)
+          : settingsCard('User Management', 'Head moderators only.', <p className="text-sm text-dim">This area is only visible to head moderators.</p>);
       case 'integrations':
         return settingsCard(
           'Discord & Web Hub',
@@ -3374,6 +3520,7 @@ export default function App() {
         unclaimedQuests={questsShopData.unclaimedCount}
         level={profileProgress.level}
         xp={profileProgress.xp}
+        onReportBug={openBugReport}
       />
       <div className="relative z-10 flex-1 flex flex-col min-w-0">
         <div ref={scrollRef} className="scroll-fade flex-1 overflow-y-auto">
@@ -3516,7 +3663,7 @@ export default function App() {
           paused={isRecording || isBroadcasting || countdown !== null || showWhatsNew || isSavingLiveRecording}
           quiet={quietApp}
         />
-        <AppModals ctx={{ watchReaction, showWhatsNew, setShowWhatsNew, setShowReleaseNotes, showReleaseNotes, releaseNotes, appVersion, pendingPrivateStream, privateWatchPassword, setPrivateWatchPassword, unlockPrivateStream, privateWatchError, setPendingPrivateStream, showExitSavingConfirm, setShowExitSavingConfirm, confirmExitSaving, postStreamRecording, formatLiveElapsed, discardPostStreamRecording, isSavingLiveRecording, savePostStreamRecording, liveAlert, setLiveAlert, setActiveView, setLiveTab, watchStream, showProModal, setShowProModal, billingCycle, setBillingCycle, checkoutBanner, isPro, handleProUpgrade }} />
+        <AppModals ctx={{ watchReaction, showWhatsNew, setShowWhatsNew, setShowReleaseNotes, showReleaseNotes, releaseNotes, appVersion, pendingPrivateStream, privateWatchPassword, setPrivateWatchPassword, unlockPrivateStream, privateWatchError, setPendingPrivateStream, showExitSavingConfirm, setShowExitSavingConfirm, confirmExitSaving, postStreamRecording, formatLiveElapsed, discardPostStreamRecording, isSavingLiveRecording, savePostStreamRecording, liveAlert, setLiveAlert, setActiveView, setLiveTab, watchStream, showProModal, setShowProModal, billingCycle, setBillingCycle, checkoutBanner, isPro, isStaff: isModerator || profileProgress.isHeadMod || profileProgress.isDeveloper, handleProUpgrade }} />
       </div>
     </div>
   

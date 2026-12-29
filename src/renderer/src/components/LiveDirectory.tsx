@@ -1,4 +1,5 @@
 import React from 'react';
+import { UserAnimatedBadge } from './AnimatedIcon';
 
 /** Everyone who is live. Each stream is known by its title, since no preview picture exists yet. */
 export default function LiveDirectory({ streams, onWatch, onGoLive }: { streams: any[]; onWatch: (stream: any) => void; onGoLive: () => void }) {
@@ -27,7 +28,7 @@ export default function LiveDirectory({ streams, onWatch, onGoLive }: { streams:
             <span className="mt-auto flex w-full items-center gap-3 pt-6">
               <span className="grid h-10 w-10 flex-shrink-0 place-items-center rounded-full bg-lift font-semibold uppercase">{stream.username?.[0]}</span>
               <span className="min-w-0">
-                <span className="block truncate text-sm font-semibold" style={stream.name_aura_enabled ? { color: stream.name_aura_color || undefined } : undefined}>{stream.username}</span>
+                <span className="flex min-w-0 items-center gap-1 truncate text-sm font-semibold" style={stream.name_aura_enabled ? { color: stream.name_aura_color || undefined } : undefined}><UserAnimatedBadge icon={stream.active_icon} size={14} />{stream.username}</span>
                 <span className="block truncate text-xs text-soft">{stream.game || 'Gaming'}, {stream.quality}</span>
               </span>
             </span>

@@ -1,5 +1,6 @@
 import React from 'react';
 import { Square } from 'lucide-react';
+import AnimatedIcon from './AnimatedIcon';
 import CaptureFrame from './CaptureFrame';
 import { Switch } from './Controls';
 import { clipLength } from './ClipCard';
@@ -42,7 +43,7 @@ export default function CaptureBar({ ctx }: { ctx: any }) {
             </button>
           )}
           <button onClick={toggleRecording} className={isRecording ? 'btn-signal' : 'btn-ice'}>
-            {isRecording ? <Square size={13} fill="currentColor" /> : <span className="h-2.5 w-2.5 rounded-full bg-signal" />}
+            {isRecording ? <Square size={13} fill="currentColor" /> : <AnimatedIcon icon="radio" size={13} interaction="hover" />}
             {isRecording ? 'Stop' : 'Record'} <kbd className="keycap">{hotkeys.record}</kbd>
           </button>
         </div>

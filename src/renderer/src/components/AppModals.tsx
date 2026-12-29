@@ -35,6 +35,7 @@ export default function AppModals({ ctx }: { ctx: any }) {
     setBillingCycle,
     checkoutBanner,
     isPro,
+    isStaff,
     handleProUpgrade
   } = ctx;
 
@@ -105,6 +106,14 @@ export default function AppModals({ ctx }: { ctx: any }) {
                     <ul className="mt-3 space-y-1 text-xs text-soft">
                       {note.highlights.map((item: string) => <li key={item}>• {item}</li>)}
                     </ul>
+                    {isStaff && note.staffHighlights && note.staffHighlights.length > 0 && (
+                      <div className="mt-3 rounded-lg border border-cyan-500/30 bg-cyan-500/5 p-3">
+                        <p className="text-2xs font-extrabold uppercase tracking-wider text-cyan-300">Staff &amp; Technical Updates</p>
+                        <ul className="mt-2 space-y-1 text-xs text-soft">
+                          {note.staffHighlights.map((item: string) => <li key={item}>• {item}</li>)}
+                        </ul>
+                      </div>
+                    )}
                   </details>
                 ))}
               </div>

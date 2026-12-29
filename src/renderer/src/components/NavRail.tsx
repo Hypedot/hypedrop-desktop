@@ -1,7 +1,9 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import LevelBadge from './LevelBadge';
 import { motionAllowed } from '../lib/pulse';
-import { Compass, Gamepad2, Gift, HelpCircle, Library, PanelLeftClose, PanelLeftOpen, Radio, Settings, Trophy, UserRound, Video, Zap } from 'lucide-react';
+import UseAnimations from 'react-useanimations';
+import animatedSettings from 'react-useanimations/lib/settings';
+import { Bug, Compass, Gamepad2, Gift, HelpCircle, Library, PanelLeftClose, PanelLeftOpen, Radio, Settings, Trophy, UserRound, Video, Zap } from 'lucide-react';
 
 const groups = [
   [
@@ -32,9 +34,10 @@ type Props = {
   unclaimedQuests: number;
   level: number;
   xp: number;
+  onReportBug: () => void;
 };
 
-export default function NavRail({ activeView, setActiveView, onPro, isPro, isBroadcasting, activeLiveStreams, unclaimedQuests, level, xp }: Props) {
+export default function NavRail({ activeView, setActiveView, onPro, isPro, isBroadcasting, activeLiveStreams, unclaimedQuests, level, xp, onReportBug }: Props) {
   const navRef = useRef<HTMLElement>(null);
   const pillRef = useRef<HTMLSpanElement>(null);
   const placedRef = useRef<{ top: number; height: number } | null>(null);
@@ -104,7 +107,9 @@ export default function NavRail({ activeView, setActiveView, onPro, isPro, isBro
                 aria-current={active ? 'page' : undefined}
                 className={`relative ${row} ${active ? 'text-white' : 'text-soft hover:bg-surface hover:text-chalk'}`}
               >
-                <Icon size={19} strokeWidth={1.8} className="flex-shrink-0" />
+                {id === 'settings'
+                  ? <UseAnimations animation={animatedSettings} size={19} className="flex-shrink-0" />
+                  : <Icon size={19} strokeWidth={1.8} className="flex-shrink-0" />}
                 {open && <span className="truncate">{'short' in item ? (item as any).short : label}</span>}
                 {id === 'live' && isBroadcasting ? (
                   open
@@ -118,6 +123,16 @@ export default function NavRail({ activeView, setActiveView, onPro, isPro, isBro
               </button>
             );
           })}
+          {index === 2 && (
+            <button
+              onClick={onReportBug}
+              title="Report a Bug"
+              className={`mt-2 ${row} text-soft hover:bg-surface hover:text-rose-300`}
+            >
+              <Bug size={19} strokeWidth={1.8} className="flex-shrink-0" />
+              {open && <span>Report a Bug</span>}
+            </button>
+          )}
           {index === 2 && !isPro && (
             <button onClick={onPro} title="HypeDrop Pro" className={`mt-2 ${row} bg-amber-300/15 text-amber-300 hover:bg-amber-300/25`}>
               <Zap size={19} strokeWidth={1.8} className="flex-shrink-0" />

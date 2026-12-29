@@ -1,6 +1,7 @@
 import React from 'react';
-import { Link2, Scissors, Star, Trash2, UploadCloud } from 'lucide-react';
+import { Link2, Scissors, Trash2, UploadCloud } from 'lucide-react';
 import ClipThumbnail from './ClipThumbnail';
+import AnimatedIcon from './AnimatedIcon';
 
 type Props = {
   clip: any;
@@ -30,7 +31,7 @@ export default function ClipCard({ clip, onOpen, onFavorite, onTrim, onDelete, o
           aria-label={clip.favorite ? 'Remove from favorites' : 'Add to favorites'}
           className={`absolute right-2.5 top-2.5 rounded-lg bg-black/50 p-2 transition-opacity focus-visible:opacity-100 ${clip.favorite ? 'text-amber-300' : 'text-chalk opacity-0 group-hover:opacity-100'}`}
         >
-          <Star size={15} fill={clip.favorite ? 'currentColor' : 'none'} />
+          <AnimatedIcon icon="star" size={15} interaction="click-replay" />
         </button>
       </div>
       <h3 className="mt-3 truncate text-[15px] font-semibold">{title}</h3>

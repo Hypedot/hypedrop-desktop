@@ -3,9 +3,31 @@ export type ReleaseNote = {
   date: string;
   title: string;
   highlights: string[];
+  /** Staff-only technical notes, shown only to moderators/devs/head mods. */
+  staffHighlights?: string[];
 };
 
 export const releaseNotes: ReleaseNote[] = [
+  {
+    version: 'v1.7.1',
+    date: 'December 2026',
+    title: 'Animated Name Icons, Chat Emotes & Bug Report Polish',
+    highlights: [
+      'Animated Name Icons: PRO members and staff can equip an animated icon beside their display name across Profile, HypeDrop LIVE chat, the Leaderboard, Live Directory and clip cards',
+      'Chat Emotes: a compact animated icon picker in the HypeDrop LIVE chat input inserts :icon: tokens that render inline as animated icons',
+      'Report a Bug is now one click away: a bug button in the NavRail utility cluster, the Profile & Plan header, and the Bug Triage header all open the bug report flow',
+      'Studio micro-interactions: animated icons on the settings gear, capture mic/cam controls, HypeReel scissors, downloads and clip favorite buttons',
+      'Rewards Store polish: clearer reward descriptions and duration labels'
+    ],
+    staffHighlights: [
+      'HEAD MOD User Management tab in Settings: beta key generator with HD-BETA-XXXX-XXXX codes, per-key and copy-all, max-uses control, and an active key list with remaining uses',
+      'Team & User Roles: head mods can search users and toggle DEV and MOD role badges via admin RPCs',
+      'Bug Triage header quick-submit for moderators',
+      'Role badges: HEAD MOD, DEV and MOD pills render across Profile & Plan, Profile, Creator Profile, the leaderboard and chat',
+      'Hardened database access: profiles, quests, rewards_catalog, user_quests and user_rewards now have explicit SELECT grants and RLS read policies',
+      'Profile progress loading is resilient: tiered column fallback keeps XP, level and badges working even if optional columns are unavailable'
+    ]
+  },
   {
     version: 'v1.7.0',
     date: 'December 2026',

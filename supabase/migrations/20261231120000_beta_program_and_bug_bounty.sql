@@ -19,7 +19,9 @@
 --   e) verify_bug_report- moderator/service_role RPC; verified reports award
 --                         Hype Points atomically, exactly once.
 --   f) redeem_reward    - SECURITY DEFINER shop redemption (Hype Points ->
---                         entitlement) + new rewards_catalog seed rows.
+--                         entitlement) reading the live rewards_catalog
+--                         (id, title, category, hp_cost, metadata) plus new
+--                         seed rows in the allowed categories.
 --   g) get_daily_leaderboard - now also returns is_beta_tester for the badge.
 -- ============================================================================
 
@@ -178,6 +180,7 @@ CREATE POLICY bug_reports_insert_own ON public.bug_reports
   );
 
 REVOKE UPDATE, DELETE ON public.bug_reports FROM anon, authenticated;
+GRANT SELECT, INSERT ON public.bug_reports TO authenticated;
 
 -- ----------------------------------------------------------------------------
 -- e) verify_bug_report: moderator-only review that pays out Hype Points
@@ -242,22 +245,27 @@ GRANT EXECUTE ON FUNCTION public.verify_bug_report(uuid, text, integer) TO authe
 
 -- ----------------------------------------------------------------------------
 -- f) redeem_reward + rewards_catalog seeds
+-- Live rewards_catalog schema: (id, title, category, hp_cost, metadata jsonb)
+-- with category IN ('pro_pass', 'badge', 'chat_perk'). Per-item entitlement
+-- details live inside metadata:
+--   { "description": "...", "duration_label": "7 days", "days": 7,
+--     "permanent": true|false, "effect": "...", "effect_value": "...",
+--     "image_url": "..." }
 -- ----------------------------------------------------------------------------
--- Make sure every column the shop UI / RPC can read exists.
-ALTER TABLE IF EXISTS public.rewards_catalog
-  ADD COLUMN IF NOT EXISTS cost_hp     integer,
-  ADD COLUMN IF NOT EXISTS cost        integer,
-  ADD COLUMN IF NOT EXISTS price_hp    integer,
-  ADD COLUMN IF NOT EXISTS price       integer,
-  ADD COLUMN IF NOT EXISTS duration_label text,
-  ADD COLUMN IF NOT EXISTS duration_days  integer,
-  ADD COLUMN IF NOT EXISTS duration_hours integer,
-  ADD COLUMN IF NOT EXISTS is_permanent   boolean NOT NULL DEFAULT false,
-  ADD COLUMN IF NOT EXISTS permanent      boolean NOT NULL DEFAULT false,
-  ADD COLUMN IF NOT EXISTS image_url      text,
-  ADD COLUMN IF NOT EXISTS is_active      boolean NOT NULL DEFAULT true,
-  ADD COLUMN IF NOT EXISTS effect         text,
-  ADD COLUMN IF NOT EXISTS effect_value   text;
+
+-- Enforce the category allow-list (guarded so re-runs stay clean).
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'rewards_catalog_category_check'
+      AND connamespace = 'public.rewards_catalog'::regnamespace
+  ) THEN
+    ALTER TABLE public.rewards_catalog
+      ADD CONSTRAINT rewards_catalog_category_check
+      CHECK (category IN ('pro_pass', 'badge', 'chat_perk'));
+  END IF;
+END $$;
 
 ALTER TABLE IF EXISTS public.user_rewards
   ADD COLUMN IF NOT EXISTS reward_id  uuid,
@@ -268,6 +276,9 @@ ALTER TABLE IF EXISTS public.user_rewards
 ALTER TABLE IF EXISTS public.profiles
   ADD COLUMN IF NOT EXISTS spotlight_expires_at timestamptz;
 
+-- Drop any older uuid-typed overload so PostgREST never sees an ambiguous RPC.
+DROP FUNCTION IF EXISTS public.redeem_reward(uuid);
+
 CREATE OR REPLACE FUNCTION public.redeem_reward(p_reward_id uuid)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -277,9 +288,13 @@ AS $$
 DECLARE
   me uuid := auth.uid();
   reward_row public.rewards_catalog%rowtype;
+  meta jsonb;
   cost int;
+  perm_flag text;
   is_perm boolean;
-  days int;
+  v_effect text;
+  v_effect_value text;
+  v_days int;
 BEGIN
   IF me IS NULL THEN
     RETURN jsonb_build_object('ok', false, 'message', 'Sign in to redeem rewards.');
@@ -288,25 +303,40 @@ BEGIN
   SELECT * INTO reward_row
   FROM public.rewards_catalog r
   WHERE r.id::text = p_reward_id::text
-    AND coalesce(r.is_active, true)
   LIMIT 1;
 
   IF NOT FOUND THEN
     RETURN jsonb_build_object('ok', false, 'message', 'That reward is not available.');
   END IF;
 
-  cost := greatest(
-    coalesce(nullif(reward_row.cost_hp, 0), 0),
-    coalesce(nullif(reward_row.cost, 0), 0),
-    coalesce(nullif(reward_row.price_hp, 0), 0),
-    coalesce(nullif(reward_row.price, 0), 0)
-  );
+  meta := coalesce(reward_row.metadata::jsonb, '{}'::jsonb);
+  cost := greatest(0, coalesce(reward_row.hp_cost, 0));
 
-  is_perm := coalesce(reward_row.is_permanent, false)
-    OR coalesce(reward_row.permanent, false)
-    OR (reward_row.duration_days IS NULL
-        AND coalesce(reward_row.duration_hours, 0) = 0
-        AND coalesce(reward_row.duration_label, '') IN ('', 'Permanent'));
+  -- metadata.permanent wins; otherwise badges are permanent, everything else is not.
+  perm_flag := meta ->> 'permanent';
+  v_effect := coalesce(
+    nullif(meta ->> 'effect', ''),
+    CASE reward_row.category
+      WHEN 'pro_pass' THEN 'pro_pass'
+      WHEN 'badge' THEN 'badge'
+      ELSE 'chat_flair'
+    END
+  );
+  v_effect_value := coalesce(
+    nullif(meta ->> 'effect_value', ''),
+    nullif(meta ->> 'badge_key', ''),
+    reward_row.title
+  );
+  v_days := greatest(1, coalesce(
+    CASE WHEN meta ->> 'days' ~ '^\d+$' THEN (meta ->> 'days')::int END,
+    CASE WHEN meta ->> 'duration_days' ~ '^\d+$' THEN (meta ->> 'duration_days')::int END,
+    CASE WHEN meta ->> 'duration_hours' ~ '^\d+$' THEN ((meta ->> 'duration_hours')::int / 24) END,
+    7
+  ));
+  is_perm := CASE
+    WHEN perm_flag IS NOT NULL THEN perm_flag = 'true'
+    ELSE reward_row.category = 'badge' AND v_effect <> 'spotlight'
+  END;
 
   INSERT INTO public.profiles (id) VALUES (me) ON CONFLICT (id) DO NOTHING;
 
@@ -332,17 +362,18 @@ BEGIN
   VALUES (me, p_reward_id, p_reward_id);
 
   -- Apply the entitlement.
-  IF reward_row.effect = 'pro_pass' THEN
-    days := greatest(1, coalesce(nullif(reward_row.effect_value, '')::int, coalesce(reward_row.duration_days, 7)));
+  IF v_effect = 'pro_pass' THEN
     UPDATE public.profiles p
     SET is_pro = true,
-        pro_expires_at = greatest(now(), coalesce(p.pro_expires_at, now())) + make_interval(days => days)
+        pro_expires_at = greatest(now(), coalesce(p.pro_expires_at, now())) + make_interval(days => v_days)
     WHERE p.id = me;
-  ELSIF reward_row.effect = 'badge' THEN
-    UPDATE public.profiles p SET active_badge = reward_row.effect_value WHERE p.id = me;
-  ELSIF reward_row.effect = 'name_glow' THEN
-    UPDATE public.profiles p SET name_glow = reward_row.effect_value WHERE p.id = me;
-  ELSIF reward_row.effect = 'spotlight' THEN
+  ELSIF v_effect = 'badge' THEN
+    UPDATE public.profiles p SET active_badge = v_effect_value WHERE p.id = me;
+  ELSIF v_effect = 'name_glow' THEN
+    UPDATE public.profiles p SET name_glow = v_effect_value WHERE p.id = me;
+  ELSIF v_effect = 'chat_flair' THEN
+    UPDATE public.profiles p SET chat_flair = v_effect_value WHERE p.id = me;
+  ELSIF v_effect = 'spotlight' THEN
     UPDATE public.profiles p
     SET spotlight_expires_at = now() + interval '24 hours'
     WHERE p.id = me;
@@ -355,28 +386,23 @@ $$;
 REVOKE ALL ON FUNCTION public.redeem_reward(uuid) FROM public, anon;
 GRANT EXECUTE ON FUNCTION public.redeem_reward(uuid) TO authenticated;
 
--- Seed the v1.7.0 shop items (idempotent on name).
-INSERT INTO public.rewards_catalog
-  (name, description, cost_hp, duration_label, duration_days, is_permanent, permanent, is_active, effect, effect_value)
-SELECT * FROM (VALUES
-  ('Founding Bug Hunter',
-   'Verified bug bounty badge for early contributors to the HypeDrop bug program.',
-   500, 'Permanent', NULL::int, true, true, true, 'badge', 'founding_bug_hunter'),
-  ('HypeDrop VIP',
-   'Exclusive name glow reserved for HypeDrop VIP members.',
-   750, 'Permanent', NULL::int, true, true, true, 'name_glow', 'vip'),
-  ('7-Day HypeDrop PRO Pass',
-   'Seven days of HypeDrop PRO: higher capture quality and premium tools.',
-   1200, '7 days', 7, false, false, true, 'pro_pass', '7'),
-  ('30-Day HypeDrop PRO Pass',
-   'Thirty days of HypeDrop PRO: higher capture quality and premium tools.',
-   3500, '30 days', 30, false, false, true, 'pro_pass', '30'),
-  ('Featured Clip Spotlight (24h)',
-   'Your next published clip is featured in HypeDrop highlights for 24 hours.',
-   800, '24 hours', NULL::int, false, false, true, 'spotlight', '24h')
-) AS seed(name, description, cost_hp, duration_label, duration_days, is_permanent, permanent, is_active, effect, effect_value)
+-- Seed the v1.7.0 shop items (idempotent on title).
+INSERT INTO public.rewards_catalog (title, category, hp_cost, metadata)
+SELECT seed.title, seed.category, seed.hp_cost, seed.metadata::jsonb
+FROM (VALUES
+  ('Founding Bug Hunter', 'badge', 500,
+   '{"description":"Verified bug bounty badge for early contributors to the HypeDrop bug program.","permanent":true,"duration_label":"Permanent","effect":"badge","effect_value":"founding_bug_hunter"}'),
+  ('HypeDrop VIP', 'chat_perk', 750,
+   '{"description":"Exclusive name glow reserved for HypeDrop VIP members.","permanent":true,"duration_label":"Permanent","effect":"name_glow","effect_value":"vip"}'),
+  ('7-Day HypeDrop PRO Pass', 'pro_pass', 1200,
+   '{"description":"Seven days of HypeDrop PRO: higher capture quality and premium tools.","permanent":false,"duration_label":"7 days","days":7,"effect":"pro_pass","effect_value":"7"}'),
+  ('30-Day HypeDrop PRO Pass', 'pro_pass', 3500,
+   '{"description":"Thirty days of HypeDrop PRO: higher capture quality and premium tools.","permanent":false,"duration_label":"30 days","days":30,"effect":"pro_pass","effect_value":"30"}'),
+  ('Featured Clip Spotlight (24h)', 'badge', 800,
+   '{"description":"Your next published clip is featured in HypeDrop highlights for 24 hours.","permanent":false,"duration_label":"24 hours","effect":"spotlight","effect_value":"24h"}')
+) AS seed(title, category, hp_cost, metadata)
 WHERE NOT EXISTS (
-  SELECT 1 FROM public.rewards_catalog rc WHERE rc.name = seed.name
+  SELECT 1 FROM public.rewards_catalog rc WHERE rc.title = seed.title
 );
 
 -- ----------------------------------------------------------------------------

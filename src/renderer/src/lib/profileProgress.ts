@@ -16,6 +16,10 @@ export type ProfileProgress = {
   nameAuraEnabled: boolean;
   nameAuraColor: string;
   isBetaTester: boolean;
+  isHeadMod: boolean;
+  isDeveloper: boolean;
+  isModerator: boolean;
+  activeIcon: string | null;
 };
 
 const emptyProfileProgress = (): ProfileProgress => ({
@@ -31,7 +35,11 @@ const emptyProfileProgress = (): ProfileProgress => ({
   chatFlair: null,
   nameAuraEnabled: false,
   nameAuraColor: '#06B6D4',
-  isBetaTester: false
+  isBetaTester: false,
+  isHeadMod: false,
+  isDeveloper: false,
+  isModerator: false,
+  activeIcon: null
 });
 
 export const getProfileProgress = (): ProfileProgress => {
@@ -55,11 +63,35 @@ async function fetchProgress(userId?: string): Promise<ProfileProgress | null> {
   const fallback = getProfileProgress();
   if (!userId) return fallback;
   try {
-    const { data, error } = await db.from('profiles').select('xp,level,hype_points,name_color,name_glow,name_font,is_pro,pro_expires_at,active_badge,chat_flair,name_aura_enabled,name_aura_color,is_beta_tester').eq('id', userId).maybeSingle();
-    if (error) throw error;
-    if (!data) return fallback;
+    // Try the widest select first, then narrower ones. PostgREST answers 400
+    // for a column that does not exist yet and 403 for a column the role has
+    // no grant on, so each tier only names columns known to be granted.
+    // public.profiles has no is_pro column on this project: PRO is derived from
+    // pro_expires_at only, so no tier may name is_pro (PostgREST -> HTTP 400).
+    const attempts = [
+      'xp,level,hype_points,name_color,name_glow,name_font,pro_expires_at,active_badge,chat_flair,name_aura_enabled,name_aura_color,is_beta_tester,is_head_mod,is_developer,is_moderator,active_icon',
+      'xp,level,hype_points,name_color,name_glow,name_font,pro_expires_at,active_badge,chat_flair,name_aura_enabled,name_aura_color,is_beta_tester',
+      'xp,level,hype_points,name_color,name_glow,name_font,pro_expires_at,active_badge,chat_flair,name_aura_enabled,name_aura_color',
+      'xp,level,hype_points,pro_expires_at'
+    ];
+    let data: any = null;
+    let lastError: any = null;
+    for (const columns of attempts) {
+      const result = await db.from('profiles').select(columns).eq('id', userId).maybeSingle();
+      if (!result.error) {
+        data = result.data;
+        break;
+      }
+      lastError = result.error;
+      console.warn(`[Profile] profiles select failed, retrying narrower: ${result.error?.message || result.error}`);
+    }
+    if (!data) {
+      if (lastError) throw lastError;
+      return fallback;
+    }
     const xp = Number(data.xp ?? fallback.xp ?? 0);
     const level = Math.max(1, floorLevel(xp), Number(data.level ?? 1));
+    const proExpiresAt = data.pro_expires_at || null;
     const progress: ProfileProgress = {
       xp,
       level,
@@ -67,17 +99,22 @@ async function fetchProgress(userId?: string): Promise<ProfileProgress | null> {
       nameColor: data.name_color || fallback.nameColor || '#06B6D4',
       nameGlow: !!data.name_glow,
       nameFont: data.name_font || fallback.nameFont || 'Inter',
-      isPro: !!data.is_pro,
-      proExpiresAt: data.pro_expires_at || null,
+      isPro: !!proExpiresAt && new Date(proExpiresAt).getTime() > Date.now(),
+      proExpiresAt,
       activeBadge: data.active_badge || null,
       chatFlair: data.chat_flair || null,
       nameAuraEnabled: data.name_aura_enabled ?? fallback.nameAuraEnabled ?? !!data.name_glow,
       nameAuraColor: data.name_aura_color || fallback.nameAuraColor || data.name_color || '#06B6D4',
-      isBetaTester: !!data.is_beta_tester
+      isBetaTester: !!data.is_beta_tester,
+      isHeadMod: !!data.is_head_mod,
+      isDeveloper: !!data.is_developer,
+      isModerator: !!data.is_moderator,
+      activeIcon: data.active_icon || null
     };
     saveProfileProgress(progress);
     return progress;
-  } catch {
+  } catch (err) {
+    console.warn('[Profile] Could not load profile progress:', err);
     return null;
   }
 }

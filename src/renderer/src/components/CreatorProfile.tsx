@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { ArrowLeft, Bell, BellRing } from 'lucide-react';
 import { fetchCreatorClips, type FollowState } from '../lib/follows';
 import { followerLabel } from './FollowControl';
+import { UserAnimatedBadge } from './AnimatedIcon';
+import BetaBadge from './BetaBadge';
 import { supabase } from '../lib/supabase';
 
 type Props = {
@@ -23,7 +25,7 @@ export default function CreatorProfile({ username, userId, follow, signedIn, isO
     let cancelled = false;
     setClips(null);
     setClipError('');
-    (supabase as any).from('profiles').select('name_aura_enabled,name_aura_color,name_color,active_badge').eq('id', userId).maybeSingle().then(({ data }: any) => {
+    (supabase as any).from('profiles').select('name_aura_enabled,name_aura_color,name_color,active_badge,is_head_mod,is_developer,is_moderator,is_beta_tester,active_icon').eq('id', userId).maybeSingle().then(({ data }: any) => {
       if (!cancelled) setProfile(data);
     });
     fetchCreatorClips(username, userId)
@@ -44,10 +46,16 @@ export default function CreatorProfile({ username, userId, follow, signedIn, isO
         </div>
         <div>
           <p className="text-2xs font-bold text-cyan-400">CREATOR PROFILE</p>
-          <h2 className="text-xl font-bold" style={profile?.name_aura_enabled ? { color: profile.name_aura_color || '#06B6D4', textShadow: `0 0 8px ${profile.name_aura_color || '#06B6D4'}, 0 0 18px ${profile.name_aura_color || '#06B6D4'}66` } : undefined}>
-            @{username}{profile?.active_badge && <span className="ml-1 text-sm">{profile.active_badge}</span>}
+          <h2 className="text-xl font-bold flex items-center gap-1.5" style={profile?.name_aura_enabled ? { color: profile.name_aura_color || '#06B6D4', textShadow: `0 0 8px ${profile.name_aura_color || '#06B6D4'}, 0 0 18px ${profile.name_aura_color || '#06B6D4'}66` } : undefined}>
+            <UserAnimatedBadge icon={profile?.active_icon} size={18} />@{username}{profile?.active_badge && <span className="ml-1 text-sm">{profile.active_badge}</span>}
           </h2>
-          <p className="text-xs text-soft">{followerLabel(follow.count)}</p>
+          <p className="text-xs text-soft flex flex-wrap items-center gap-1.5">
+            {profile?.is_head_mod && <span className="rounded border border-rose-400/50 bg-rose-500/15 px-1.5 py-px text-2xs font-extrabold text-rose-300">HEAD MOD</span>}
+            {profile?.is_developer && <span className="rounded border border-cyan-400/50 bg-cyan-500/15 px-1.5 py-px text-2xs font-extrabold text-cyan-300">DEV</span>}
+            {!profile?.is_head_mod && profile?.is_moderator && <span className="rounded border border-amber-500/40 bg-amber-500/20 px-1.5 py-px text-2xs font-bold text-amber-400">MOD</span>}
+            {profile?.is_beta_tester && <BetaBadge />}
+            {followerLabel(follow.count)}
+          </p>
         </div>
       </div>
 

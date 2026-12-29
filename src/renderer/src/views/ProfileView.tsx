@@ -2,6 +2,7 @@ import React from 'react';
 import { Palette } from 'lucide-react';
 import ClipCard from '../components/ClipCard';
 import BetaBadge from '../components/BetaBadge';
+import { UserAnimatedBadge } from '../components/AnimatedIcon';
 
 const TABS = ['Overview', 'Published Clips', 'Stats & Badges'] as const;
 
@@ -36,10 +37,12 @@ export default function ProfileView({ ctx }: { ctx: any }) {
             {avatar ? <img src={avatar} alt="" className="h-full w-full object-cover" /> : <span className="display text-4xl uppercase">{name[0]}</span>}
           </div>
           <div className="min-w-0 flex-1">
-            <h1 className="display truncate text-4xl" style={profileProgress.nameAuraEnabled ? nameAuraStyle(profileProgress) : undefined}>{name}</h1>
+            <h1 className="display flex items-center gap-2 truncate text-4xl" style={profileProgress.nameAuraEnabled ? nameAuraStyle(profileProgress) : undefined}><UserAnimatedBadge icon={profileProgress.activeIcon} size={30} />{name}</h1>
             <p className="mt-2 flex flex-wrap items-center gap-3 text-sm text-soft">
               {isPro && <span className="font-semibold text-amber-300">{proPassTimeLeft ? `Pro pass, ${proPassTimeLeft}` : 'Pro'}</span>}
-              {isModerator && <span className="font-semibold text-cyan-300">Moderator</span>}
+              {profileProgress.isHeadMod && <span className="rounded border border-rose-400/50 bg-rose-500/15 px-1.5 py-px text-2xs font-extrabold text-rose-300">HEAD MOD</span>}
+              {profileProgress.isDeveloper && <span className="rounded border border-cyan-400/50 bg-cyan-500/15 px-1.5 py-px text-2xs font-extrabold text-cyan-300">DEV</span>}
+              {!profileProgress.isHeadMod && !profileProgress.isDeveloper && (isModerator || profileProgress.isModerator) && <span className="font-semibold text-cyan-300">Moderator</span>}
               {profileProgress.isBetaTester && <BetaBadge />}
               <span>{formData.discordHandle || 'No Discord name yet'}</span>
             </p>

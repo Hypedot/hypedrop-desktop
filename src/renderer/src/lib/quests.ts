@@ -30,6 +30,9 @@ export type RewardItem = {
   imageUrl: string | null;
   active: boolean;
   owned: boolean;
+  effect: string | null;
+  effectValue: string | null;
+  days: number | null;
 };
 
 export type QuestsShopData = {
@@ -74,11 +77,30 @@ function questKind(row: any): QuestKind {
   return kind.includes('week') ? 'weekly' : 'daily';
 }
 
-function durationLabel(row: any) {
-  const explicit = textValue(row, ['duration_label', 'duration', 'tag']);
+/** rewards_catalog.metadata is a jsonb blob; treat it as a loose record. */
+function rewardMeta(row: any): Record<string, unknown> {
+  const meta = row?.metadata;
+  return meta && typeof meta === 'object' && !Array.isArray(meta) ? meta as Record<string, unknown> : {};
+}
+
+function metaText(meta: Record<string, unknown>, key: string): string {
+  const value = meta[key];
+  return typeof value === 'string' && value.trim() ? value.trim() : '';
+}
+
+function metaNumber(meta: Record<string, unknown>, keys: string[]): number {
+  for (const key of keys) {
+    const value = Number(meta[key]);
+    if (Number.isFinite(value) && value > 0) return value;
+  }
+  return 0;
+}
+
+function durationLabel(row: any, meta: Record<string, unknown>) {
+  const explicit = textValue(row, ['duration_label', 'duration', 'tag']) || metaText(meta, 'duration_label');
   if (explicit) return explicit;
-  const days = numberValue(row, ['duration_days', 'days'], 0);
-  const hours = numberValue(row, ['duration_hours', 'hours'], 0);
+  const days = numberValue(row, ['duration_days', 'days']) || metaNumber(meta, ['days', 'duration_days']);
+  const hours = numberValue(row, ['duration_hours', 'hours']) || metaNumber(meta, ['duration_hours']);
   if (days > 0) return `${days} day${days === 1 ? '' : 's'}`;
   if (hours > 0) return `${hours} hour${hours === 1 ? '' : 's'}`;
   return 'Permanent';
@@ -140,17 +162,25 @@ export async function loadQuestsShop(userId: string): Promise<QuestsShopData> {
   const ownedRewardIds = new Set((ownedResult.data || []).map((row: any) => String(row.reward_id ?? row.catalog_id ?? '')));
   const rewards = (rewardsResult.data || [])
     .filter(rowActive)
-    .map((row: any): RewardItem => ({
-      id: String(row.id),
-      name: textValue(row, ['name', 'title'], 'Mystery Reward'),
-      description: textValue(row, ['description', 'details']),
-      costHp: numberValue(row, ['cost_hp', 'hp_cost', 'cost', 'price_hp', 'price']),
-      durationLabel: durationLabel(row),
-      permanent: row.is_permanent === true || row.permanent === true || durationLabel(row) === 'Permanent',
-      imageUrl: textValue(row, ['image_url', 'icon_url', 'thumbnail_url']) || null,
-      active: rowActive(row),
-      owned: ownedRewardIds.has(String(row.id))
-    }));
+    .map((row: any): RewardItem => {
+      const meta = rewardMeta(row);
+      const metaPermanent = meta.permanent === true || meta.permanent === 'true';
+      const label = durationLabel(row, meta);
+      return {
+        id: String(row.id),
+        name: textValue(row, ['name', 'title'], metaText(meta, 'title') || 'Mystery Reward'),
+        description: textValue(row, ['description', 'details']) || metaText(meta, 'description'),
+        costHp: numberValue(row, ['cost_hp', 'hp_cost', 'cost', 'price_hp', 'price']) || metaNumber(meta, ['hp_cost', 'cost_hp', 'cost', 'price_hp', 'price']),
+        durationLabel: label,
+        permanent: row.is_permanent === true || row.permanent === true || metaPermanent || label === 'Permanent',
+        imageUrl: textValue(row, ['image_url', 'icon_url', 'thumbnail_url']) || metaText(meta, 'image_url') || null,
+        active: rowActive(row),
+        owned: ownedRewardIds.has(String(row.id)),
+        effect: metaText(meta, 'effect') || null,
+        effectValue: metaText(meta, 'effect_value') || metaText(meta, 'badge_key') || null,
+        days: metaNumber(meta, ['days', 'duration_days']) || null
+      };
+    });
 
   return {
     quests,
