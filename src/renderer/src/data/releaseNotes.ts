@@ -7,6 +7,18 @@ export type ReleaseNote = {
 
 export const releaseNotes: ReleaseNote[] = [
   {
+    version: 'v1.6.7',
+    date: 'December 2026',
+    title: 'HypeDrop Studio Visual Overhaul & Installer Polish',
+    highlights: [
+      'HypeDrop Studio has been rebuilt around a capture-first layout with the new CaptureFrame at its center',
+      'An ambient GameLight now tints the HypeDrop Studio and HypeDrop LIVE workspace to match your active capture',
+      'The NavRail collapses so HypeDrop Studio and HypeDrop LIVE give the canvas maximum room',
+      'The pinned CaptureBar keeps record, clip and stream controls reachable at all times',
+      'The Windows uninstaller text is now fully readable with matched foreground and background colors'
+    ]
+  },
+  {
     version: 'v1.6.6',
     date: 'December 2026',
     title: 'Auto-Updater Reliability & Manual Fallback',
