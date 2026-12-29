@@ -93,9 +93,9 @@ export default function AudioSettingsPanel({ settings, onChange }: Props) {
         <div className="mt-4 space-y-2">
           {rows.map(row => (
             <div key={row.id} className="grid grid-cols-[22px_230px_1fr_42px] items-center gap-3 rounded-xl bg-well p-3">
-              <input type="checkbox" checked={settings.enabledSources[row.id] !== false} onChange={e => setEnabled(row.id, e.target.checked)} className="accent-[#7F97FF]" />
+              <input type="checkbox" checked={settings.enabledSources[row.id] !== false} onChange={e => setEnabled(row.id, e.target.checked)} className="accent-[#5C78F0]" />
               <span className="flex items-center gap-2 text-xs font-semibold"><row.icon size={15} className="text-cyan-300" />{row.label}</span>
-              <input type="range" min="0" max="100" value={settings.levels[row.id] ?? 100} onChange={e => update({ ...settings, levels: { ...settings.levels, [row.id]: Number(e.target.value) } })} className="accent-[#7F97FF]" />
+              <input type="range" min="0" max="100" value={settings.levels[row.id] ?? 100} onChange={e => update({ ...settings, levels: { ...settings.levels, [row.id]: Number(e.target.value) } })} className="accent-[#5C78F0]" />
               <span className="text-right text-2xs text-soft">{settings.levels[row.id] ?? 100}%</span>
             </div>
           ))}
@@ -135,7 +135,7 @@ export default function AudioSettingsPanel({ settings, onChange }: Props) {
         <Toggle label="Noise Suppression" description="Enable browser noise suppression and the WebAudio threshold gate." value={settings.noiseSuppression} onChange={value => update({ ...settings, noiseSuppression: value })} />
         <label className="mt-3 block text-xs text-soft">
           Noise Threshold <span className="float-right text-cyan-300">{settings.noiseThreshold}%</span>
-          <input type="range" min="0" max="100" value={settings.noiseThreshold} onChange={e => update({ ...settings, noiseThreshold: Number(e.target.value) })} className="mt-2 w-full accent-[#7F97FF]" />
+          <input type="range" min="0" max="100" value={settings.noiseThreshold} onChange={e => update({ ...settings, noiseThreshold: Number(e.target.value) })} className="mt-2 w-full accent-[#5C78F0]" />
         </label>
         <Toggle label="Push To Talk" description="Mute the microphone until the key is held. Works only while the HypeDrop window is focused." value={settings.pushToTalk} onChange={value => update({ ...settings, pushToTalk: value })} />
         <input

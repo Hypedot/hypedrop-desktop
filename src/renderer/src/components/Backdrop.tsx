@@ -8,9 +8,9 @@ export default function Backdrop({ bright }: { bright?: boolean }) {
       className="pointer-events-none absolute inset-0 bg-ink"
       style={{
         backgroundImage: [
-          `radial-gradient(60% 75% at 96% -8%, rgba(118, 80, 240, ${bright ? 0.62 : 0.34}), transparent 70%)`,
-          `radial-gradient(70% 80% at 0% 0%, rgba(36, 74, 224, ${bright ? 0.6 : 0.36}), transparent 72%)`,
-          `linear-gradient(180deg, #0B1340, #060A1F 78%)`
+          `radial-gradient(60% 75% at 96% -8%, rgba(82, 48, 190, ${bright ? 0.4 : 0.2}), transparent 70%)`,
+          `radial-gradient(70% 80% at 0% 0%, rgba(18, 40, 150, ${bright ? 0.45 : 0.2}), transparent 72%)`,
+          `linear-gradient(180deg, #07103A, #040A26 70%)`
         ].join(', ')
       }}
     />

@@ -23,7 +23,7 @@ export default function DiscoverView({ ctx }: { ctx: any }) {
           {latest ? (
             <>
               <ClipThumbnail filePath={latest.filePath} />
-              <div className="absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-4 p-7 pt-28" style={{ background: 'linear-gradient(transparent, rgba(4,7,26,.9))' }}>
+              <div className="absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-4 p-7 pt-28" style={{ background: 'linear-gradient(transparent, rgba(2,5,20,.9))' }}>
                 <div className="min-w-0">
                   <p className="text-sm text-soft">Your latest clip, {clipLength(latest.durationSec)}</p>
                   <h1 className="display mt-1 max-w-[20ch] text-3xl 2xl:text-[42px]">{latest.title || 'Untitled clip'}</h1>

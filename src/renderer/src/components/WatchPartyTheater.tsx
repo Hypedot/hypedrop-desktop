@@ -77,7 +77,7 @@ export default function WatchPartyTheater(props: Props) {
           <button onClick={() => playback('play')} className="rounded-lg bg-raised px-3 py-2 text-xs font-bold">▶ Play</button>
           <button onClick={() => playback('pause')} className="rounded-lg bg-raised px-3 py-2 text-xs font-bold">Ⅱ Pause</button>
           <span className="text-2xs text-soft">Seek</span>
-          <input ref={seekRef} type="range" min="0" max="7200" defaultValue="0" onChange={() => playback('seek')} className="min-w-24 flex-1 accent-[#7F97FF]" />
+          <input ref={seekRef} type="range" min="0" max="7200" defaultValue="0" onChange={() => playback('seek')} className="min-w-24 flex-1 accent-[#5C78F0]" />
           <span className="text-2xs text-soft">1×</span>
         </div>
       </div>

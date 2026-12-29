@@ -354,7 +354,7 @@ function createSplash() {
     alwaysOnTop: true,
     resizable: false,
     skipTaskbar: true,
-    backgroundColor: '#060A1F',
+    backgroundColor: '#040A26',
     webPreferences: { nodeIntegration: true, contextIsolation: false }
   });
   splash.on('closed', () => { if (splashWindow === splash) splashWindow = null; });
@@ -385,7 +385,7 @@ function createWindow() {
       // Recording, the mic gate and streaming must keep full speed while a game covers the window.
       backgroundThrottling: false
     },
-    backgroundColor: '#060A1F',
+    backgroundColor: '#040A26',
     icon: appIcon
   });
   mainWindow.setMenuBarVisibility(false);

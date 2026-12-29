@@ -48,7 +48,7 @@ export default function RecordingQualityPanel({ settings, onChange, gpus }: Prop
               {[30, 60, 120, 144].map(fps => <option key={fps} value={fps}>{fps} FPS</option>)}
             </select>
             <label className="col-span-2 text-xs text-soft">Bitrate <span className="float-right text-cyan-300">{settings.bitrateKbps} kbps</span>
-              <input type="range" min="1000" max="50000" step="500" value={settings.bitrateKbps} onChange={e => update({ ...settings, bitrateKbps: Number(e.target.value) })} className="mt-2 w-full accent-[#7F97FF]" />
+              <input type="range" min="1000" max="50000" step="500" value={settings.bitrateKbps} onChange={e => update({ ...settings, bitrateKbps: Number(e.target.value) })} className="mt-2 w-full accent-[#5C78F0]" />
             </label>
           </div>
         )}

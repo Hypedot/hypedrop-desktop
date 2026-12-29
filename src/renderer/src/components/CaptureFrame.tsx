@@ -41,11 +41,11 @@ export default function CaptureFrame({ stream, poster, filled, marks, recording,
       <svg aria-hidden className="absolute inset-0 h-full w-full overflow-visible" fill="none" strokeWidth={stroke}>
         <defs>
           <linearGradient id={beam} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="100%" y2="100%">
-            <stop stopColor="#7F9BFF" />
-            <stop offset="1" stopColor="#C3AEFF" />
+            <stop stopColor="#6C88FF" />
+            <stop offset="1" stopColor="#A98BFF" />
           </linearGradient>
         </defs>
-        <rect style={edge} pathLength={marks * 10} strokeDasharray={mark} stroke="rgba(138,160,255,.32)" />
+        <rect style={edge} pathLength={marks * 10} strokeDasharray={mark} stroke="rgba(100,128,235,.36)" />
         {lit > 0 && (
           <rect
             style={edge}

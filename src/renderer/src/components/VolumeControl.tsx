@@ -29,7 +29,7 @@ export default function VolumeControl({ videoRef }: { videoRef: React.RefObject<
           setVolume(Number(e.target.value));
           localStorage.setItem(STORAGE_KEY, e.target.value);
         }}
-        className={`accent-[#7F97FF] transition-all duration-200 group-hover:w-24 group-hover:ml-3 group-hover:opacity-100 focus:w-24 focus:ml-3 focus:opacity-100 ${open ? 'w-24 ml-3 opacity-100' : 'w-0 opacity-0'}`}
+        className={`accent-[#5C78F0] transition-all duration-200 group-hover:w-24 group-hover:ml-3 group-hover:opacity-100 focus:w-24 focus:ml-3 focus:opacity-100 ${open ? 'w-24 ml-3 opacity-100' : 'w-0 opacity-0'}`}
       />
       <button type="button" onClick={() => setOpen(o => !o)} className="p-2" title={`Volume ${volume}%`} aria-label="Volume settings">
         <Icon size={16} />
