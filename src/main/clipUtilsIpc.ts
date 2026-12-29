@@ -48,9 +48,9 @@ $sb=New-Object System.Text.StringBuilder($len+1)
 [ForegroundWindowHelper]::GetWindowText($h,$sb,$sb.Capacity) | Out-Null
 $rect=New-Object ForegroundWindowHelper+RECT
 if (![ForegroundWindowHelper]::GetWindowRect($h,[ref]$rect)) { '{}'; exit }
-$pid=0
-[ForegroundWindowHelper]::GetWindowThreadProcessId($h,[ref]$pid) | Out-Null
-$process=Get-Process -Id $pid -ErrorAction SilentlyContinue
+[uint32]$ownerId=0
+[ForegroundWindowHelper]::GetWindowThreadProcessId($h,[ref]$ownerId) | Out-Null
+$process=Get-Process -Id $ownerId -ErrorAction SilentlyContinue
 @{
   title=$sb.ToString()
   processName=if($process){$process.ProcessName}else{'unknown'}
@@ -71,7 +71,7 @@ $process=Get-Process -Id $pid -ErrorAction SilentlyContinue
             const processName = String(foreground.processName || '').toLowerCase();
             const title = String(foreground.title || '').trim();
             const ignoredProcesses = new Set([
-              'explorer', 'msedge', 'firefox', 'brave', 'opera', 'discord',
+              'explorer', 'chrome', 'msedge', 'firefox', 'brave', 'opera', 'discord',
               'code', 'devenv', 'hypedrop', 'electron', 'taskmgr', 'applicationframehost',
               'searchhost', 'shellexperiencehost', 'dwm', 'cmd', 'powershell', 'windowsterminal'
             ]);
@@ -226,7 +226,7 @@ $process=Get-Process -Id $pid -ErrorAction SilentlyContinue
         .outputOptions([
           '-t', String(duration),
           ...(reencode
-            ? ['-c:v', 'libx264', '-preset', 'veryfast', '-c:a', 'aac']
+            ? ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k']
             : ['-c', 'copy']),
           '-movflags', '+faststart'
         ])
@@ -241,12 +241,13 @@ $process=Get-Process -Id $pid -ErrorAction SilentlyContinue
         .run();
     });
 
+    // Stream copy can only cut on keyframes (seconds apart), so re-encode to honour the exact times.
     try {
-      return await runTrim(false);
-    } catch (copyError) {
-      console.warn('[Main] Fast trim failed; retrying with re-encode:', copyError);
-      if (fs.existsSync(outputPath)) fs.unlinkSync(outputPath);
       return await runTrim(true);
+    } catch (encodeError) {
+      console.warn('[Main] Exact trim failed; falling back to a keyframe cut:', encodeError);
+      fs.rmSync(outputPath, { force: true });
+      return await runTrim(false);
     }
   });
 }

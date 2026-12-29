@@ -1,15 +1,33 @@
 import { ipcMain, dialog } from 'electron';
-import { join, basename } from 'path';
+import { join, basename, dirname, resolve } from 'path';
 import fs from 'fs';
 import os from 'os';
 import ffmpeg from 'fluent-ffmpeg';
 import axios from 'axios';
 import FormData from 'form-data';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { encodeWithFallback, lastVideoTimestamp } from './encoding';
 
 let liveRecordingTempPath: string | null = null;
 let liveRecordingWriteStream: fs.WriteStream | null = null;
 let activeLiveFfmpeg: any = null;
+let liveSaveCancelled = false;
+
+// Recordings in progress. They go straight to disk, so length is limited by free space, not memory.
+const captureFiles = new Map<string, { path: string; stream: fs.WriteStream }>();
+let captureCounter = 0;
+
+const MIN_CAPTURE_BYTES = 10240;
+const TOO_SHORT = 'Capture was too short or interrupted — please record for at least 2 seconds.';
+const DISCORD_UPLOAD_LIMIT = 9.5 * 1024 * 1024;
+
+function isTempCapture(filePath: string) {
+  return dirname(resolve(filePath)) === resolve(os.tmpdir()) && basename(filePath).startsWith('raw_');
+}
+
+function hasWebmHeader(head: Uint8Array) {
+  return head.length >= 4 && head[0] === 0x1a && head[1] === 0x45 && head[2] === 0xdf && head[3] === 0xa3;
+}
 
 export function hasActiveLiveFfmpeg() {
   return !!activeLiveFfmpeg;
@@ -23,9 +41,6 @@ export interface MediaLibraryDeps {
 }
 
 export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, supabase }: MediaLibraryDeps) {
-  const CLIPS_DIR_PROXY = {
-    toString: () => getClipsDir()
-  };
   ipcMain.handle('live-recording:start', async (_event, { title }: { title: string }) => {
     if (liveRecordingWriteStream) {
       liveRecordingWriteStream.close();
@@ -38,8 +53,8 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
     return liveRecordingTempPath;
   });
 
-  ipcMain.on('live-recording:chunk', (_event, bytes: number[]) => {
-    if (!liveRecordingTempPath || !Array.isArray(bytes) || bytes.length === 0) return;
+  ipcMain.on('live-recording:chunk', (_event, bytes: Uint8Array) => {
+    if (!liveRecordingTempPath || !bytes?.length) return;
     try {
       liveRecordingWriteStream?.write(Buffer.from(bytes));
     } catch (err) {
@@ -75,6 +90,7 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
   ipcMain.handle('live-recording:cancel-save', async (_event, tempPath: string) => {
     try {
       if (activeLiveFfmpeg) {
+        liveSaveCancelled = true;
         activeLiveFfmpeg.kill?.('SIGKILL');
         activeLiveFfmpeg = null;
       }
@@ -106,31 +122,30 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
         });
       });
 
-      await new Promise<void>((resolve, reject) => {
-        const command = ffmpeg(tempPath).outputOptions([
-          '-map', '0:v:0',
-          '-map', '0:a?',
-          ...(videoCodec === 'h264' && quality?.codec !== 'h265' && quality?.codec !== 'av1'
-            ? ['-c:v', 'copy']
-            : ['-c:v', quality?.codec === 'h265'
-                ? (quality?.encoder === 'gpu' ? 'hevc_nvenc' : 'libx265')
-                : quality?.codec === 'av1'
-                  ? (quality?.encoder === 'gpu' ? 'av1_nvenc' : 'libaom-av1')
-                  : (quality?.encoder === 'gpu' ? 'h264_nvenc' : 'libx264'),
-              '-preset', 'ultrafast',
-              '-r', String(quality?.fps || 30),
-              '-b:v', `${quality?.bitrateKbps || 12000}k`]),
-          '-c:a', 'aac',
-          '-b:a', '128k',
-          '-movflags', '+faststart'
-        ]).output(mp4Path)
-          .on('end', () => resolve())
-          .on('start', () => {
-            activeLiveFfmpeg = (command as any).ffmpegProc || null;
-          })
-          .on('error', (err: Error) => reject(new Error(`Live recording conversion failed: ${err.message}`)));
-        command.run();
-      });
+      liveSaveCancelled = false;
+      const streams = ['-map', '0:v:0', '-map', '0:a?'];
+      const audio = ['-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart'];
+      if (videoCodec === 'h264' && quality?.codec !== 'h265' && quality?.codec !== 'av1') {
+        await new Promise<void>((done, reject) => {
+          const command = ffmpeg(tempPath)
+            .outputOptions([...streams, '-c:v', 'copy', ...audio])
+            .output(mp4Path)
+            .on('end', () => done())
+            .on('error', (err: Error) => reject(new Error(`Live recording conversion failed: ${err.message}`)));
+          activeLiveFfmpeg = command;
+          command.run();
+        });
+      } else {
+        await encodeWithFallback({
+          inputPath: tempPath,
+          outputPath: mp4Path,
+          quality,
+          beforeVideo: streams,
+          afterVideo: ['-r', String(quality?.fps || 30), '-b:v', `${quality?.bitrateKbps || 12000}k`, ...audio],
+          onCommand: command => { activeLiveFfmpeg = command; },
+          isCancelled: () => liveSaveCancelled
+        });
+      }
 
       const entry = {
         id,
@@ -155,59 +170,100 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
     }
   });
 
-  ipcMain.handle('save-video', async (_, { buffer, fileName, duration }) => {
-    const buf = Buffer.from(buffer);
-    const hasWebMHeader = buf.length >= 4
-      && buf[0] === 0x1a
-      && buf[1] === 0x45
-      && buf[2] === 0xdf
-      && buf[3] === 0xa3;
-    if (buf.length < 10240 || !hasWebMHeader) {
-      throw new Error('Capture was too short or interrupted — please record for at least 2 seconds.');
+  ipcMain.handle('capture-file:open', async () => {
+    const id = `${Date.now()}-${++captureCounter}`;
+    const path = join(os.tmpdir(), `raw_${id}.webm`);
+    const stream = fs.createWriteStream(path, { flags: 'w' });
+    await new Promise<void>((done, reject) => {
+      stream.once('open', () => done());
+      stream.once('error', reject);
+    });
+    stream.on('error', err => console.error('[Main] Recording file error:', err));
+    captureFiles.set(id, { path, stream });
+    return id;
+  });
+
+  ipcMain.handle('capture-file:write', async (_event, { id, bytes }: { id: string; bytes: Uint8Array }) => {
+    const file = captureFiles.get(id);
+    if (!file || !bytes?.length) return;
+    await new Promise<void>((done, reject) => {
+      file.stream.write(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength), err => (err ? reject(err) : done()));
+    });
+  });
+
+  ipcMain.handle('capture-file:close', async (_event, { id, discard }: { id: string; discard?: boolean }) => {
+    const file = captureFiles.get(id);
+    if (!file) throw new Error('This recording is no longer open.');
+    captureFiles.delete(id);
+    // A write error (a full disk, for example) destroys the stream; what was written is still usable.
+    if (!file.stream.destroyed) {
+      await new Promise<void>(done => {
+        file.stream.once('close', () => done());
+        file.stream.end();
+      });
     }
-    const filePath = join(os.tmpdir(), 'raw_' + Date.now() + '.webm');
-    fs.writeFileSync(filePath, buf);
+    const head = Buffer.alloc(4);
+    let size = 0;
+    if (fs.existsSync(file.path)) {
+      size = fs.statSync(file.path).size;
+      const fd = fs.openSync(file.path, 'r');
+      fs.readSync(fd, head, 0, 4, 0);
+      fs.closeSync(fd);
+    }
+    if (discard || size < MIN_CAPTURE_BYTES || !hasWebmHeader(head)) {
+      fs.rmSync(file.path, { force: true });
+      if (discard) return null;
+      throw new Error(TOO_SHORT);
+    }
+    return { filePath: file.path, size };
+  });
+
+  ipcMain.handle('save-video', async (_, { buffer, duration }) => {
+    const buf = Buffer.from(buffer);
+    if (buf.length < MIN_CAPTURE_BYTES || !hasWebmHeader(buf)) throw new Error(TOO_SHORT);
+    const filePath = join(os.tmpdir(), `raw_${Date.now()}-${++captureCounter}.webm`);
+    await fs.promises.writeFile(filePath, buf);
     return { filePath, duration };
   });
 
-  ipcMain.handle('compress-video', async (_, { inputPath, outputPath, duration, quality }) => {
-    return new Promise((resolve, reject) => {
-      ffmpeg.ffprobe(inputPath, (err, metadata) => {
-        const durationSeconds = (err || !metadata || !metadata.format.duration) ? duration : metadata.format.duration;
-        const safeDuration = Number.isFinite(durationSeconds) && durationSeconds > 0.5 ? durationSeconds : 10;
-        const defaultBitrate = Math.max(300, Math.min(4000, Math.floor(((9.1 * 8192) / safeDuration) - 128)));
-        const targetBitrate = Math.max(300, Number(quality?.bitrateKbps) || defaultBitrate);
-        const height = Math.max(360, Number(quality?.height) || 720);
-        const fps = Math.max(24, Number(quality?.fps) || 30);
-        const codec = quality?.codec === 'h265'
-          ? (quality?.encoder === 'gpu' ? 'hevc_nvenc' : 'libx265')
-          : quality?.codec === 'av1'
-            ? (quality?.encoder === 'gpu' ? 'av1_nvenc' : 'libaom-av1')
-            : (quality?.encoder === 'gpu' ? 'h264_nvenc' : 'libx264');
-        
-        ffmpeg(inputPath)
-          .outputOptions([
-            '-vf', `scale=-2:${height}`,
-            '-r', String(fps),
-            '-c:v', codec,
-            '-preset', 'veryfast',
-            '-pix_fmt', 'yuv420p',
-            '-b:v', `${targetBitrate}k`,
-            '-maxrate', `${targetBitrate}k`,
-            '-bufsize', `${targetBitrate * 2}k`,
-            '-c:a', 'aac',
-            '-b:a', '128k',
-            '-movflags', '+faststart'
-          ])
-          .output(outputPath)
-          .on('end', () => {
-            if (fs.existsSync(outputPath)) resolve({ path: outputPath, size: fs.statSync(outputPath).size });
-            else reject(new Error('Compression failed'));
-          })
-          .on('error', (err, _stdout, stderr) => reject(new Error(`FFmpeg error: ${err.message}. Stderr: ${stderr}`)))
-          .run();
+  ipcMain.handle('compress-video', async (_, { inputPath, outputPath, duration, quality, tailSec }) => {
+    const safeDuration = Number.isFinite(duration) && duration > 0.5 ? duration : 10;
+    const defaultBitrate = Math.max(300, Math.min(4000, Math.floor(((9.1 * 8192) / safeDuration) - 128)));
+    const targetBitrate = Math.max(300, Number(quality?.bitrateKbps) || defaultBitrate);
+    const height = Math.max(360, Number(quality?.height) || 720);
+    const fps = Math.max(24, Number(quality?.fps) || 30);
+
+    // A replay is the start of the buffer (it holds the file header) plus the newest seconds, with a gap
+    // between them. Keep only the newest part, or the gap turns into a long frozen picture.
+    const trim: string[] = [];
+    if (Number(tailSec) > 0) {
+      const last = await lastVideoTimestamp(inputPath);
+      const start = last === null ? 0 : last - Number(tailSec);
+      if (start > 0) trim.push('-ss', start.toFixed(3));
+    }
+
+    try {
+      await encodeWithFallback({
+        inputPath,
+        outputPath,
+        quality,
+        // Never upscale: it only makes the file bigger.
+        beforeVideo: [...trim, '-vf', `scale=-2:trunc(min(${height}\\,ih)/2)*2`, '-r', String(fps)],
+        afterVideo: [
+          '-b:v', `${targetBitrate}k`,
+          '-maxrate', `${targetBitrate}k`,
+          '-bufsize', `${targetBitrate * 2}k`,
+          '-c:a', 'aac',
+          '-b:a', '160k',
+          '-movflags', '+faststart'
+        ]
       });
-    });
+    } catch (err: any) {
+      // Never throw away footage because a conversion failed.
+      throw new Error(`Could not convert the clip. The raw recording is kept at ${inputPath}. ${err?.message || ''}`);
+    }
+    if (isTempCapture(inputPath)) fs.rmSync(inputPath, { force: true });
+    return { path: outputPath, size: fs.statSync(outputPath).size };
   });
 
   ipcMain.handle('publish-clip', async (_, { filePath, title, discordHandle, region, mode, category, webhookUrl, clipId, userId }) => {
@@ -247,27 +303,36 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
       }
     }
 
+    let discord: 'none' | 'sent' | 'failed' = 'none';
     if (webhookUrl) {
       const formData = new FormData();
-      formData.append('file', fileBuffer, 'clip.mp4');
+      // Discord rejects large uploads, so bigger clips are posted as a link that Discord plays inline.
+      const attach = fileBuffer.length <= DISCORD_UPLOAD_LIMIT;
+      if (attach) formData.append('file', fileBuffer, 'clip.mp4');
       formData.append('payload_json', JSON.stringify({
+        ...(attach ? {} : { content: publicUrl }),
+        allowed_mentions: { parse: [] },
         embeds: [{
           title: title,
-          description: `New clip by ${discordHandle}\nRegion: ${region}\nMode: ${mode}\nCategory: ${category}`,
+          description: `New clip by ${discordHandle || 'Anonymous'}\nRegion: ${region}\nMode: ${mode}\nCategory: ${category}`,
           url: publicUrl
         }]
       }));
 
       try {
         await axios.post(webhookUrl, formData, {
-          headers: formData.getHeaders()
+          headers: formData.getHeaders(),
+          maxBodyLength: Infinity,
+          timeout: 60000
         });
+        discord = 'sent';
       } catch (err: any) {
         console.error('Webhook failed:', err.message);
+        discord = 'failed';
       }
     }
 
-    return { success: true, publicUrl };
+    return { success: true, publicUrl, discord };
   });
 
   ipcMain.handle('library:list', async () => {
@@ -284,10 +349,11 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
     };
   });
 
-  ipcMain.handle('library:save-clip', async (_, { filePath, title, durationSec, source }) => {
+  ipcMain.handle('library:save-clip', async (_, { filePath, title, durationSec, source, temporary }) => {
     const id = Date.now().toString();
     const destPath = join(getClipsDir(), `${id}.mp4`);
-    fs.copyFileSync(filePath, destPath);
+    await fs.promises.copyFile(filePath, destPath);
+    if (temporary) await fs.promises.rm(filePath, { force: true }).catch(() => {});
     const entry = {
       id,
       title,
@@ -319,7 +385,11 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
     const index = library.findIndex((c: any) => c.id === id);
     if (index !== -1) {
       const clip = library[index];
-      if (fs.existsSync(clip.filePath)) fs.unlinkSync(clip.filePath);
+      try {
+        fs.rmSync(clip.filePath, { force: true });
+      } catch {
+        throw new Error('This clip is still open in a player. Close it and try again.');
+      }
       library.splice(index, 1);
       saveLibrary(library);
     }

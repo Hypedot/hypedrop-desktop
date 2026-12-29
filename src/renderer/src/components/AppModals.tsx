@@ -95,15 +95,15 @@ export default function AppModals({ ctx }: { ctx: any }) {
                 <button onClick={() => setShowReleaseNotes(false)} className="w-8 h-8 rounded-lg bg-[#252832]" aria-label="Close">×</button>
               </div>
               <div className="mt-5 space-y-3">
-                {releaseNotes.map(note => (
-                  <details key={note.version} open={note.version === 'v1.6.1'} className="rounded-xl border border-[#2D3039] bg-[#0D0E12] p-4">
+                {releaseNotes.map((note: any) => (
+                  <details key={note.version} open={note === releaseNotes[0]} className="rounded-xl border border-[#2D3039] bg-[#0D0E12] p-4">
                     <summary className="cursor-pointer">
                       <span className="font-bold text-cyan-300">{note.version}</span>
                       <span className="ml-2 text-sm font-semibold">{note.title}</span>
                       <span className="ml-2 text-[10px] text-[#5E626F]">{note.date}</span>
                     </summary>
                     <ul className="mt-3 space-y-1 text-xs text-[#A1A4B0]">
-                      {note.highlights.map(item => <li key={item}>• {item}</li>)}
+                      {note.highlights.map((item: string) => <li key={item}>• {item}</li>)}
                     </ul>
                   </details>
                 ))}

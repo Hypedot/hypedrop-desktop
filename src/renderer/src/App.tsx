@@ -82,9 +82,17 @@ import WelcomeScreen from "./components/WelcomeScreen";
 import AudioSettingsPanel from "./components/AudioSettingsPanel";
 import RecordingQualityPanel from "./components/RecordingQualityPanel";
 import WatchPartyTheater from "./components/WatchPartyTheater";
+import ClipPublisher from "./components/ClipPublisher";
+import UpdatePill from "./components/UpdatePill";
+import HotkeyField from "./components/HotkeyField";
+import { fileUrl } from "./lib/fileUrl";
+import { captureDesktop } from "./lib/desktopCapture";
+import { openCaptureFile } from "./lib/captureFile";
 import {
   loadAudioSettings,
   loadQualitySettings,
+  persistAudioSettings,
+  persistQualitySettings,
   type AudioSettings,
   type RecordingQualitySettings
 } from "./lib/recordingSettings";
@@ -98,10 +106,12 @@ import {
   type RewardItem
 } from "./lib/quests";
 
+type Hotkeys = { record: string; replay: string; taken: string[] };
+
 declare global {
   interface Window {
     __testUpdater?: (state: 'idle' | 'available' | 'downloading' | 'downloaded', percent?: number) => void;
-    electronAPI?: {
+    electronAPI: {
     minimizeWindow: () => void;
     toggleMaximizeWindow: () => void;
     closeWindow: () => void;
@@ -115,14 +125,21 @@ declare global {
       getDiskSpace: () => Promise<{ freeBytes: number; totalBytes: number; clipsBytes: number; clipsLocation: string }>;
       setClippingActive: (active: boolean) => void;
       startLiveRecording: (title: string) => Promise<string>;
-      writeLiveRecordingChunk: (bytes: number[]) => void;
+      writeLiveRecordingChunk: (bytes: Uint8Array) => void;
+      openCaptureFile: () => Promise<string>;
+      writeCaptureFile: (id: string, bytes: Uint8Array) => Promise<void>;
+      closeCaptureFile: (id: string, discard?: boolean) => Promise<{ filePath: string; size: number } | null>;
+      setLiveActive: (active: boolean) => void;
+      getHotkeys: () => Promise<Hotkeys>;
+      setHotkey: (action: 'record' | 'replay', accelerator: string) => Promise<Hotkeys & { ok: boolean }>;
+      onBeforeQuit: (callback: () => Promise<void>) => () => void;
       stopLiveRecording: () => Promise<{ tempPath: string | null; size: number }>;
       saveLiveRecording: (data: any) => Promise<any>;
       discardLiveRecording: (tempPath: string) => Promise<any>;
       cancelLiveSave: (tempPath: string) => Promise<any>;
       compressVideo: (data: any) => Promise<any>;
       saveVideo: (data: any) => Promise<any>;
-      onRecordingStatus: (callback: (isRecording: boolean) => void) => void;
+      onRecordingStatus: (callback: (isRecording: boolean) => void) => () => void;
       checkForUpdates: () => Promise<any>;
       downloadUpdate: () => Promise<any>;
       installUpdate: () => void;
@@ -208,6 +225,11 @@ const settingsItems = settingsGroups.flatMap(group =>
   group.items.map(item => ({ ...item, category: group.category }))
 );
 
+const NO_GAME_AUDIO = 'Windows did not provide game audio for this source. The microphone and picture still work.';
+// Newest chunks kept beyond the replay length, so a clean keyframe always precedes the part that is saved.
+const REPLAY_SPARE_CHUNKS = 3;
+const LIVE_CLIP_SECONDS = 30;
+
 // STUN lets broadcaster and viewers on different networks discover their public addresses.
 const RTC_CONFIG: RTCConfiguration = {
   iceServers: [
@@ -290,7 +312,7 @@ function ClipThumbnail({ filePath }: { filePath: string }) {
       {loading && <div className="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent animate-pulse" />}
       {isHovered && (
         <video
-          src={`file://${filePath}`}
+          src={fileUrl(filePath)}
           autoPlay
           loop
           muted
@@ -387,130 +409,6 @@ function LeftRail({ activeView, setActiveView, onPro, isBroadcasting, activeLive
   );
 }
 
-function TopBar({ isRecording, recordingElapsed = 0, replayEnabled, replayDurationSec, session, isModerator, isPro, onUpgrade, onSignIn, onSignOut, updateState, downloadPercent, onDownloadUpdate, onInstallUpdate, detectedGame, clipKey = 'F8', replayKey = 'F9', profileProgress }: any) {
-  return (
-    <div className="h-[44px] flex-shrink-0 bg-[#060709] border-b border-[#1A1C23] flex items-center justify-between px-4">
-      <div className="flex items-center gap-3">
-        {detectedGame?.detected && (
-          <div className="flex items-center gap-2 px-2.5 py-1 bg-gradient-to-r from-emerald-900/40 to-cyan-900/40 border border-emerald-500/40 rounded-full shadow-[0_0_12px_rgba(16,185,129,0.3)] animate-pulse">
-            <span className="text-[12px]">🎮</span>
-            <span className="text-[11px] font-bold text-emerald-300 tracking-wider">Playing {detectedGame.game}</span>
-          </div>
-        )}
-        {!detectedGame?.detected && (
-          <div className="flex items-center gap-2 px-2.5 py-1 bg-[#12141C] border border-[#2D3039] rounded-full">
-            <span className="text-[12px]">🎮</span>
-            <span className="text-[11px] font-bold text-[#A1A4B0]">Waiting For Game</span>
-          </div>
-        )}
-
-        {isRecording ? (
-          <div className="h-7 flex items-center gap-2 px-3 rounded-full bg-red-950/35 border border-red-500/25 tabular-nums overflow-hidden">
-            <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
-            <span className="text-[11px] font-bold text-red-300 tabular-nums">
-              {String(Math.floor(recordingElapsed / 60)).padStart(2, '0')}:{String(recordingElapsed % 60).padStart(2, '0')}
-            </span>
-            <kbd className="px-1.5 py-px rounded bg-black/30 border border-red-500/20 text-[9px] text-white">{clipKey}</kbd>
-          </div>
-        ) : replayEnabled ? (
-          <div className="flex items-center gap-2 px-2 py-1 bg-cyan-900/20 rounded-md">
-            <Zap size={12} className="text-cyan-400 fill-cyan-400" />
-            <span className="text-[11px] font-bold text-cyan-400 tracking-wider">REPLAY ACTIVE</span>
-          </div>
-        ) : !detectedGame?.detected && (
-          <div className="flex items-center gap-2 px-2 py-1 bg-emerald-900/20 rounded-md">
-            <div className="w-2 h-2 bg-emerald-500 rounded-full" />
-            <span className="text-[11px] font-bold text-emerald-400 tracking-wider">READY</span>
-          </div>
-        )}
-      </div>
-      <div className="flex items-center gap-4">
-        {/* Top-Bar Update Pill */}
-        {updateState === 'available' && (
-          <button
-            onClick={onDownloadUpdate}
-            className="flex items-center gap-2 px-3 py-1 bg-amber-500/20 border border-amber-500/50 hover:bg-amber-500/30 rounded-full text-amber-300 text-[11px] font-bold tracking-wide shadow-[0_0_12px_rgba(245,158,11,0.3)] animate-pulse transition-all cursor-pointer"
-            title="Click to download update"
-          >
-            <ArrowDownToLine size={13} className="text-amber-400" />
-            <span>UPDATE REQUIRED - INSTALL</span>
-          </button>
-        )}
-
-        {updateState === 'downloading' && (
-          <div className="relative flex items-center gap-2 px-3 py-1 bg-blue-900/30 border border-blue-500/40 rounded-full text-blue-300 text-[11px] font-bold tracking-wide overflow-hidden select-none">
-            <div
-              className="absolute inset-0 bg-blue-500/20 transition-all duration-300 pointer-events-none"
-              style={{ width: `${downloadPercent}%` }}
-            />
-            <RefreshCw size={13} className="text-blue-400 animate-spin relative z-10" />
-            <span className="relative z-10">INSTALLING {downloadPercent}%</span>
-          </div>
-        )}
-
-        {updateState === 'downloaded' && (
-          <button
-            onClick={onInstallUpdate}
-            className="flex items-center gap-2 px-3 py-1 bg-emerald-500/20 border border-emerald-500/50 hover:bg-emerald-500/30 rounded-full text-emerald-300 text-[11px] font-bold tracking-wide shadow-[0_0_12px_rgba(16,185,129,0.3)] transition-all cursor-pointer"
-            title="Click to restart and install update"
-          >
-            <RefreshCw size={13} className="text-emerald-400" />
-            <span>RESTART APP</span>
-          </button>
-        )}
-      </div>
-      <div className="flex items-center gap-4">
-        <div className="flex items-center gap-2 text-[#5E626F] text-[12px] font-medium">
-          <span className="px-1.5 py-0.5 bg-[#1A1C23] rounded border border-[#2D3039] text-[#E1E1E1]">{clipKey}</span>
-          <span>Clip {replayDurationSec}s</span>
-        </div>
-        <div className="flex items-center gap-2 text-[#5E626F] text-[12px] font-medium">
-          <span className="px-1.5 py-0.5 bg-[#1A1C23] rounded border border-[#2D3039] text-[#E1E1E1]">{replayKey}</span>
-          <span>Long Recording</span>
-        </div>
-      </div>
-      <div className="flex items-center gap-3">
-        <a href="https://hyped-rob-run-tracker.pages.dev/clips/" target="_blank" rel="noreferrer" className="text-[#5E626F] hover:text-[#E1E1E1] transition-colors flex items-center gap-1 text-[12px]">
-          <span>/clips/</span><ExternalLink size={14} />
-        </a>
-        {!session ? (
-          <button onClick={onSignIn} className="flex items-center gap-1.5 px-3 py-1 bg-[#FF4655] hover:bg-[#FF4655]/80 text-white rounded-lg text-xs font-semibold transition-colors">
-            <LogIn size={13} /><span>Sign In</span>
-          </button>
-        ) : (
-          <div className="flex items-center gap-2 bg-[#1A1C23] border border-[#2D3039] px-2.5 py-1 rounded-lg">
-            <div className="w-2 h-2 bg-emerald-500 rounded-full" />
-            <span className="text-xs font-medium truncate max-w-[120px]" style={nameAuraStyle(profileProgress)}>{session.user.user_metadata?.username || session.user.email || 'User'}</span>
-            <div className="flex items-center gap-1.5" title={`${profileProgress?.xp || 0} XP · ${profileProgress?.hypePoints || 0} HypePoints`}>
-              <span className="px-1.5 py-0.5 rounded bg-cyan-600/20 border border-cyan-500/30 text-[9px] font-black text-cyan-300">LVL {profileProgress?.level || 1}</span>
-              <div className="w-12 h-1.5 rounded-full bg-[#060709] overflow-hidden">
-                <div className="h-full bg-gradient-to-r from-cyan-500 to-emerald-400" style={{ width: `${(((profileProgress?.xp || 0) % 250) / 250) * 100}%` }} />
-              </div>
-              <span className="px-1.5 py-0.5 rounded text-[9px] font-bold text-amber-300 bg-amber-500/10 border border-amber-500/30">⚡ {profileProgress?.hypePoints || 0} HP</span>
-            </div>
-            {isPro ? (
-              <span className="px-1.5 py-0.5 rounded text-[10px] font-extrabold tracking-wider text-black bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 shadow-[0_0_10px_rgba(251,191,36,0.35)]">PRO</span>
-            ) : (
-              <button onClick={onUpgrade} className="px-2 py-0.5 rounded-full text-[10px] font-bold text-amber-300 bg-amber-500/10 border border-amber-500/40 hover:bg-amber-500/20 transition-colors">
-                Upgrade PRO
-              </button>
-            )}
-            {isModerator && (
-              <span className="px-1.5 py-0.2 bg-amber-500/20 border border-amber-500/40 text-amber-400 text-[10px] font-bold rounded">MOD</span>
-            )}
-            <button onClick={onSignOut} className="text-[#5E626F] hover:text-[#FF4655] transition-colors ml-1" title="Sign Out">
-              <LogOut size={14} />
-            </button>
-          </div>
-        )}
-      </div>
-    </div>
-  
-
-  );
-}
-
-
 function LibrarySidebar({ libraryFilter, setLibraryFilter, handleImport, libraryData }: any) {
   return (
     <div className="w-[220px] flex-shrink-0 bg-[#060709] border-r border-[#1A1C23] flex flex-col py-4">
@@ -564,6 +462,7 @@ export default function App() {
   const [recordingElapsed, setRecordingElapsed] = useState(0);
   const [selectedSource, setSelectedSource] = useState<any>(null);
   const [compressedVideo, setCompressedVideo] = useState<any>(null);
+  const [isPublishing, setIsPublishing] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string>("");
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [successBanner, setSuccessBanner] = useState<string | null>(null);
@@ -599,10 +498,11 @@ export default function App() {
   const [showProModal, setShowProModal] = useState(false);
   const [billingCycle, setBillingCycle] = useState<'yearly' | 'monthly'>('yearly');
   const [checkoutBanner, setCheckoutBanner] = useState<string | null>(null);
-  const [captureQuality, setCaptureQuality] = useState<'1080p' | '1440p' | '4k'>('1080p');
-  const [clipFps, setClipFps] = useState<number>(() => Number(localStorage.getItem('hd_clip_fps') || 60));
+  // Derived from the settings the recorder really uses, so the buttons can never disagree with the result.
+  const captureQuality = qualitySettings.height >= 2160 ? '4k' : `${qualitySettings.height}p`;
+  const clipFps = qualitySettings.fps;
+  const audioInputKey = JSON.stringify({ ...audioSettings, levels: null });
   const [clippingActive, setClippingActive] = useState(() => localStorage.getItem('hd_clipping_active') !== 'false');
-  const [watermarkEnabled, setWatermarkEnabled] = useState(() => localStorage.getItem('hd_clip_watermark') !== 'false');
   const [clipsLocation, setClipsLocation] = useState('');
   const [diskSpace, setDiskSpace] = useState<{ freeBytes: number; totalBytes: number; clipsBytes: number; clipsLocation: string } | null>(null);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('video');
@@ -623,8 +523,7 @@ export default function App() {
   const [challengeSearch, setChallengeSearch] = useState('');
   const [profileTab, setProfileTab] = useState<'Overview' | 'Published Clips' | 'Stats & Badges'>('Overview');
   const [profileAccent, setProfileAccent] = useState(() => localStorage.getItem('hd_profile_accent') || '#06B6D4');
-  const [clipHotkey, setClipHotkey] = useState(() => localStorage.getItem('hd_hotkey_clip') || 'F8');
-  const [longHotkey, setLongHotkey] = useState(() => localStorage.getItem('hd_hotkey_long') || 'ALT+F7');
+  const [hotkeys, setHotkeys] = useState<Hotkeys>({ record: 'F8', replay: 'F9', taken: [] });
   const [lawsModalOpen, setLawsModalOpen] = useState(false);
   const [checklistCollapsed, setChecklistCollapsed] = useState(false);
   const [chatCollapsed, setChatCollapsed] = useState(false);
@@ -699,10 +598,18 @@ export default function App() {
   const [isLibraryCollapsed, setIsLibraryCollapsed] = useState(false);
 
 
+  // Hotkeys and system events are registered once, so they must reach the newest functions through a ref.
+  // Calling them directly would freeze the settings and account as they were at launch.
+  const latestRef = useRef<any>(null);
+  latestRef.current = {
+    startRecording, stopRecording, saveReplayBuffer, startReplayBuffer, saveLiveClipSnapshot, endBroadcast, session
+  };
+  const stopRequestedRef = useRef(false);
+  const replayRunRef = useRef(0);
+  const isSavingReplayRef = useRef(false);
   const startTimeRef = useRef<number>(0);
   const selectedSourceRef = useRef<any>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const chunksRef = useRef<Blob[]>([]);
   const streamRef = useRef<MediaStream | null>(null);
   const captureAudioMixerRef = useRef<ReturnType<typeof createLiveMixer> | null>(null);
 
@@ -720,6 +627,9 @@ export default function App() {
   const streamMutedRef = useRef(false);
   const liveRecorderRef = useRef<MediaRecorder | null>(null);
   const liveRecordingStartedAtRef = useRef<number | null>(null);
+  const liveClipBufferRef = useRef<{ header: Blob | null; chunks: Blob[] }>({ header: null, chunks: [] });
+  const isSavingLiveClipRef = useRef(false);
+  const liveChunkQueueRef = useRef<Promise<any>>(Promise.resolve());
   const chatSoundMutedRef = useRef(chatSoundMuted);
   const healthCheckRef = useRef<(() => void) | null>(null);
   const livePreviewRef = useRef<HTMLVideoElement | null>(null);
@@ -752,8 +662,6 @@ export default function App() {
         localStorage.setItem('hypedrop_last_seen_version', version);
       })
       .catch(() => setAppVersion('unknown'));
-    setShowWhatsNew(true);
-
     refreshLibrary();
     void window.electronAPI?.getVideoGpus?.().then(setDetectedGpus).catch(() => {});
     Promise.all([
@@ -777,7 +685,7 @@ export default function App() {
     })();
 
     const { data: authListener } = supabase.auth.onAuthStateChange((_event: any, sess: any) => {
-      setSession(prev => {
+      setSession((prev: any) => {
         if (
           prev?.access_token === sess?.access_token &&
           prev?.user?.id === sess?.user?.id &&
@@ -795,7 +703,6 @@ export default function App() {
     });
 
     const handleAuthCallback = async (callbackUrl: string) => {
-      console.log('[AuthCallback]', callbackUrl);
       try {
         const url = new URL(callbackUrl);
         const code = url.searchParams.get('code');
@@ -833,9 +740,6 @@ export default function App() {
     };
 
     const cleanupElectronAPI = (window as any).electronAPI?.onAuthCallback ? (window as any).electronAPI.onAuthCallback(handleAuthCallback) : undefined;
-    const cleanupApi = (window as any).api?.onAuthCallback ? (window as any).api.onAuthCallback(handleAuthCallback) : undefined;
-    const cleanupElectronAPI2 = (window as any).electronAPI?.onAuthCallback ? (window as any).electronAPI.onAuthCallback(handleAuthCallback) : undefined;
-    const cleanupApi2 = (window as any).api?.onAuthCallback ? (window as any).api.onAuthCallback(handleAuthCallback) : undefined;
 
     window.electronAPI.getSources().then(sources => {
       setSources(sources);
@@ -846,15 +750,31 @@ export default function App() {
       }
     });
 
-    window.electronAPI.onRecordingStatus((status: boolean) => {
-      if (localStorage.getItem('hd_clipping_active') === 'false') return;
-      if (isBroadcastingRef.current) {
-        void saveLiveClipSnapshot();
-      } else if (status) {
-        startRecording();
-      } else {
-        stopRecording();
+    const cleanupRecordingStatus = window.electronAPI?.onRecordingStatus((status: boolean) => {
+      if (localStorage.getItem('hd_clipping_active') === 'false') {
+        window.electronAPI?.sendRecordingStopped();
+        return;
       }
+      if (isBroadcastingRef.current) {
+        void latestRef.current.saveLiveClipSnapshot();
+      } else if (status) {
+        latestRef.current.startRecording();
+      } else {
+        latestRef.current.stopRecording();
+      }
+    });
+    window.electronAPI?.setClippingActive(localStorage.getItem('hd_clipping_active') !== 'false');
+    void window.electronAPI?.getHotkeys().then(current => {
+      setHotkeys(current);
+      if (current.taken.length) {
+        setErrorBanner(`${current.taken.join(' and ')} is already used by another program. Choose another key in Settings → Keybinds.`);
+      }
+    }).catch(() => {});
+
+    const cleanupBeforeQuit = window.electronAPI?.onBeforeQuit(async () => {
+      const userId = latestRef.current.session?.user?.id;
+      if (!isBroadcastingRef.current || !userId) return;
+      await (supabase as any).from('live_streams').update({ is_live: false, viewer_count: 0, stream_password: null }).eq('user_id', userId);
     });
 
     const handleUpdaterStatus = (status: { state: 'idle' | 'available' | 'downloading' | 'downloaded'; version?: string; percent?: number }) => {
@@ -904,16 +824,15 @@ export default function App() {
 
     const cleanupReplayHotkey = window.electronAPI.onSaveReplayHotkey(() => {
       if (localStorage.getItem('hd_clipping_active') === 'false') return;
-      saveReplayBuffer();
+      latestRef.current.saveReplayBuffer();
     });
 
   return () => {
       cleanupUpdate();
       cleanupReplayHotkey();
       cleanupElectronAPI?.();
-      cleanupApi?.();
-      cleanupElectronAPI2?.();
-      cleanupApi2?.();
+      cleanupRecordingStatus?.();
+      cleanupBeforeQuit?.();
       authListener?.subscription?.unsubscribe();
       stopReplayBuffer();
       cleanupDevUpdater();
@@ -971,6 +890,7 @@ export default function App() {
 
   useEffect(() => {
     isBroadcastingRef.current = isBroadcasting;
+    window.electronAPI?.setLiveActive(isBroadcasting);
   }, [isBroadcasting]);
 
   useEffect(() => {
@@ -1102,7 +1022,7 @@ export default function App() {
       .subscribe();
 
     const handleBeforeUnload = () => {
-      if (isBroadcasting) void endBroadcast();
+      if (isBroadcastingRef.current) void latestRef.current.endBroadcast();
     };
     window.addEventListener('beforeunload', handleBeforeUnload);
   return () => {
@@ -1138,7 +1058,16 @@ export default function App() {
   return () => {
       stopReplayBuffer();
     };
-  }, [replayEnabled, replayDurationSec, isRecording, captureQuality]);
+  }, [
+    replayEnabled, replayDurationSec, isRecording, systemAudioEnabled, selectedSource?.id,
+    qualitySettings.width, qualitySettings.height, qualitySettings.fps, qualitySettings.bitrateKbps, audioInputKey
+  ]);
+
+  useEffect(() => {
+    // Volume changes apply at once, without restarting a capture.
+    const { game, microphone } = audioSettings.levels;
+    [liveMixerRef, captureAudioMixerRef, replayAudioMixerRef].forEach(mixer => mixer.current?.setLevels(game, microphone));
+  }, [audioSettings.levels.game, audioSettings.levels.microphone]);
 
   useEffect(() => {
     selectedSourceRef.current = selectedSource;
@@ -1205,7 +1134,7 @@ export default function App() {
         .or('is_private.is.false,is_private.is.null')
         .order('started_at', { ascending: false });
       if (error) throw error;
-      let rows = data || [];
+      let rows: any[] = data || [];
       if (rows.length) {
         const profileResult = await (supabase as any).from('profiles')
           .select('id,name_aura_enabled,name_aura_color,name_color,active_badge')
@@ -1236,26 +1165,9 @@ export default function App() {
   async function hotSwapCaptureSource(source: any) {
     try {
       const spec = liveQualitySpec(streamQuality);
-      const capture = await navigator.mediaDevices.getUserMedia({
-        audio: captureAudioConstraint(source) as any,
-        video: {
-          mandatory: {
-            chromeMediaSource: 'desktop',
-            chromeMediaSourceId: source.id,
-            minWidth: spec.width,
-            maxWidth: spec.width,
-            minHeight: spec.height,
-            maxHeight: spec.height,
-            minFrameRate: 60,
-            maxFrameRate: 60
-          }
-        } as any
-      });
+      // The live audio mix keeps running, so only a new picture is needed.
+      const { stream: capture } = await captureDesktop({ sourceId: source.id, width: spec.width, height: spec.height, fps: 60, audio: false });
       const newVideoTrack = capture.getVideoTracks()[0];
-      if (!newVideoTrack) {
-        capture.getTracks().forEach(track => track.stop());
-        throw new Error('The selected window did not provide a video track.');
-      }
       for (const peer of livePeersRef.current.values()) {
         for (const sender of peer.getSenders()) {
           if (sender.track?.kind === 'video') await sender.replaceTrack(newVideoTrack);
@@ -1263,11 +1175,10 @@ export default function App() {
       }
       const oldVideoTracks = liveStreamRef.current?.getVideoTracks() ?? [];
       if (liveStreamRef.current) {
-        liveStreamRef.current.removeTrack(oldVideoTracks[0]);
+        oldVideoTracks.forEach(track => liveStreamRef.current?.removeTrack(track));
         liveStreamRef.current.addTrack(newVideoTrack);
       }
       oldVideoTracks.forEach(track => track.stop());
-      capture.getAudioTracks().forEach(track => track.stop());
       if (livePreviewRef.current) livePreviewRef.current.srcObject = liveStreamRef.current;
     } catch (err: any) {
       setErrorBanner(truncateError(err));
@@ -1349,53 +1260,47 @@ export default function App() {
     });
   }
 
+  /** Saves the last seconds of the running stream, taken from the recording that is already being made. */
   async function saveLiveClipSnapshot() {
     if (!clippingActive) {
       setErrorBanner('Clipping is paused. Enable it in Clip Settings.');
       return;
     }
-    const stream = liveStreamRef.current;
-    if (!stream || !stream.getVideoTracks().length) return;
+    if (isSavingLiveClipRef.current) return;
+    const { header, chunks } = liveClipBufferRef.current;
+    if (!header || !chunks.length) {
+      setErrorBanner('The stream has only just started. Try again in a moment.');
+      return;
+    }
+    isSavingLiveClipRef.current = true;
     try {
-      const candidates = ['video/webm;codecs=h264,opus', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
-      const mimeType = candidates.find(type => MediaRecorder.isTypeSupported(type));
-      const recorder = mimeType
-        ? new MediaRecorder(stream, { mimeType, videoBitsPerSecond: qualitySettings.bitrateKbps * 1000 })
-        : new MediaRecorder(stream, { videoBitsPerSecond: qualitySettings.bitrateKbps * 1000 });
-      const chunks: Blob[] = [];
-      recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
-      await new Promise<void>(resolve => {
-        recorder.onstop = () => resolve();
-        recorder.start(1000);
-        window.setTimeout(() => recorder.stop(), 3000);
-      });
-      if (!chunks.length) return;
-      const blob = new Blob(chunks, { type: recorder.mimeType || 'video/webm' });
-      const bytes = Array.from(new Uint8Array(await blob.arrayBuffer()));
-      const result = await window.electronAPI.saveVideo({
-        buffer: bytes,
-        fileName: `live_clip_${Date.now()}.webm`,
-        duration: 3
-      });
+      const duration = Math.min(chunks.length + 1, LIVE_CLIP_SECONDS);
+      const blob = new Blob([header, ...chunks]);
+      const raw = await window.electronAPI.saveVideo({ buffer: new Uint8Array(await blob.arrayBuffer()), duration });
       const compressed = await window.electronAPI.compressVideo({
-        inputPath: result.filePath,
-        outputPath: result.filePath.replace('.webm', '.mp4'),
-        duration: 3,
+        inputPath: raw.filePath,
+        outputPath: raw.filePath.replace('.webm', '.mp4'),
+        duration,
+        tailSec: duration,
         quality: qualitySettings
       });
       await window.electronAPI.saveClip({
         filePath: compressed.path,
         title: `Live Clip ${new Date().toLocaleTimeString()}`,
-        durationSec: 3,
-        source: 'live'
+        durationSec: duration,
+        source: 'live',
+        temporary: true
       });
       trackQuestProgress('clip_saved');
       await refreshLibrary();
-      setSuccessBanner('Clip saved! Edit & publish after stream');
+      playConfiguredChime('clip');
+      setSuccessBanner(`Last ${duration}s saved to your clips.`);
       setTimeout(() => setSuccessBanner(null), 3000);
     } catch (err) {
       console.error('[Live Clip] Background save failed:', err);
       setErrorBanner('Live clip save failed. Your stream is still running.');
+    } finally {
+      isSavingLiveClipRef.current = false;
     }
   }
 
@@ -1452,14 +1357,26 @@ export default function App() {
         ? ['video/webm;codecs=h264,opus', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9', 'video/webm']
         : ['video/webm;codecs=h264', 'video/webm;codecs=vp9', 'video/webm'];
       const mimeType = candidates.find(type => MediaRecorder.isTypeSupported(type));
-      const recorder = mimeType
-        ? new MediaRecorder(stream, { mimeType, videoBitsPerSecond: qualitySettings.bitrateKbps * 1000 })
-        : new MediaRecorder(stream, { videoBitsPerSecond: qualitySettings.bitrateKbps * 1000 });
+      const recorder = new MediaRecorder(stream, {
+        ...(mimeType ? { mimeType } : {}),
+        videoBitsPerSecond: qualitySettings.bitrateKbps * 1000,
+        videoKeyFrameIntervalDuration: 1000
+      } as MediaRecorderOptions);
+      liveClipBufferRef.current = { header: null, chunks: [] };
+      liveChunkQueueRef.current = Promise.resolve();
       recorder.ondataavailable = event => {
         if (!event.data?.size) return;
-        void event.data.arrayBuffer().then(buffer => {
-          window.electronAPI?.writeLiveRecordingChunk(Array.from(new Uint8Array(buffer)));
-        });
+        const buffer = liveClipBufferRef.current;
+        if (!buffer.header) buffer.header = event.data;
+        else {
+          buffer.chunks.push(event.data);
+          if (buffer.chunks.length > LIVE_CLIP_SECONDS + REPLAY_SPARE_CHUNKS) buffer.chunks.shift();
+        }
+        // One at a time, so chunks always reach the file in order.
+        liveChunkQueueRef.current = liveChunkQueueRef.current
+          .then(() => event.data.arrayBuffer())
+          .then(buffer => window.electronAPI?.writeLiveRecordingChunk(new Uint8Array(buffer)))
+          .catch(err => console.error('[Live Recording] Lost a chunk:', err));
       };
       liveRecorderRef.current = recorder;
       liveRecordingStartedAtRef.current = Date.now();
@@ -1474,12 +1391,13 @@ export default function App() {
   async function stopLiveRecording() {
     const recorder = liveRecorderRef.current;
     liveRecorderRef.current = null;
+    liveClipBufferRef.current = { header: null, chunks: [] };
     if (!recorder || recorder.state === 'inactive') return null;
     await new Promise<void>(resolve => {
       recorder.onstop = () => resolve();
       recorder.stop();
     });
-    await new Promise(resolve => window.setTimeout(resolve, 100));
+    await liveChunkQueueRef.current;
     const result = await window.electronAPI?.stopLiveRecording();
     liveRecordingStartedAtRef.current = null;
     if (!result?.tempPath || result.size < 1000) return null;
@@ -1623,21 +1541,11 @@ export default function App() {
       if (needsScreenCapture && !source) throw new Error('No capture source available');
       let stream: MediaStream;
       if (source) {
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: captureAudioConstraint(source) as any,
-          video: {
-            mandatory: {
-              chromeMediaSource: 'desktop',
-              chromeMediaSourceId: source.id,
-              minWidth: dimensions.width,
-              maxWidth: dimensions.width,
-              minHeight: dimensions.height,
-              maxHeight: dimensions.height,
-              minFrameRate: qualitySettings.fps,
-              maxFrameRate: qualitySettings.fps
-            }
-          } as any
+        const captured = await captureDesktop({
+          sourceId: source.id, width: dimensions.width, height: dimensions.height, fps: 60, audio: systemAudioEnabled
         });
+        stream = captured.stream;
+        if (captured.audioMissing) setErrorBanner(NO_GAME_AUDIO);
       } else {
         const canvas = document.createElement('canvas');
         canvas.width = 1280;
@@ -1713,6 +1621,8 @@ export default function App() {
             void syncLiveViewerCount();
             return;
           }
+          // Late candidates from a viewer who already left must not open an empty connection.
+          if (!peer && payload.type !== 'offer') return;
           // A new offer means the viewer rejoined with a fresh connection, so the old peer is dead.
           if (!peer || payload.type === 'offer') {
             peer?.close();
@@ -1823,6 +1733,12 @@ export default function App() {
       event: 'audio-state',
       payload: { from: session?.user?.id, streamMuted: muted }
     });
+  }
+
+  function setLiveLevel(source: 'game' | 'microphone', level: number) {
+    const next = { ...audioSettings, levels: { ...audioSettings.levels, [source]: level } };
+    setAudioSettings(next);
+    persistAudioSettings(next);
   }
 
   function toggleMicMute() {
@@ -1953,12 +1869,16 @@ export default function App() {
         if (payload?.from === stream.user_id) setWatchedStreamMuted(!!payload.streamMuted);
       })
       .on('broadcast', { event: 'watch-playback' }, ({ payload }: any) => {
-        if (!payload || payload.videoUrl !== stream.watch_url) return;
+        if (!payload?.videoUrl) return;
+        // Follow the host to the next video, not only the one that was playing on arrival.
+        setWatchingStream((current: any) => current && current.watch_url !== payload.videoUrl
+          ? { ...current, watch_url: payload.videoUrl }
+          : current);
         window.dispatchEvent(new CustomEvent('hypedrop-watch-playback', { detail: payload }));
       })
       .on('broadcast', { event: 'watch-queue' }, ({ payload }: any) => {
         if (!Array.isArray(payload?.queue)) return;
-        setWatchingStream(current => current ? { ...current, watch_queue: payload.queue, watch_url: payload.queue[0] || current.watch_url } : current);
+        setWatchingStream((current: any) => current ? { ...current, watch_queue: payload.queue, watch_url: payload.queue[0] || current.watch_url } : current);
       })
       .on('broadcast', { event: 'watch-reaction' }, ({ payload }: any) => {
         if (payload?.emoji) emitWatchReaction(payload.emoji);
@@ -2236,13 +2156,6 @@ export default function App() {
     }
   }
 
-  function captureAudioConstraint(source: any) {
-    if (!systemAudioEnabled) return false;
-    const mandatory: any = { chromeMediaSource: 'desktop' };
-    mandatory.chromeMediaSourceId = source.id;
-    return { mandatory };
-  }
-
   function truncateError(err: any) {
     const message = err?.message || String(err);
     return message.length > 220 ? `${message.slice(0, 217)}...` : message;
@@ -2256,50 +2169,27 @@ export default function App() {
 
   async function startReplayBuffer() {
     stopReplayBuffer();
+    // Settings can change while the capture is still opening; only the newest start may continue.
+    const run = ++replayRunRef.current;
     const source = await resolveCaptureSource();
-    if (!source) return;
+    if (!source || run !== replayRunRef.current) return;
 
     try {
-      const dimensions = { width: qualitySettings.width, height: qualitySettings.height };
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: captureAudioConstraint(source) as any,
-        video: {
-          mandatory: {
-            chromeMediaSource: "desktop",
-            chromeMediaSourceId: source.id,
-            minWidth: dimensions.width,
-            maxWidth: dimensions.width,
-            minHeight: dimensions.height,
-            maxHeight: dimensions.height,
-            minFrameRate: qualitySettings.fps,
-            maxFrameRate: qualitySettings.fps
-          }
-        } as any
-      }).catch(async () => {
-        return await navigator.mediaDevices.getUserMedia({
-          audio: false,
-          video: {
-            mandatory: {
-              chromeMediaSource: "desktop",
-              chromeMediaSourceId: source.id,
-              minWidth: dimensions.width,
-              maxWidth: dimensions.width,
-              minHeight: dimensions.height,
-              maxHeight: dimensions.height,
-              minFrameRate: qualitySettings.fps,
-              maxFrameRate: qualitySettings.fps
-            }
-          } as any
-        });
+      const { stream, audioMissing } = await captureDesktop({
+        sourceId: source.id, width: qualitySettings.width, height: qualitySettings.height, fps: qualitySettings.fps, audio: systemAudioEnabled
       });
-
-      if (stream.getVideoTracks().length === 0) {
-        stream.getTracks().forEach(t => t.stop());
+      if (run !== replayRunRef.current) {
+        stream.getTracks().forEach(track => track.stop());
         return;
       }
+      if (audioMissing) setErrorBanner(NO_GAME_AUDIO);
 
       replayStreamRef.current = stream;
       const mic = await requestMicrophone(audioSettings);
+      if (run !== replayRunRef.current) {
+        [stream, mic].forEach(input => input?.getTracks().forEach(track => track.stop()));
+        return;
+      }
       const mixer = createLiveMixer(stream, mic, audioSettings);
       replayAudioMixerRef.current = mixer;
       headerChunkRef.current = null;
@@ -2313,12 +2203,23 @@ export default function App() {
         : ['video/webm;codecs=vp8', 'video/webm;codecs=h264', 'video/webm;codecs=vp9', 'video/webm'];
       const mimeType = candidates.find((t) => MediaRecorder.isTypeSupported(t)) || '';
       const videoBitsPerSecond = qualitySettings.bitrateKbps * 1000;
-      const recorder = mimeType ? new MediaRecorder(recordingStream, { mimeType, videoBitsPerSecond }) : new MediaRecorder(recordingStream, { videoBitsPerSecond });
+      const recorder = new MediaRecorder(recordingStream, {
+        ...(mimeType ? { mimeType } : {}),
+        videoBitsPerSecond,
+        // A keyframe every second lets a replay start cleanly at any point.
+        videoKeyFrameIntervalDuration: 1000
+      } as MediaRecorderOptions);
       replayRecorderRef.current = recorder;
+      stream.getVideoTracks()[0].onended = () => {
+        // The captured window closed: pick a new source instead of buffering nothing.
+        if (run === replayRunRef.current && replayEnabledRef.current) void latestRef.current.startReplayBuffer();
+      };
 
       recorder.ondataavailable = async (e) => {
         if (!e.data || e.data.size === 0) return;
+        if (replayRecorderRef.current !== recorder) return; // last chunk of a buffer that was replaced
         const bytes = new Uint8Array(await e.data.slice(0, 4).arrayBuffer());
+        if (replayRecorderRef.current !== recorder) return;
         const hasHeader = bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3;
         if (!headerChunkRef.current) {
           if (!hasHeader) {
@@ -2328,7 +2229,7 @@ export default function App() {
           headerChunkRef.current = e.data;
         } else {
           rollingChunksRef.current.push(e.data);
-          const maxChunks = replayDurationSecRef.current;
+          const maxChunks = replayDurationSecRef.current + REPLAY_SPARE_CHUNKS;
           while (rollingChunksRef.current.length > maxChunks) rollingChunksRef.current.shift();
         }
         const buffered = Math.min(rollingChunksRef.current.length, replayDurationSecRef.current);
@@ -2338,10 +2239,15 @@ export default function App() {
       recorder.start(1000);
     } catch (err: any) {
       console.error("Failed to start replay buffer:", err);
+      if (run !== replayRunRef.current) return;
+      stopReplayBuffer();
+      setReplayEnabled(false);
+      setErrorBanner(`Replay buffer could not start: ${truncateError(err)}`);
     }
   }
 
   function stopReplayBuffer() {
+    replayRunRef.current++;
     if (replayRecorderRef.current && replayRecorderRef.current.state !== "inactive") {
       try {
         replayRecorderRef.current.stop();
@@ -2360,12 +2266,13 @@ export default function App() {
   async function saveReplayBuffer() {
     if (!clippingActive) return;
     if (!replayEnabledRef.current) return;
-    if (isRecordingRef.current) return;
+    if (isRecordingRef.current || isSavingReplayRef.current) return;
     if (!headerChunkRef.current || rollingChunksRef.current.length === 0) {
       setErrorBanner("Replay buffer not ready yet (buffering...)");
       return;
     }
 
+    isSavingReplayRef.current = true;
     try {
       const headerBytes = new Uint8Array(await headerChunkRef.current.slice(0, 4).arrayBuffer());
       if (!(headerBytes[0] === 0x1a && headerBytes[1] === 0x45 && headerBytes[2] === 0xdf && headerBytes[3] === 0xa3)) {
@@ -2381,9 +2288,9 @@ export default function App() {
         return;
       }
 
-      const duration = rollingChunksRef.current.length;
+      const duration = Math.min(rollingChunksRef.current.length + 1, replayDurationSecRef.current);
       setStatusMessage("SAVING REPLAY...");
-      const array = Array.from(new Uint8Array(await blob.arrayBuffer()));
+      const array = new Uint8Array(await blob.arrayBuffer());
 
       const result = await window.electronAPI.saveVideo({
         buffer: array,
@@ -2401,6 +2308,7 @@ export default function App() {
         inputPath: result.filePath,
         outputPath: result.filePath.replace(".webm", ".mp4"),
         duration: result.duration,
+        tailSec: duration,
         quality: qualitySettings
       });
 
@@ -2408,11 +2316,12 @@ export default function App() {
         filePath: compressed.path,
         title: `Replay ${new Date().toLocaleTimeString()}`,
         durationSec: Math.round(duration),
-        source: 'replay'
+        source: 'replay',
+        temporary: true
       });
       trackQuestProgress('clip_saved');
       
-      setCompressedVideo({ ...compressed, libraryId: libraryEntry.id });
+      openInPublisher({ path: libraryEntry.filePath, size: compressed.size, libraryId: libraryEntry.id }, libraryEntry.title);
       setStatusMessage("READY TO PREVIEW & PUBLISH");
       refreshLibrary();
       setActiveView('capture');
@@ -2420,151 +2329,118 @@ export default function App() {
     } catch (err: any) {
       setErrorBanner("Error saving replay: " + truncateError(err));
       setStatusMessage("");
+    } finally {
+      isSavingReplayRef.current = false;
     }
   }
 
-  useEffect(() => {
-    selectedSourceRef.current = selectedSource;
-  }, [selectedSource]);
-
-
   async function startRecording() {
-    if (isStartingRecordingRef.current) return;
+    if (isStartingRecordingRef.current || isRecordingRef.current) return;
     isStartingRecordingRef.current = true;
+    stopRequestedRef.current = false;
+    let file: Awaited<ReturnType<typeof openCaptureFile>> | null = null;
+    let stream: MediaStream | null = null;
+    const fail = (message: string) => {
+      stream?.getTracks().forEach(track => track.stop());
+      captureAudioMixerRef.current?.close();
+      captureAudioMixerRef.current = null;
+      streamRef.current = null;
+      void file?.discard();
+      window.electronAPI?.sendRecordingStopped();
+      isRecordingRef.current = false;
+      setIsRecording(false);
+      setStatusMessage("");
+      if (message) setErrorBanner(message);
+    };
+
     try {
       playConfiguredChime('start');
       setErrorBanner(null);
-      setStatusMessage("RECORDING...");
-      startTimeRef.current = Date.now();
+      setStatusMessage("STARTING...");
       const source = await resolveCaptureSource();
-      if (!source) {
-        setErrorBanner("No source selected");
-        window.electronAPI.sendRecordingStopped();
-        return;
-      }
-      window.electronAPI.sendRecordingStarted();
+      if (!source) return fail("No capture source is available.");
+      window.electronAPI?.sendRecordingStarted();
       markCurrentActivity();
-      const dimensions = { width: qualitySettings.width, height: qualitySettings.height };
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: captureAudioConstraint(source) as any,
-        video: {
-          mandatory: {
-            chromeMediaSource: "desktop",
-            chromeMediaSourceId: source.id,
-            minWidth: dimensions.width,
-            maxWidth: dimensions.width,
-            minHeight: dimensions.height,
-            maxHeight: dimensions.height,
-            minFrameRate: qualitySettings.fps,
-            maxFrameRate: qualitySettings.fps
-          }
-        } as any
-      }).catch(async () => {
-        return await navigator.mediaDevices.getUserMedia({
-          audio: false,
-          video: {
-            mandatory: {
-              chromeMediaSource: "desktop",
-              chromeMediaSourceId: source.id,
-              minWidth: dimensions.width,
-              maxWidth: dimensions.width,
-              minHeight: dimensions.height,
-              maxHeight: dimensions.height,
-              minFrameRate: qualitySettings.fps,
-              maxFrameRate: qualitySettings.fps
-            }
-          } as any
-        });
+
+      const captured = await captureDesktop({
+        sourceId: source.id, width: qualitySettings.width, height: qualitySettings.height, fps: qualitySettings.fps, audio: systemAudioEnabled
       });
-      
-      if (stream.getVideoTracks().length === 0) {
-        setErrorBanner("No video track found");
-        stream.getTracks().forEach(t => t.stop());
-        window.electronAPI.sendRecordingStopped();
-        return;
-      }
-      
+      stream = captured.stream;
       streamRef.current = stream;
+      if (captured.audioMissing) setErrorBanner(NO_GAME_AUDIO);
       const mic = await requestMicrophone(audioSettings);
       const mixer = createLiveMixer(stream, mic, audioSettings);
       captureAudioMixerRef.current = mixer;
-      chunksRef.current = [];
+      file = await openCaptureFile();
+      // F8 pressed again before the capture had opened.
+      if (stopRequestedRef.current) return fail("");
+
       const recordingStream = mixer.recordingStream;
-      const hasAudio = recordingStream.getAudioTracks().length > 0;
-      const candidates = hasAudio
-        ? ['video/webm;codecs=vp8,opus', 'video/webm;codecs=h264,opus', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8', 'video/webm;codecs=h264', 'video/webm;codecs=vp9', 'video/webm']
-        : ['video/webm;codecs=vp8', 'video/webm;codecs=h264', 'video/webm;codecs=vp9', 'video/webm'];
-      const mimeType = candidates.find((t) => MediaRecorder.isTypeSupported(t)) || '';
-      const videoBitsPerSecond = qualitySettings.bitrateKbps * 1000;
-      const recorder = mimeType ? new MediaRecorder(recordingStream, { mimeType, videoBitsPerSecond }) : new MediaRecorder(recordingStream, { videoBitsPerSecond });
+      const candidates = ['video/webm;codecs=vp8,opus', 'video/webm;codecs=h264,opus', 'video/webm;codecs=vp9,opus', 'video/webm'];
+      const mimeType = candidates.find(type => MediaRecorder.isTypeSupported(type));
+      const recorder = new MediaRecorder(recordingStream, {
+        ...(mimeType ? { mimeType } : {}),
+        videoBitsPerSecond: qualitySettings.bitrateKbps * 1000
+      });
       mediaRecorderRef.current = recorder;
-      
-      recorder.ondataavailable = (e) => { if (e.data.size > 0) chunksRef.current.push(e.data); };
-      
-      recorder.onstop = async () => {
-        stream.getTracks().forEach(t => t.stop());
-        captureAudioMixerRef.current?.close();
-        captureAudioMixerRef.current = null;
+      const output = file;
+      recorder.ondataavailable = event => { if (event.data.size > 0) output.write(event.data); };
+      recorder.onstop = () => {
+        const duration = (Date.now() - startTimeRef.current) / 1000;
+        mixer.close();
+        if (captureAudioMixerRef.current === mixer) captureAudioMixerRef.current = null;
         streamRef.current = null;
-        
-        if (chunksRef.current.length > 0) {
-          const blob = new Blob(chunksRef.current, { type: "video/webm" });
-          if (blob.size > 1000) {
-            try {
-              setStatusMessage("SAVING RAW CAPTURE...");
-              const array = Array.from(new Uint8Array(await blob.arrayBuffer()));
-              const duration = (Date.now() - startTimeRef.current) / 1000;
-              
-              const result = await window.electronAPI.saveVideo({ 
-                buffer: array, 
-                fileName: "raw_" + Date.now() + ".webm",
-                duration 
-              });
-              
-              playConfiguredChime('clip');
-              
-              setStatusMessage("COMPRESSING...");
-              const compressed = await window.electronAPI.compressVideo({ 
-                inputPath: result.filePath, 
-                outputPath: result.filePath.replace(".webm", ".mp4"),
-                duration: result.duration,
-                quality: qualitySettings
-              });
-
-              const libraryEntry = await window.electronAPI.saveClip({
-                filePath: compressed.path,
-                title: `Capture ${new Date().toLocaleTimeString()}`,
-                durationSec: Math.round(duration),
-                source: 'capture'
-              });
-              trackQuestProgress('clip_saved');
-
-              setCompressedVideo({ ...compressed, libraryId: libraryEntry.id });
-              setStatusMessage("READY TO PREVIEW & PUBLISH");
-              refreshLibrary();
-              setActiveView('capture');
-            } catch (err: any) {
-              setErrorBanner("Error: " + truncateError(err));
-              setStatusMessage("");
-            }
-          } else {
-            setErrorBanner("Recording failed: Validation checks failed.");
-            setStatusMessage("");
-          }
-        }
+        void saveRecording(output, duration);
       };
-      
-      recorder.start(500);
+      // The game or window closed: finish the clip normally instead of recording a frozen picture.
+      stream.getVideoTracks()[0].onended = () => latestRef.current.stopRecording();
+
+      recorder.start(1000);
+      startTimeRef.current = Date.now();
       isRecordingRef.current = true;
       setIsRecording(true);
+      setStatusMessage("RECORDING...");
     } catch (err: any) {
-      window.electronAPI.sendRecordingStopped();
-      setErrorBanner("Failed to start recording: " + truncateError(err));
-      isRecordingRef.current = false;
-      setIsRecording(false);
+      fail("Failed to start recording: " + truncateError(err));
     } finally {
       isStartingRecordingRef.current = false;
     }
+  }
+
+  async function saveRecording(file: Awaited<ReturnType<typeof openCaptureFile>>, duration: number) {
+    try {
+      setStatusMessage("SAVING RAW CAPTURE...");
+      const raw = await file.finish();
+      playConfiguredChime('clip');
+      setStatusMessage("COMPRESSING...");
+      const compressed = await window.electronAPI!.compressVideo({
+        inputPath: raw.filePath,
+        outputPath: raw.filePath.replace(/\.webm$/, ".mp4"),
+        duration,
+        quality: qualitySettings
+      });
+      const libraryEntry = await window.electronAPI!.saveClip({
+        filePath: compressed.path,
+        title: `Capture ${new Date().toLocaleTimeString()}`,
+        durationSec: Math.round(duration),
+        source: 'capture',
+        temporary: true
+      });
+      trackQuestProgress('clip_saved');
+      openInPublisher({ path: libraryEntry.filePath, size: compressed.size, libraryId: libraryEntry.id }, libraryEntry.title);
+      setStatusMessage("READY TO PREVIEW & PUBLISH");
+      if (raw.incomplete) setErrorBanner('The disk stopped accepting data, so the end of this recording is missing. Check your free space.');
+      refreshLibrary();
+      setActiveView('capture');
+    } catch (err: any) {
+      setErrorBanner("Error: " + truncateError(err));
+      setStatusMessage("");
+    }
+  }
+
+  function openInPublisher(video: { path: string; size?: number; libraryId?: string }, title: string) {
+    setCompressedVideo(video);
+    setFormData(current => ({ ...current, title }));
   }
 
   function selectCaptureQuality(quality: '1080p' | '1440p' | '4k') {
@@ -2572,7 +2448,15 @@ export default function App() {
       setShowProModal(true);
       return;
     }
-    setCaptureQuality(quality);
+    const [width, height, bitrateKbps] = quality === '4k' ? [3840, 2160, 40000]
+      : quality === '1440p' ? [2560, 1440, 20000]
+      : [1920, 1080, 12000];
+    updateQualitySettings({ ...qualitySettings, preset: quality === '1080p' ? 'high' : 'custom', width, height, bitrateKbps, fps: 60 });
+  }
+
+  function updateQualitySettings(next: RecordingQualitySettings) {
+    setQualitySettings(next);
+    persistQualitySettings(next);
   }
 
   function toggleRecording() {
@@ -2589,12 +2473,13 @@ export default function App() {
   }
 
   function stopRecording() {
+    if (isStartingRecordingRef.current) {
+      stopRequestedRef.current = true;
+      return;
+    }
     if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
       playConfiguredChime('stop');
       window.electronAPI.sendRecordingStopped();
-      try {
-        mediaRecorderRef.current.requestData();
-      } catch {}
       mediaRecorderRef.current.stop();
       isRecordingRef.current = false;
       setIsRecording(false);
@@ -2602,23 +2487,34 @@ export default function App() {
   }
 
   async function handlePublish() {
+    if (!compressedVideo || isPublishing) return;
+    if (!formData.title.trim()) {
+      setErrorBanner('Give the clip a title before publishing.');
+      return;
+    }
     localStorage.setItem("discordHandle", formData.discordHandle);
     localStorage.setItem("webhookUrl", formData.webhookUrl);
     setErrorBanner(null);
     setSuccessBanner(null);
+    setIsPublishing(true);
     try {
-      await window.electronAPI.publishClip({ 
-        filePath: compressedVideo.path, 
-        fileName: "clip.mp4", 
+      const result = await window.electronAPI!.publishClip({
+        filePath: compressedVideo.path,
         clipId: compressedVideo.libraryId,
         userId: session?.user?.id,
-        ...formData 
+        ...formData,
+        title: formData.title.trim()
       });
-      await awardXp(100);
-      setSuccessBanner("Published to HypeDrop & Discord!");
+      setCompressedVideo((current: any) => current?.path === compressedVideo.path ? { ...current, publishedUrl: result.publicUrl } : current);
+      setSuccessBanner(result.discord === 'sent' ? "Published to HypeDrop & Discord!" : "Published to HypeDrop!");
+      if (result.discord === 'failed') setErrorBanner('The clip is online, but the Discord post failed. Check the webhook URL.');
       refreshLibrary();
+      // The clip is already online, so a problem with XP must not look like a failed upload.
+      awardXp(100).catch(err => console.warn('[XP] Publish reward failed:', err));
     } catch (err: any) {
-      setErrorBanner("Publishing failed: " + err.message);
+      setErrorBanner("Publishing failed: " + truncateError(err));
+    } finally {
+      setIsPublishing(false);
     }
   }
 
@@ -2626,8 +2522,7 @@ export default function App() {
     const entry = await window.electronAPI.importClip();
     if (entry) {
       refreshLibrary();
-      setCompressedVideo({ path: entry.filePath, size: 0, libraryId: entry.id });
-      setFormData({ ...formData, title: entry.title });
+      openInPublisher({ path: entry.filePath, libraryId: entry.id }, entry.title);
       setActiveView('capture');
     }
   }
@@ -2639,8 +2534,12 @@ export default function App() {
 
   async function deleteClip(id: string) {
     if (confirm("Are you sure you want to delete this clip?")) {
-      await window.electronAPI.deleteClip(id);
       if (compressedVideo?.libraryId === id) setCompressedVideo(null);
+      try {
+        await window.electronAPI.deleteClip(id);
+      } catch (err) {
+        setErrorBanner(truncateError(err));
+      }
       refreshLibrary();
     }
   }
@@ -2715,6 +2614,20 @@ export default function App() {
       captureQuality
     };
   }
+
+  const updateProps = {
+    state: updateState,
+    version: updateVersion,
+    percent: downloadPercent,
+    // Installing restarts the app, so it waits until nothing is being recorded or streamed.
+    blocked: isRecording || isBroadcasting || isSavingLiveRecording,
+    onDownload: () => {
+      setDownloadPercent(0);
+      setUpdateState('downloading');
+      void window.electronAPI?.downloadUpdate();
+    },
+    onInstall: () => window.electronAPI?.installUpdate()
+  };
 
   const normalizedSettingsSearch = settingsSearch.trim().toLowerCase();
   const filteredSettingsGroups = settingsGroups
@@ -2906,10 +2819,7 @@ export default function App() {
   return (
           <RecordingQualityPanel
             settings={qualitySettings}
-            onChange={settings => {
-              setQualitySettings(settings);
-              setClipFps(settings.fps);
-            }}
+            onChange={setQualitySettings}
             gpus={detectedGpus}
           />
         );
@@ -2920,7 +2830,7 @@ export default function App() {
           <div className="space-y-4">
             <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-[#060709] border border-[#2D3039] text-[11px] tabular-nums">
               <span className="text-cyan-300">{formatLiveElapsed(replayDurationSec)}</span>
-              <span className="text-[#A1A4B0]">{captureQuality === '1080p' ? 'High' : captureQuality === '1440p' ? 'Ultra' : '4K'} • {captureQuality === '4k' ? '4K' : captureQuality} • {clipFps}fps</span>
+              <span className="text-[#A1A4B0]">{captureQuality === '4k' ? '4K' : captureQuality} • {clipFps}fps • {Math.round(qualitySettings.bitrateKbps / 1000)} Mbps</span>
             </div>
             <div className="flex items-center justify-between">
               <div>
@@ -2950,8 +2860,7 @@ export default function App() {
                         setShowProModal(true);
                         return;
                       }
-                      setClipFps(fps);
-                      localStorage.setItem('hd_clip_fps', String(fps));
+                      updateQualitySettings({ ...qualitySettings, preset: 'custom', fps });
                     }}
                     className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${clipFps === fps ? 'bg-cyan-600 text-white' : 'bg-[#0D0E12] border border-[#2D3039] text-[#A1A4B0]'}`}
                   >
@@ -2968,12 +2877,7 @@ export default function App() {
               </label>
             </div>
             {(() => {
-              const pixels = captureQuality === '4k'
-                ? 3840 * 2160
-                : captureQuality === '1440p'
-                  ? 2560 * 1440
-                  : 1920 * 1080;
-              const estimatedBytes = Math.max(1_000_000, Math.round(pixels * clipFps * replayDurationSec * 0.055));
+              const estimatedBytes = Math.max(1_000_000, Math.round((qualitySettings.bitrateKbps + 160) * 125 * replayDurationSec));
               const remaining = diskSpace?.freeBytes
                 ? Math.max(0, Math.floor(diskSpace.freeBytes / estimatedBytes))
                 : 0;
@@ -3006,7 +2910,7 @@ export default function App() {
                           const result = await window.electronAPI.chooseClipsLocation();
                           if (result.changed) {
                             setClipsLocation(result.clipsLocation);
-                            await refreshDiskSpace();
+                            await Promise.all([refreshDiskSpace(), refreshLibrary()]);
                           }
                         }}
                         className="mt-2 px-2 py-1 rounded border border-[#2D3039] text-[9px] font-bold"
@@ -3028,25 +2932,6 @@ export default function App() {
                 </div>
               );
             })()}
-            <div className="flex items-center justify-between pt-3 border-t border-[#2D3039]">
-              <div>
-                <p className="text-xs font-semibold text-white">HypeDrop Corner Watermark</p>
-                <p className="text-[11px] text-[#5E626F]">{isPro ? 'Free is enabled; toggle off for Pro exports.' : 'Enabled by default for free exports.'}</p>
-              </div>
-              <label className="relative inline-flex items-center cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={watermarkEnabled}
-                  disabled={!isPro && false}
-                  onChange={e => {
-                    setWatermarkEnabled(e.target.checked);
-                    localStorage.setItem('hd_clip_watermark', String(e.target.checked));
-                  }}
-                  className="sr-only peer"
-                />
-                <div className="w-11 h-6 bg-gray-700 rounded-full peer peer-checked:bg-cyan-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full"></div>
-              </label>
-            </div>
             <div className="flex flex-wrap gap-2">
               {([15, 30, 60, 120, 300] as const).map(sec => (
                 <button
@@ -3087,36 +2972,24 @@ export default function App() {
       case 'keybinds':
         return settingsCard(
           'Keybinds',
-          'Configure the key labels shown beside HypeDrop. Recording shortcuts are registered globally.',
+          'These keys work everywhere, also while a game is open.',
           <div className="grid grid-cols-2 gap-3">
-            <div className="p-3 bg-[#0D0E12] border border-[#2D3039] rounded-lg">
-              <label className="block text-[10px] text-[#5E626F] mb-2">Clip / Toggle Recording</label>
-              <input
-                value={clipHotkey}
-                onChange={e => {
-                  const value = e.target.value.trim().slice(0, 16).toUpperCase();
-                  setClipHotkey(value);
-                  localStorage.setItem('hd_hotkey_clip', value);
+            {([['record', 'Start / Stop Recording'], ['replay', 'Save Instant Replay']] as const).map(([action, label]) => (
+              <HotkeyField
+                key={action}
+                label={label}
+                value={hotkeys[action]}
+                onChange={async accelerator => {
+                  const result = await window.electronAPI.setHotkey(action, accelerator);
+                  setHotkeys(result);
+                  return result.ok;
                 }}
-                className="w-full bg-[#252832] border border-[#2D3039] rounded px-2 py-1.5 text-xs text-white"
               />
-            </div>
-            <div className="p-3 bg-[#0D0E12] border border-[#2D3039] rounded-lg">
-              <label className="block text-[10px] text-[#5E626F] mb-2">Long Recording</label>
-              <input
-                value={longHotkey}
-                onChange={e => {
-                  const value = e.target.value.trim().slice(0, 16).toUpperCase();
-                  setLongHotkey(value);
-                  localStorage.setItem('hd_hotkey_long', value);
-                }}
-                className="w-full bg-[#252832] border border-[#2D3039] rounded px-2 py-1.5 text-xs text-white"
-              />
-            </div>
+            ))}
           </div>
         );
       case 'audio':
-        return <AudioSettingsPanel settings={audioSettings} onChange={setAudioSettings} detectedApps={sources.filter(source => source.id?.startsWith('window:')).map(source => source.name)} />;
+        return <AudioSettingsPanel settings={audioSettings} onChange={setAudioSettings} />;
       case 'storage':
         return settingsCard(
           'Local Storage',
@@ -3216,6 +3089,7 @@ export default function App() {
               >
                 Check for Updates
               </button>
+              <UpdatePill {...updateProps} />
               <span className={`text-xs ${updateState === 'available' ? 'text-amber-400' : updateState === 'downloading' ? 'text-cyan-400' : 'text-emerald-400'}`}>
                 {updateState === 'available' ? 'Update available' : updateState === 'downloading' ? `Downloading ${downloadPercent}%` : updateState === 'downloaded' ? 'Ready to install' : 'Up to date'}
               </span>
@@ -3267,6 +3141,7 @@ export default function App() {
       <div className="absolute top-0 left-0 right-0 h-8 z-50 flex items-center justify-between px-3" style={{ WebkitAppRegion: 'drag' } as any}>
         <div className="flex items-center gap-2 text-xs font-semibold text-[#5E626F]">HypeDrop Studio</div>
         <div className="flex items-center gap-2" style={{ WebkitAppRegion: 'no-drag' } as any}>
+          <UpdatePill {...updateProps} />
           <button onClick={() => window.electronAPI?.minimizeWindow?.()} className="w-7 h-7 flex items-center justify-center text-[#8B909D] hover:text-white hover:bg-[#1A1C23] rounded-md" title="Minimize">
             <Minus size={14} />
           </button>
@@ -3291,7 +3166,7 @@ export default function App() {
           <div className="w-full max-w-[1520px] mx-auto px-6 lg:px-8 py-6 min-h-[calc(100vh-56px)] flex flex-col">
             <HubViews ctx={{
               activeView, setActiveView, session, isModerator, isRecording, isGuest, isPro,
-              setCompressedVideo, statusMessage, errorBanner, setErrorBanner, successBanner, setSuccessBanner,
+              openInPublisher, hotkeys, latestRelease: releaseNotes[0], statusMessage, errorBanner, setErrorBanner, successBanner, setSuccessBanner,
               setTrimmingClip, captureQuality, selectCaptureQuality, toggleRecording, toggleFavorite, deleteClip,
               saveReplayBuffer, replayEnabled, setReplayEnabled, replayDurationSec, setReplayDurationSec, replayBufferedSec,
               filteredClips, libraryVisibleClips, libraryData, libraryFilter, setLibraryFilter,
@@ -3306,13 +3181,47 @@ export default function App() {
               appVersion, quickRepair, diagnosticReport, activitySnapshot, totalCaptureSeconds, formatDuration,
               setShowProModal, openSignIn
             }} />
+            {activeView === 'capture' && compressedVideo && (
+              <ClipPublisher
+                key={compressedVideo.path}
+                video={compressedVideo}
+                form={formData}
+                onChange={patch => setFormData(current => ({ ...current, ...patch }))}
+                publishing={isPublishing}
+                onPublish={handlePublish}
+                onTrim={() => {
+                  const clip = libraryData.clips.find(item => item.id === compressedVideo.libraryId);
+                  if (clip) setTrimmingClip(clip);
+                }}
+                onCopyLink={url => {
+                  void navigator.clipboard.writeText(url);
+                  setSuccessBanner('Link copied!');
+                  setTimeout(() => setSuccessBanner(null), 2500);
+                }}
+                onClose={() => setCompressedVideo(null)}
+              />
+            )}
+            {activeView === 'creator' && creatorProfile && (
+              <CreatorProfile
+                username={creatorProfile.username}
+                userId={creatorProfile.userId}
+                follow={follow}
+                signedIn={!!session?.user}
+                isOwn={creatorProfile.userId === session?.user?.id}
+                onBack={() => { setActiveView('live'); setLiveTab('watch'); }}
+                onSignIn={openSignIn}
+              />
+            )}
             <LiveStudioView ctx={{ 
+              micAvailable: hasMic, hotkeys,
+              streamMuted, micMuted, toggleStreamMute, toggleMicMute, saveLiveClipSnapshot, setActiveView,
+              audioLevels: audioSettings.levels, setLiveLevel,
               activeView, watchingStream, activeLiveStreams, liveTab, setLiveTab,
               isBroadcasting, streamMode, setStreamMode, startBroadcast, endBroadcast,
               isStartingStream, session, liveTitle, setLiveTitle, selectedSource,
               setSelectedSource, selectedSourceRef, refreshCaptureSources, sources,
               hotSwapCaptureSource, liveGame, setLiveGame, livePrivacy, setLivePrivacy,
-              livePassword, setLivePassword, streamQuality, setStreamQuality,
+              livePassword, setLivePassword, streamQuality, setStreamQuality: selectStreamQuality,
               liveUsername, setSuccessBanner, showLawsModal, setShowLawsModal,
               showChecklist, setShowChecklist, livePreviewRef, watchUrlInput,
               setWatchUrlInput, watchQueue, playWatchUrlNow, addWatchQueueItem,
@@ -3341,6 +3250,24 @@ export default function App() {
 
         </div>
         </div>
+        {['discover', 'games', 'challenges', 'profile', 'help', 'settings', 'creator'].includes(activeView) && (errorBanner || successBanner) && (
+          <div role="status" className={`fixed bottom-6 left-1/2 z-[90] flex max-w-lg -translate-x-1/2 items-center gap-3 rounded-xl px-4 py-3 text-xs text-white shadow-2xl ${errorBanner ? 'bg-red-900' : 'bg-emerald-900'}`}>
+            <span>{errorBanner || successBanner}</span>
+            <button onClick={() => { setErrorBanner(null); setSuccessBanner(null); }} aria-label="Dismiss"><X size={14} /></button>
+          </div>
+        )}
+        {trimmingClip && (
+          <ClipTrimmer
+            clip={trimmingClip}
+            onClose={() => setTrimmingClip(null)}
+            onTrimmed={() => {
+              trackQuestProgress('clip_saved');
+              refreshLibrary();
+              setSuccessBanner('Clip trimmed successfully!');
+              setTimeout(() => setSuccessBanner(null), 3000);
+            }}
+          />
+        )}
         <AppModals ctx={{ watchReaction, showWhatsNew, setShowWhatsNew, setShowReleaseNotes, showReleaseNotes, releaseNotes, appVersion, pendingPrivateStream, privateWatchPassword, setPrivateWatchPassword, unlockPrivateStream, privateWatchError, setPendingPrivateStream, showExitSavingConfirm, setShowExitSavingConfirm, confirmExitSaving, postStreamRecording, formatLiveElapsed, discardPostStreamRecording, isSavingLiveRecording, savePostStreamRecording, liveAlert, setLiveAlert, setActiveView, setLiveTab, watchStream, showProModal, setShowProModal, billingCycle, setBillingCycle, checkoutBanner, isPro, handleProUpgrade }} />
       </div>
     </div>
