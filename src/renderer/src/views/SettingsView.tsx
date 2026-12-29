@@ -11,7 +11,7 @@ export default function SettingsView({ ctx }: { ctx: any }) {
   if (activeView !== 'settings') return null;
 
   return (
-    <div className="w-full max-w-6xl mx-auto flex min-h-[calc(100vh-120px)] bg-[#0D0E12] border border-[#1A1C23] rounded-2xl overflow-hidden">
+    <div className="w-full flex min-h-[calc(100vh-120px)] bg-[#0D0E12] border border-[#1A1C23] rounded-2xl overflow-hidden">
       <aside className="w-[240px] flex-shrink-0 bg-[#060709] border-r border-[#1A1C23] p-4 flex flex-col gap-4">
         <div className="relative">
           <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#5E626F]" />

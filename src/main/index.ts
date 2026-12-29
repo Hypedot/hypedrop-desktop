@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, globalShortcut, desktopCapturer, dialog, Tray, Menu, nativeImage, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, globalShortcut, desktopCapturer, dialog, Tray, Menu, nativeImage, screen, shell } from 'electron';
 import path, { join } from 'path';
 import fs from 'fs';
 import http from 'http';
@@ -13,8 +13,9 @@ import FormData from 'form-data';
 import { createClient } from '@supabase/supabase-js';
 import { autoUpdater } from 'electron-updater';
 import { spawn } from 'child_process';
-import { registerMediaLibraryIpc } from './mediaLibraryIpc';
+import { registerMediaLibraryIpc, hasActiveLiveFfmpeg } from './mediaLibraryIpc';
 import { registerClipUtilsIpc } from './clipUtilsIpc';
+import { initDiscordRpc } from './discordRpc';
 
 const SUPABASE_URL = 'https://tleofeyinfkwdlcfwhtx.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_U66zt7rDIpTYrnWuFZN7LA_KIt1ZyO_';
@@ -37,25 +38,6 @@ function loadAppSettings() {
 }
 
 function saveAppSettings(settings: any) {
-  autoUpdater.on('update-available', (info) => {
-    splashWindow?.webContents.send('update-status', { state: 'available', version: info.version });
-    mainWindow?.webContents.send('update:status', { state: 'available', version: info.version });
-  });
-
-  autoUpdater.on('download-progress', (progress) => {
-    const percent = Math.round(progress.percent || 0);
-    splashWindow?.webContents.send('update-status', { state: 'downloading', percent });
-    mainWindow?.setProgressBar(percent / 100);
-    mainWindow?.webContents.send('update:status', { state: 'downloading', percent });
-  });
-
-  autoUpdater.on('update-downloaded', async (info) => {
-    splashWindow?.webContents.send('update-status', { state: 'downloaded', version: info.version, percent: 100 });
-    mainWindow?.setProgressBar(-1);
-    mainWindow?.webContents.send('update:status', { state: 'downloaded', version: info.version, percent: 100 });
-    setTimeout(() => autoUpdater.quitAndInstall(true, true), 2000);
-  });
-
   fs.writeFileSync(APP_SETTINGS_FILE, JSON.stringify(settings, null, 2));
 }
 
@@ -154,7 +136,7 @@ function createOverlayWindow() {
       }
     });
 
-    const display = require('electron').screen.getPrimaryDisplay();
+    const display = screen.getPrimaryDisplay();
     const { width } = display.workAreaSize;
     overlayWindow.setPosition(Math.floor(width / 2 - 110), 20);
 
@@ -252,8 +234,6 @@ function createWindow() {
     resizable: true,
     minWidth: 960,
     minHeight: 620,
-    frame: false,
-    resizable: true,
     maximizable: true,
     minimizable: true,
     show: false,
@@ -341,23 +321,6 @@ function createWindow() {
       try {
         currentOAuthServer.close();
       } catch (e) {}
-
-  // Prevent force-quit during activity
-  app.on('before-quit', (event) => {
-    if ((isRecording || activeLiveFfmpeg) && !isQuittingForUpdate) {
-      const response = dialog.showMessageBoxSync({
-        type: 'warning',
-        buttons: ['Cancel', 'Quit'],
-        title: 'Streaming/Recording Active',
-        message: 'You are currently streaming or recording. Are you sure you want to quit?'
-      });
-      if (response === 0) {
-        event.preventDefault();
-        return;
-      }
-    }
-  });
-
       currentOAuthServer = null;
     }
 
@@ -407,32 +370,7 @@ function createWindow() {
               mainWindow?.webContents.send('auth:callback', fullUrl);
               if (mainWindow) {
                 if (mainWindow.isMinimized()) mainWindow.restore();
-
-  autoUpdater.on('checking-for-update', () => {
-    splashWindow?.webContents.send('update-status', { state: 'checking' });
-  });
-
-  autoUpdater.on('update-available', (info) => {
-    splashWindow?.webContents.send('update-status', { state: 'available', version: info.version });
-    mainWindow?.webContents.send('update:status', { state: 'available', version: info.version });
-  });
-
-  autoUpdater.on('download-progress', (progress) => {
-    const percent = Math.round(progress.percent || 0);
-    splashWindow?.webContents.send('update-status', { state: 'downloading', percent });
-    mainWindow?.setProgressBar(percent / 100);
-    mainWindow?.webContents.send('update:status', { state: 'downloading', percent });
-  });
-
-  autoUpdater.on('update-downloaded', async (info) => {
-    splashWindow?.webContents.send('update-status', { state: 'downloaded', version: info.version, percent: 100 });
-    mainWindow?.setProgressBar(-1);
-    mainWindow?.webContents.send('update:status', { state: 'downloaded', version: info.version, percent: 100 });
-    // Install after a short delay
-    setTimeout(() => autoUpdater.quitAndInstall(true, true), 2000);
-  });
-
-                mainWindow.focus();
+              mainWindow.focus();
               }
             }
           } catch (e) {}
@@ -558,17 +496,24 @@ function createWindow() {
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = true;
 
+  autoUpdater.on('checking-for-update', () => {
+    splashWindow?.webContents.send('update-status', { state: 'checking' });
+  });
+
   autoUpdater.on('update-available', (info) => {
+    splashWindow?.webContents.send('update-status', { state: 'available', version: info.version });
     mainWindow?.webContents.send('update:status', { state: 'available', version: info.version });
   });
 
   autoUpdater.on('download-progress', (progress) => {
     const percent = Math.round(progress.percent || 0);
+    splashWindow?.webContents.send('update-status', { state: 'downloading', percent });
     mainWindow?.setProgressBar(percent / 100);
     mainWindow?.webContents.send('update:status', { state: 'downloading', percent });
   });
 
   autoUpdater.on('update-downloaded', async (info) => {
+    splashWindow?.webContents.send('update-status', { state: 'downloaded', version: info.version, percent: 100 });
     mainWindow?.setProgressBar(-1);
     mainWindow?.webContents.send('update:status', { state: 'downloaded', version: info.version, percent: 100 });
   });
@@ -661,6 +606,8 @@ function createWindow() {
     tray.on('double-click', restoreMainWindow);
     tray.on('click', restoreMainWindow);
 
+    initDiscordRpc(mainWindow);
+
     globalShortcut.register('F8', () => {
       if (!clippingActive) return;
       isRecording = !isRecording;
@@ -702,7 +649,7 @@ function createWindow() {
           }
         });
 
-        const display = require('electron').screen.getPrimaryDisplay();
+        const display = screen.getPrimaryDisplay();
         const { width } = display.workAreaSize;
         overlayWindow.setPosition(Math.floor(width / 2 - 130), 20);
         overlayWindow.setIgnoreMouseEvents(true);
@@ -757,6 +704,19 @@ function createWindow() {
 
 app.on('will-quit', () => { globalShortcut.unregisterAll(); });
   app.on('before-quit', prepareForQuit);
+  app.on('before-quit', (event) => {
+    if ((isRecording || hasActiveLiveFfmpeg()) && !isQuittingForUpdate) {
+      const response = dialog.showMessageBoxSync({
+        type: 'warning',
+        buttons: ['Cancel', 'Quit'],
+        title: 'Streaming/Recording Active',
+        message: 'You are currently streaming or recording. Are you sure you want to quit?'
+      });
+      if (response === 0) {
+        event.preventDefault();
+      }
+    }
+  });
   app.on('child-process-gone', (_event, details) => {
     console.error('[Main] Child process gone:', details);
   });

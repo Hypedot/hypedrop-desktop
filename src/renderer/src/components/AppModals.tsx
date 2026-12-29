@@ -9,6 +9,7 @@ export default function AppModals({ ctx }: { ctx: any }) {
     setShowReleaseNotes,
     showReleaseNotes,
     releaseNotes,
+    appVersion,
     pendingPrivateStream,
     privateWatchPassword,
     setPrivateWatchPassword,
@@ -52,7 +53,7 @@ export default function AppModals({ ctx }: { ctx: any }) {
                 <button onClick={() => setShowWhatsNew(false)} className="absolute top-3 right-3 w-8 h-8 rounded-lg bg-black/40 text-lg" aria-label="Close">×</button>
                 <div className="absolute left-6 bottom-5">
                   <p className="text-[10px] font-black tracking-widest text-cyan-300">HYPEDROP UPDATE</p>
-                  <h2 id="whats-new-title" className="mt-1 text-xl font-black">WHAT'S NEW in v1.6.2</h2>
+                  <h2 id="whats-new-title" className="mt-1 text-xl font-black">WHAT'S NEW in HypeDrop Studio v{appVersion}</h2>
                 </div>
               </div>
               <div className="p-6">
@@ -63,17 +64,22 @@ export default function AppModals({ ctx }: { ctx: any }) {
                   <li>• Instant stream-to-clips saving after every broadcast</li>
                   <li>• New installer wizard, clip FPS controls and custom storage</li>
                 </ul>
-                <a
-                  href="#"
-                  onClick={event => {
-                    event.preventDefault();
-                    setShowWhatsNew(false);
-                    setShowReleaseNotes(true);
-                  }}
-                  className="mt-5 flex justify-center w-full py-2.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-xs font-bold"
-                >
-                  View Full Release Notes
-                </a>
+                <div className="mt-5 flex gap-2">
+                  <button onClick={() => setShowWhatsNew(false)} className="flex-1 py-2.5 rounded-lg bg-[#252832] hover:bg-[#2D3039] text-xs font-bold">
+                    Got it
+                  </button>
+                  <a
+                    href="#"
+                    onClick={event => {
+                      event.preventDefault();
+                      setShowWhatsNew(false);
+                      setShowReleaseNotes(true);
+                    }}
+                    className="flex-1 flex justify-center py-2.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-xs font-bold"
+                  >
+                    View Full Release Notes
+                  </a>
+                </div>
               </div>
             </div>
           </div>

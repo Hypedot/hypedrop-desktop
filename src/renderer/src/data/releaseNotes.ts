@@ -54,7 +54,7 @@ export const releaseNotes: ReleaseNote[] = [
     date: 'December 2026',
     title: 'Live, Ads & Daily Activity',
     highlights: [
-      'HypeDrop Live chat, follows and Creator Profiles',
+      'HypeDrop LIVE chat, follows and Creator Profiles',
       'Daily activity streak and ad-free Pro placements',
       'Streamer health, volume and fullscreen controls',
       'Stable installer and update handling'

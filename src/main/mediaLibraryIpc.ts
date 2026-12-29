@@ -11,6 +11,10 @@ let liveRecordingTempPath: string | null = null;
 let liveRecordingWriteStream: fs.WriteStream | null = null;
 let activeLiveFfmpeg: any = null;
 
+export function hasActiveLiveFfmpeg() {
+  return !!activeLiveFfmpeg;
+}
+
 export interface MediaLibraryDeps {
   getClipsDir: () => string;
   getLibrary: () => any[];

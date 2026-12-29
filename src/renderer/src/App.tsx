@@ -78,6 +78,7 @@ import {
 import { releaseNotes } from "./data/releaseNotes";
 import { getActivity, markActivity, type ActivitySnapshot } from "./lib/activity";
 import QuestsShop from "./components/QuestsShop";
+import WelcomeScreen from "./components/WelcomeScreen";
 import AudioSettingsPanel from "./components/AudioSettingsPanel";
 import RecordingQualityPanel from "./components/RecordingQualityPanel";
 import WatchPartyTheater from "./components/WatchPartyTheater";
@@ -330,7 +331,7 @@ function LeftRail({ activeView, setActiveView, onPro, isBroadcasting, activeLive
   return (
     <div className="w-[60px] flex-shrink-0 bg-[#060709] border-r border-[#1A1C23] flex flex-col items-center py-3 justify-between">
       <div className="flex flex-col items-center gap-2">
-        <div className="w-10 h-10 rounded-xl flex items-center justify-center mb-2 shadow-[0_0_18px_rgba(6,182,212,0.25)] overflow-hidden" title="HypeDrop">
+        <div className="w-10 h-10 rounded-xl flex items-center justify-center mb-2 overflow-hidden" title="HypeDrop">
           <img
             src="./icon.png"
             alt="HypeDrop"
@@ -350,7 +351,7 @@ function LeftRail({ activeView, setActiveView, onPro, isBroadcasting, activeLive
           <button
             key={item.id}
             onClick={() => setActiveView(item.id)}
-            className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition-all ${activeView === item.id ? 'bg-cyan-500 text-[#060709] shadow-[0_0_14px_rgba(6,182,212,0.35)]' : 'text-[#5E626F] hover:bg-[#1A1C23] hover:text-cyan-300'}`}
+            className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition-all ${activeView === item.id ? 'bg-cyan-500 text-[#060709]' : 'text-[#5E626F] hover:bg-[#1A1C23] hover:text-cyan-300'}`}
             title={item.label}
           >
             <item.icon size={19} />
@@ -434,27 +435,6 @@ function TopBar({ isRecording, recordingElapsed = 0, replayEnabled, replayDurati
             <ArrowDownToLine size={13} className="text-amber-400" />
             <span>UPDATE REQUIRED - INSTALL</span>
           </button>
-        )}
-
-        {showLiveModal && (
-          <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/80 backdrop-blur-sm p-6">
-            <div className="w-full max-w-lg rounded-2xl border border-[#2D3039] bg-[#080a0f] p-6 text-center">
-              <h2 className="text-xl font-bold text-white mb-4">Local Law Compliance</h2>
-              <p className="text-sm text-[#A1A4B0] mb-6">
-                Please ensure your LIVE stream complies with applicable local laws, copyright rules, and online privacy regulations. Streaming illegal content, private personal data, or restricted/sensitive locations is strictly prohibited and may result in account suspension or legal liability.
-              </p>
-              <button
-                onClick={() => {
-                  setShowLiveModal(false);
-                  setHasDismissedModal(true);
-                  setIsBroadcasting(true);
-                }}
-                className="w-full py-3 bg-cyan-600 rounded-lg text-sm font-bold hover:bg-cyan-500"
-              >
-                Got it
-              </button>
-            </div>
-          </div>
         )}
 
         {updateState === 'downloading' && (
@@ -644,6 +624,7 @@ export default function App() {
   const [profileTab, setProfileTab] = useState<'Overview' | 'Published Clips' | 'Stats & Badges'>('Overview');
   const [profileAccent, setProfileAccent] = useState(() => localStorage.getItem('hd_profile_accent') || '#06B6D4');
   const [clipHotkey, setClipHotkey] = useState(() => localStorage.getItem('hd_hotkey_clip') || 'F8');
+  const [longHotkey, setLongHotkey] = useState(() => localStorage.getItem('hd_hotkey_long') || 'ALT+F7');
   const [lawsModalOpen, setLawsModalOpen] = useState(false);
   const [checklistCollapsed, setChecklistCollapsed] = useState(false);
   const [chatCollapsed, setChatCollapsed] = useState(false);
@@ -707,7 +688,7 @@ export default function App() {
   const [showWelcome, setShowWelcome] = useState<boolean>(() => {
     return !localStorage.getItem('hypedrop_seen_welcome') && !localStorage.getItem('hd_guest');
   });
-  const [showWhatsNew, setShowWhatsNew] = useState(false);
+  const [showWhatsNew, setShowWhatsNew] = useState(true);
   const [showReleaseNotes, setShowReleaseNotes] = useState(false);
   const [isGuest, setIsGuest] = useState<boolean>(() => {
     return !!localStorage.getItem('hd_guest');
@@ -768,13 +749,10 @@ export default function App() {
     window.electronAPI?.getAppVersion()
       .then(version => {
         setAppVersion(version);
-        const lastSeen = localStorage.getItem('hypedrop_last_seen_version');
-        if (lastSeen !== version) {
-          setShowWhatsNew(true);
-          localStorage.setItem('hypedrop_last_seen_version', version);
-        }
+        localStorage.setItem('hypedrop_last_seen_version', version);
       })
       .catch(() => setAppVersion('unknown'));
+    setShowWhatsNew(true);
 
     refreshLibrary();
     void window.electronAPI?.getVideoGpus?.().then(setDetectedGpus).catch(() => {});
@@ -3310,8 +3288,24 @@ export default function App() {
       />
       <div className="flex-1 flex flex-col min-w-0">
         <div className="flex-1 overflow-y-auto">
-          <div className="w-full max-w-[1360px] mx-auto px-6 py-6 min-h-[calc(100vh-56px)] flex flex-col">
-            <HubViews ctx={{ activeView, setActiveView, session, isModerator, isRecording, setCompressedVideo, statusMessage, errorBanner, setErrorBanner, successBanner, setSuccessBanner, setTrimmingClip, isPro, setShowProModal, captureQuality, replayEnabled, setReplayEnabled, replayDurationSec, setReplayDurationSec, replayBufferedSec, isGuest, libraryData, libraryFilter, setLibraryFilter }} />
+          <div className="w-full max-w-[1520px] mx-auto px-6 lg:px-8 py-6 min-h-[calc(100vh-56px)] flex flex-col">
+            <HubViews ctx={{
+              activeView, setActiveView, session, isModerator, isRecording, isGuest, isPro,
+              setCompressedVideo, statusMessage, errorBanner, setErrorBanner, successBanner, setSuccessBanner,
+              setTrimmingClip, captureQuality, selectCaptureQuality, toggleRecording, toggleFavorite, deleteClip,
+              saveReplayBuffer, replayEnabled, setReplayEnabled, replayDurationSec, setReplayDurationSec, replayBufferedSec,
+              filteredClips, libraryVisibleClips, libraryData, libraryFilter, setLibraryFilter,
+              librarySearch, setLibrarySearch, librarySort, setLibrarySort, handleImport,
+              ClipThumbnail, LibrarySidebar,
+              liveTab, setLiveTab, streamMode, setStreamMode,
+              featuredGame, setFeaturedGame, featuredGames, detectedGame,
+              challengeMilestones, challengeFilter, setChallengeFilter, challengeSearch, setChallengeSearch,
+              questsShopData, questsLoading, questAction, refreshQuests, handleClaimQuest, handleRedeemReward, openSponsoredOffer,
+              profileProgress, liveUsername, formData, setSettingsTab,
+              profileTab, setProfileTab, profileAccent, setProfileAccent, proPassTimeLeft, nameAuraStyle,
+              appVersion, quickRepair, diagnosticReport, activitySnapshot, totalCaptureSeconds, formatDuration,
+              setShowProModal, openSignIn
+            }} />
             <LiveStudioView ctx={{ 
               activeView, watchingStream, activeLiveStreams, liveTab, setLiveTab,
               isBroadcasting, streamMode, setStreamMode, startBroadcast, endBroadcast,
@@ -3347,7 +3341,7 @@ export default function App() {
 
         </div>
         </div>
-        <AppModals ctx={{ watchReaction, showWhatsNew, setShowWhatsNew, setShowReleaseNotes, showReleaseNotes, releaseNotes, pendingPrivateStream, privateWatchPassword, setPrivateWatchPassword, unlockPrivateStream, privateWatchError, setPendingPrivateStream, showExitSavingConfirm, setShowExitSavingConfirm, confirmExitSaving, postStreamRecording, formatLiveElapsed, discardPostStreamRecording, isSavingLiveRecording, savePostStreamRecording, liveAlert, setLiveAlert, setActiveView, setLiveTab, watchStream, showProModal, setShowProModal, billingCycle, setBillingCycle, checkoutBanner, isPro, handleProUpgrade }} />
+        <AppModals ctx={{ watchReaction, showWhatsNew, setShowWhatsNew, setShowReleaseNotes, showReleaseNotes, releaseNotes, appVersion, pendingPrivateStream, privateWatchPassword, setPrivateWatchPassword, unlockPrivateStream, privateWatchError, setPendingPrivateStream, showExitSavingConfirm, setShowExitSavingConfirm, confirmExitSaving, postStreamRecording, formatLiveElapsed, discardPostStreamRecording, isSavingLiveRecording, savePostStreamRecording, liveAlert, setLiveAlert, setActiveView, setLiveTab, watchStream, showProModal, setShowProModal, billingCycle, setBillingCycle, checkoutBanner, isPro, handleProUpgrade }} />
       </div>
     </div>
   

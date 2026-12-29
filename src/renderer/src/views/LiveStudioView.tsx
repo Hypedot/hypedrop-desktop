@@ -6,6 +6,7 @@ import WatchPartyTheater from '../components/WatchPartyTheater';
 import FullscreenButton from '../components/FullscreenButton';
 import VolumeControl from '../components/VolumeControl';
 import FollowControl from '../components/FollowControl';
+import ViewerContextMenu from '../components/ViewerContextMenu';
 
 export default function LiveStudioView({ ctx }: { ctx: any }) {
   const {
@@ -16,14 +17,14 @@ export default function LiveStudioView({ ctx }: { ctx: any }) {
     <>
           {(activeView === 'live' || (activeView === 'creator' && watchingStream)) && (
             // Kept mounted behind the Creator Profile so the stream keeps playing.
-            <div className={activeView === 'live' ? 'w-full max-w-[1440px] mx-auto space-y-5' : 'hidden'}>
+            <div className={activeView === 'live' ? 'w-full space-y-5' : 'hidden'}>
               {errorBanner && <div className="bg-red-900/80 text-white p-3 rounded-lg">{errorBanner}</div>}
               {successBanner && <div className="bg-emerald-900/80 text-white p-3 rounded-lg">{successBanner}</div>}
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <div className="flex items-center gap-3">
                     <Radio size={22} className="text-[#FF4655]" />
-                    <h2 className="text-xl font-bold">HypeDrop Live</h2>
+                    <h2 className="text-xl font-bold">HypeDrop LIVE</h2>
                     <span className="px-2 py-1 rounded-full bg-[#FF4655]/15 border border-[#FF4655]/40 text-[#FF4655] text-[10px] font-bold">
                       {activeLiveStreams.length} LIVE
                     </span>
@@ -392,7 +393,7 @@ export default function LiveStudioView({ ctx }: { ctx: any }) {
                         <div className="p-10 rounded-2xl border border-[#2D3039] bg-[#1A1C23] text-center">
                           <Radio size={44} className="mx-auto text-[#5E626F]" />
                           <h3 className="mt-4 text-lg font-bold">No live streams yet</h3>
-                          <p className="text-xs text-[#5E626F] mt-2">Be the first creator to broadcast to HypeDrop Live.</p>
+                          <p className="text-xs text-[#5E626F] mt-2">Be the first creator to broadcast to HypeDrop LIVE.</p>
                           <button onClick={() => setLiveTab('broadcast')} className="mt-5 px-5 py-2.5 rounded-lg bg-[#FF4655] text-xs font-bold">Be the First to Go Live</button>
                         </div>
                       )}

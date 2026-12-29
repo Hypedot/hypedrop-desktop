@@ -1,8 +1,22 @@
 import { app, ipcMain } from 'electron';
-import { join } from 'path';
+import path, { join } from 'path';
 import fs from 'fs';
 import os from 'os';
+import { createHash } from 'crypto';
 import ffmpeg from 'fluent-ffmpeg';
+import ffmpegPath from 'ffmpeg-static';
+
+const IGNORED_WINDOW_TITLES = [
+  'rzmonitorforegroundwindow',
+  'nvidia geforce overlay',
+  'nvidia geforce overlay dt',
+  'program manager',
+  'windows input experience',
+  'settings',
+  'msctfime ui',
+  'default ime',
+  'hypedrop'
+];
 
 export function registerClipUtilsIpc() {
   ipcMain.handle('game:detect', async () => {
