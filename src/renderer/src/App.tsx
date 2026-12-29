@@ -37,11 +37,27 @@ import {
   Wrench,
   ChevronDown,
   Radio,
+  Gift,
   Minus,
   Square,
   X
 } from "lucide-react";
 import WelcomeScreen from "./components/WelcomeScreen";
+
+  const [showLiveModal, setShowLiveModal] = useState(false);
+  const [hasDismissedModal, setHasDismissedModal] = useState(false);
+
+  useEffect(() => {
+    // Update Discord Presence
+    if (window.electronAPI?.updateDiscordPresence) {
+      window.electronAPI.updateDiscordPresence({
+        details: isBroadcasting ? 'Broadcasting HypeDrop' : 'Browsing HypeDrop',
+        state: isRecording ? 'Recording' : 'Idle',
+        largeImageKey: 'icon'
+      });
+    }
+  }, [isBroadcasting, isRecording]);
+
 import CommunityFeed from "./components/CommunityFeed";
 import ClipTrimmer from "./components/ClipTrimmer";
 import logoSvg from "./assets/logo.svg";
@@ -59,10 +75,35 @@ import CreatorProfile from "./components/CreatorProfile";
 import AdSlot from "./components/AdSlot";
 import StreakWidget from "./components/StreakWidget";
 import { playCaptureChime, playChatChime } from "./utils/sound";
-import { awardProgress, loadProfileProgress, saveProfileProgress, type ProfileProgress } from "./lib/profileProgress";
+import {
+  awardProgress,
+  formatProTimeLeft,
+  isEffectivePro,
+  loadProfileProgress,
+  saveProfileProgress,
+  type ProfileProgress
+} from "./lib/profileProgress";
 import { releaseNotes } from "./data/releaseNotes";
 import { getActivity, markActivity, type ActivitySnapshot } from "./lib/activity";
-
+import QuestsShop from "./components/QuestsShop";
+import AudioSettingsPanel from "./components/AudioSettingsPanel";
+import RecordingQualityPanel from "./components/RecordingQualityPanel";
+import WatchPartyTheater from "./components/WatchPartyTheater";
+import {
+  loadAudioSettings,
+  loadQualitySettings,
+  type AudioSettings,
+  type RecordingQualitySettings
+} from "./lib/recordingSettings";
+import {
+  claimQuestReward,
+  incrementQuestProgress,
+  loadQuestsShop,
+  redeemReward,
+  type QuestProgress,
+  type QuestsShopData,
+  type RewardItem
+} from "./lib/quests";
 
 declare global {
   interface Window {
@@ -111,6 +152,8 @@ declare global {
       trimClip?: (data: { inputPath: string; startSec: number; endSec: number }) => Promise<any>;
       onAuthCallback?: (callback: (url: string) => void) => () => void;
       startOAuth?: (url: string) => Promise<any>;
+      openExternal?: (url: string) => void;
+      getVideoGpus?: () => Promise<string[]>;
     };
     api?: {
       checkForUpdates?: () => Promise<any>;
@@ -146,7 +189,7 @@ const settingsGroups: { category: string; items: { id: SettingsTab; label: strin
   {
     category: 'CAPTURE ENGINE',
     items: [
-      { id: 'video', label: 'Video & Resolution' },
+      { id: 'video', label: 'Clip Studio / Quality' },
       { id: 'replay', label: 'Replay & Game Detect' },
       { id: 'keybinds', label: 'Keybinds' },
       { id: 'audio', label: 'Audio Sources' }
@@ -190,6 +233,32 @@ function isChatMessage(message: any) {
     && typeof message.text === 'string' && !!message.text.trim() && message.text.length <= 240;
 }
 
+function chatFlairStyle(flair: unknown): React.CSSProperties {
+  if (typeof flair !== 'string' || !flair.trim()) return {};
+  const value = flair.trim().toLowerCase();
+  if (/^#[0-9a-f]{3,8}$/i.test(value) || /^(rgb|hsl)a?\(/.test(value)) return { color: flair, textShadow: `0 0 8px ${flair}` };
+  if (value === 'gold' || value === 'royal') return { color: '#FCD34D', textShadow: '0 0 9px rgba(251,191,36,.75)' };
+  if (value === 'fire') return { color: '#FB7185', textShadow: '0 0 9px rgba(255,70,85,.8)' };
+  if (value === 'ice' || value === 'neon') return { color: '#67E8F9', textShadow: '0 0 9px rgba(6,182,212,.8)' };
+  if (value === 'rainbow') {
+    return {
+      background: 'linear-gradient(90deg,#22d3ee,#a78bfa,#f472b6,#fbbf24)',
+      WebkitBackgroundClip: 'text',
+      color: 'transparent'
+    };
+  }
+  return {};
+}
+
+function nameAuraStyle(profile: Pick<ProfileProgress, 'nameAuraEnabled' | 'nameAuraColor' | 'nameGlow' | 'nameColor'>): React.CSSProperties {
+  const enabled = profile.nameAuraEnabled ?? profile.nameGlow;
+  const color = profile.nameAuraColor || profile.nameColor || '#06B6D4';
+  return {
+    color,
+    textShadow: enabled ? `0 0 8px ${color}, 0 0 18px ${color}66` : undefined
+  };
+}
+
 function ClipThumbnail({ filePath }: { filePath: string }) {
   const [thumbnail, setThumbnail] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -209,11 +278,13 @@ function ClipThumbnail({ filePath }: { filePath: string }) {
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
-    return () => {
+    const showLiveModal = false;
+  return () => {
       cancelled = true;
     };
   }, [filePath]);
 
+  const showLiveModal = false;
   return (
     <div
       className="w-full h-full bg-gradient-to-br from-[#181B22] to-[#0D0E12] flex items-center justify-center relative"
@@ -224,31 +295,6 @@ function ClipThumbnail({ filePath }: { filePath: string }) {
         <img src={thumbnail} alt="Clip thumbnail" className="w-full h-full object-cover" />
       ) : (
         <Film size={28} className="text-[#5E626F]" />
-      )}
-      {watchingStream.stream_mode === 'watch_together' && (
-        <>
-          <div className="absolute top-4 right-4 z-[3] px-3 py-1.5 rounded-full border border-violet-400/50 bg-violet-950/80 text-[10px] font-black text-violet-200">
-            WATCH PARTY • Synced • Host Controls
-          </div>
-          <div className="absolute bottom-16 left-4 z-[4] flex gap-2">
-            {['😂', '🔥', '💀', '👏'].map(emoji => (
-              <button
-                key={emoji}
-                onClick={e => {
-                  const reaction = document.createElement('span');
-                  reaction.textContent = emoji;
-                  reaction.className = 'absolute bottom-16 text-2xl animate-bounce';
-                  reaction.style.left = `${20 + Math.random() * 60}%`;
-                  e.currentTarget.parentElement?.parentElement?.appendChild(reaction);
-                  setTimeout(() => reaction.remove(), 1800);
-                }}
-                className="w-8 h-8 rounded-full bg-black/60 border border-violet-400/30 hover:scale-110"
-              >
-                {emoji}
-              </button>
-            ))}
-          </div>
-        </>
       )}
       {loading && <div className="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent animate-pulse" />}
       {isHovered && (
@@ -261,22 +307,27 @@ function ClipThumbnail({ filePath }: { filePath: string }) {
           className="absolute inset-0 w-full h-full object-cover"
         />
       )}
+
+
       {!isHovered && (
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none bg-black/10">
           <Play size={20} className="text-white/80 drop-shadow" />
         </div>
       )}
     </div>
+  
+
   );
 }
 
 
-function LeftRail({ activeView, setActiveView, onPro, isBroadcasting, activeLiveStreams }: any) {
+function LeftRail({ activeView, setActiveView, onPro, isBroadcasting, activeLiveStreams, unclaimedQuests }: any) {
   const topItems = [
     { id: 'capture', icon: Video, label: 'Recorder' },
     { id: 'live', icon: Radio, label: 'Live' },
     { id: 'discover', icon: Globe, label: 'Discover' },
     { id: 'library', icon: Library, label: 'Library' },
+    { id: 'quests', icon: Gift, label: 'Quests & Shop' },
     { id: 'games', icon: Gamepad2, label: 'Games' },
     { id: 'challenges', icon: Trophy, label: 'Challenges' }
   ];
@@ -286,6 +337,7 @@ function LeftRail({ activeView, setActiveView, onPro, isBroadcasting, activeLive
     { id: 'settings', icon: Settings, label: 'Settings' }
   ];
 
+  const showLiveModal = false;
   return (
     <div className="w-[60px] flex-shrink-0 bg-[#060709] border-r border-[#1A1C23] flex flex-col items-center py-3 justify-between">
       <div className="flex flex-col items-center gap-2">
@@ -316,6 +368,11 @@ function LeftRail({ activeView, setActiveView, onPro, isBroadcasting, activeLive
             {item.id === 'live' && (isBroadcasting || activeLiveStreams > 0) && (
               <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#FF4655] animate-pulse border border-[#060709]" />
             )}
+            {item.id === 'quests' && unclaimedQuests > 0 && (
+              <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-amber-400 text-[#111318] border border-[#060709] text-[9px] font-black leading-4 text-center">
+                {unclaimedQuests > 99 ? '99+' : unclaimedQuests}
+              </span>
+            )}
           </button>
         ))}
         <button onClick={onPro} className="w-10 h-10 rounded-xl flex items-center justify-center text-amber-300 bg-amber-500/10 border border-amber-500/30 hover:bg-amber-500/20 transition-all" title="HypeDrop Pro">
@@ -335,10 +392,13 @@ function LeftRail({ activeView, setActiveView, onPro, isBroadcasting, activeLive
         ))}
       </div>
     </div>
+  
+
   );
 }
 
 function TopBar({ isRecording, recordingElapsed = 0, replayEnabled, replayDurationSec, session, isModerator, isPro, onUpgrade, onSignIn, onSignOut, updateState, downloadPercent, onDownloadUpdate, onInstallUpdate, detectedGame, clipKey = 'F8', replayKey = 'F9', profileProgress }: any) {
+  const showLiveModal = false;
   return (
     <div className="h-[44px] flex-shrink-0 bg-[#060709] border-b border-[#1A1C23] flex items-center justify-between px-4">
       <div className="flex items-center gap-3">
@@ -388,6 +448,27 @@ function TopBar({ isRecording, recordingElapsed = 0, replayEnabled, replayDurati
           </button>
         )}
 
+        {showLiveModal && (
+          <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/80 backdrop-blur-sm p-6">
+            <div className="w-full max-w-lg rounded-2xl border border-[#2D3039] bg-[#080a0f] p-6 text-center">
+              <h2 className="text-xl font-bold text-white mb-4">Local Law Compliance</h2>
+              <p className="text-sm text-[#A1A4B0] mb-6">
+                Please ensure your LIVE stream complies with applicable local laws, copyright rules, and online privacy regulations. Streaming illegal content, private personal data, or restricted/sensitive locations is strictly prohibited and may result in account suspension or legal liability.
+              </p>
+              <button
+                onClick={() => {
+                  setShowLiveModal(false);
+                  setHasDismissedModal(true);
+                  setIsBroadcasting(true);
+                }}
+                className="w-full py-3 bg-cyan-600 rounded-lg text-sm font-bold hover:bg-cyan-500"
+              >
+                Got it
+              </button>
+            </div>
+          </div>
+        )}
+
         {updateState === 'downloading' && (
           <div className="relative flex items-center gap-2 px-3 py-1 bg-blue-900/30 border border-blue-500/40 rounded-full text-blue-300 text-[11px] font-bold tracking-wide overflow-hidden select-none">
             <div
@@ -431,7 +512,7 @@ function TopBar({ isRecording, recordingElapsed = 0, replayEnabled, replayDurati
         ) : (
           <div className="flex items-center gap-2 bg-[#1A1C23] border border-[#2D3039] px-2.5 py-1 rounded-lg">
             <div className="w-2 h-2 bg-emerald-500 rounded-full" />
-            <span className="text-xs text-white font-medium truncate max-w-[120px]">{session.user.user_metadata?.username || session.user.email || 'User'}</span>
+            <span className="text-xs font-medium truncate max-w-[120px]" style={nameAuraStyle(profileProgress)}>{session.user.user_metadata?.username || session.user.email || 'User'}</span>
             <div className="flex items-center gap-1.5" title={`${profileProgress?.xp || 0} XP · ${profileProgress?.hypePoints || 0} HypePoints`}>
               <span className="px-1.5 py-0.5 rounded bg-cyan-600/20 border border-cyan-500/30 text-[9px] font-black text-cyan-300">LVL {profileProgress?.level || 1}</span>
               <div className="w-12 h-1.5 rounded-full bg-[#060709] overflow-hidden">
@@ -456,11 +537,14 @@ function TopBar({ isRecording, recordingElapsed = 0, replayEnabled, replayDurati
         )}
       </div>
     </div>
+  
+
   );
 }
 
 
 function LibrarySidebar({ libraryFilter, setLibraryFilter, handleImport, libraryData }: any) {
+  const showLiveModal = false;
   return (
     <div className="w-[220px] flex-shrink-0 bg-[#060709] border-r border-[#1A1C23] flex flex-col py-4">
       <div className="px-4 mb-6">
@@ -502,7 +586,7 @@ function LibrarySidebar({ libraryFilter, setLibraryFilter, handleImport, library
 }
 
 export default function App() {
-  const [activeView, setActiveView] = useState<'capture' | 'live' | 'discover' | 'library' | 'games' | 'challenges' | 'profile' | 'help' | 'settings' | 'creator'>('capture');
+  const [activeView, setActiveView] = useState<'capture' | 'live' | 'discover' | 'library' | 'quests' | 'games' | 'challenges' | 'profile' | 'help' | 'settings' | 'creator'>('discover');
   const [session, setSession] = useState<any>(null);
   const [isModerator, setIsModerator] = useState(false);
   const [sources, setSources] = useState<any[]>([]);
@@ -525,14 +609,23 @@ export default function App() {
   const [trimmingClip, setTrimmingClip] = useState<any>(null);
   const [isPro, setIsPro] = useState(false);
   const [profileProgress, setProfileProgress] = useState<ProfileProgress>(() => {
+    const defaults: ProfileProgress = {
+      xp: 0, level: 1, hypePoints: 0, nameColor: '#06B6D4', nameGlow: false, nameFont: 'Inter',
+      isPro: false, proExpiresAt: null, activeBadge: null, chatFlair: null,
+      nameAuraEnabled: false, nameAuraColor: '#06B6D4'
+    };
     try {
-      return JSON.parse(localStorage.getItem('hd_profile_progress') || 'null') || {
-        xp: 0, level: 1, hypePoints: 0, nameColor: '#06B6D4', nameGlow: false, nameFont: 'Inter'
-      };
+      return { ...defaults, ...JSON.parse(localStorage.getItem('hd_profile_progress') || '{}') };
     } catch {
-      return { xp: 0, level: 1, hypePoints: 0, nameColor: '#06B6D4', nameGlow: false, nameFont: 'Inter' };
+      return defaults;
     }
   });
+  const [questsShopData, setQuestsShopData] = useState<QuestsShopData>({ quests: [], rewards: [], unclaimedCount: 0 });
+  const [questsLoading, setQuestsLoading] = useState(false);
+  const [questAction, setQuestAction] = useState<string | null>(null);
+  const [audioSettings, setAudioSettings] = useState<AudioSettings>(() => loadAudioSettings());
+  const [qualitySettings, setQualitySettings] = useState<RecordingQualitySettings>(() => loadQualitySettings());
+  const [detectedGpus, setDetectedGpus] = useState<string[]>([]);
   const [showProModal, setShowProModal] = useState(false);
   const [billingCycle, setBillingCycle] = useState<'yearly' | 'monthly'>('yearly');
   const [checkoutBanner, setCheckoutBanner] = useState<string | null>(null);
@@ -573,6 +666,9 @@ export default function App() {
   const [streamMode, setStreamMode] = useState<'stream' | 'watch_together'>('stream');
   const [watchUrlInput, setWatchUrlInput] = useState('');
   const [watchQueue, setWatchQueue] = useState<string[]>([]);
+  const [watchSourceMode, setWatchSourceMode] = useState<'link' | 'screen'>('link');
+  const [allowViewerLinks, setAllowViewerLinks] = useState(true);
+  const [watchReaction, setWatchReaction] = useState<string | null>(null);
   const [privateWatchPassword, setPrivateWatchPassword] = useState('');
   const [privateWatchError, setPrivateWatchError] = useState('');
   const [pendingPrivateStream, setPendingPrivateStream] = useState<any>(null);
@@ -632,9 +728,11 @@ export default function App() {
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const streamRef = useRef<MediaStream | null>(null);
+  const captureAudioMixerRef = useRef<ReturnType<typeof createLiveMixer> | null>(null);
 
   const replayRecorderRef = useRef<MediaRecorder | null>(null);
   const replayStreamRef = useRef<MediaStream | null>(null);
+  const replayAudioMixerRef = useRef<ReturnType<typeof createLiveMixer> | null>(null);
   const headerChunkRef = useRef<Blob | null>(null);
   const rollingChunksRef = useRef<Blob[]>([]);
   const replayEnabledRef = useRef(false);
@@ -684,6 +782,7 @@ export default function App() {
       .catch(() => setAppVersion('unknown'));
 
     refreshLibrary();
+    void window.electronAPI?.getVideoGpus?.().then(setDetectedGpus).catch(() => {});
     Promise.all([
       window.electronAPI?.getClipsLocation?.(),
       window.electronAPI?.getDiskSpace?.()
@@ -835,7 +934,8 @@ export default function App() {
       saveReplayBuffer();
     });
 
-    return () => {
+    const showLiveModal = false;
+  return () => {
       cleanupUpdate();
       cleanupReplayHotkey();
       cleanupElectronAPI?.();
@@ -851,8 +951,22 @@ export default function App() {
   useEffect(() => {
     if (!session?.user) return;
     ensureUsername(session.user).catch(err => console.error('Failed to assign a default username:', err));
-    void loadProfileProgress(session.user.id).then(setProfileProgress);
+    void refreshAccountProgress();
+    void refreshQuests();
   }, [session?.user?.id]);
+
+  useEffect(() => {
+    if (!session?.user) {
+      setIsPro(false);
+      setQuestsShopData({ quests: [], rewards: [], unclaimedCount: 0 });
+      return;
+    }
+    const updateEffectivePro = () => setIsPro(isEffectivePro(profileProgress));
+    updateEffectivePro();
+    const interval = window.setInterval(updateEffectivePro, 60000);
+    const showLiveModal = false;
+  return () => window.clearInterval(interval);
+  }, [session?.user?.id, profileProgress.isPro, profileProgress.proExpiresAt]);
 
   useEffect(() => {
     if (!isRecording) {
@@ -864,7 +978,8 @@ export default function App() {
         setRecordingElapsed(Math.floor((Date.now() - startTimeRef.current) / 1000));
       }
     }, 1000);
-    return () => window.clearInterval(interval);
+    const showLiveModal = false;
+  return () => window.clearInterval(interval);
   }, [isRecording]);
 
   useEffect(() => {
@@ -897,7 +1012,8 @@ export default function App() {
       }
     };
     window.addEventListener('keydown', handleEscape);
-    return () => window.removeEventListener('keydown', handleEscape);
+    const showLiveModal = false;
+  return () => window.removeEventListener('keydown', handleEscape);
   }, [isSavingLiveRecording]);
 
   useEffect(() => {
@@ -914,7 +1030,8 @@ export default function App() {
     healthCheckRef.current = () => void run();
     void run();
     const interval = window.setInterval(run, 2000);
-    return () => {
+    const showLiveModal = false;
+  return () => {
       cancelled = true;
       healthCheckRef.current = null;
       window.clearInterval(interval);
@@ -928,8 +1045,75 @@ export default function App() {
         setLiveElapsed(Math.floor((Date.now() - liveStartedAtRef.current) / 1000));
       }
     }, 1000);
-    return () => window.clearInterval(interval);
+    const showLiveModal = false;
+  return () => window.clearInterval(interval);
   }, [isBroadcasting]);
+
+  useEffect(() => {
+    if (!isBroadcasting) return;
+    const interval = window.setInterval(() => {
+      trackQuestProgress('stream_minutes', 5);
+    }, 5 * 60 * 1000);
+    const showLiveModal = false;
+  return () => window.clearInterval(interval);
+  }, [isBroadcasting, session?.user?.id]);
+
+  useEffect(() => {
+    const syncPlayback = (event: Event) => {
+      const payload = (event as CustomEvent<any>).detail;
+      if (!payload) return;
+      const video = liveWatchVideoRef.current;
+      if (video && video.src) {
+        if (payload.playbackRate) video.playbackRate = payload.playbackRate;
+        if (typeof payload.currentTime === 'number' && Math.abs(video.currentTime - payload.currentTime) > 1.25) video.currentTime = payload.currentTime;
+        if (payload.action === 'play' || payload.action === 'load') void video.play().catch(() => {});
+        if (payload.action === 'pause') video.pause();
+        return;
+      }
+      const iframe = document.querySelector<HTMLIFrameElement>('[data-watch-iframe="true"]');
+      iframe?.contentWindow?.postMessage(JSON.stringify({
+        event: 'command',
+        func: payload.action === 'play' ? 'playVideo' : payload.action === 'pause' ? 'pauseVideo' : 'seekTo',
+        args: payload.action === 'seek' ? [payload.currentTime || 0, true] : []
+      }), '*');
+    };
+    window.addEventListener('hypedrop-watch-playback', syncPlayback);
+    const showLiveModal = false;
+  return () => window.removeEventListener('hypedrop-watch-playback', syncPlayback);
+  }, []);
+
+  useEffect(() => {
+    if (!audioSettings.pushToTalk || !audioSettings.pushToTalkKey) {
+      liveMixerRef.current?.setPushToTalkPressed(true);
+      captureAudioMixerRef.current?.setPushToTalkPressed(true);
+      replayAudioMixerRef.current?.setPushToTalkPressed(true);
+      return;
+    }
+    const down = (event: KeyboardEvent) => {
+      if (event.code === audioSettings.pushToTalkKey) {
+        liveMixerRef.current?.setPushToTalkPressed(true);
+        captureAudioMixerRef.current?.setPushToTalkPressed(true);
+        replayAudioMixerRef.current?.setPushToTalkPressed(true);
+      }
+    };
+    const up = (event: KeyboardEvent) => {
+      if (event.code === audioSettings.pushToTalkKey) {
+        liveMixerRef.current?.setPushToTalkPressed(false);
+        captureAudioMixerRef.current?.setPushToTalkPressed(false);
+        replayAudioMixerRef.current?.setPushToTalkPressed(false);
+      }
+    };
+    liveMixerRef.current?.setPushToTalkPressed(false);
+    captureAudioMixerRef.current?.setPushToTalkPressed(false);
+    replayAudioMixerRef.current?.setPushToTalkPressed(false);
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    const showLiveModal = false;
+  return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+    };
+  }, [audioSettings.pushToTalk, audioSettings.pushToTalkKey]);
 
   useEffect(() => {
     // Reassigning the same stream would restart playback, so only attach to a new element or stream.
@@ -957,40 +1141,12 @@ export default function App() {
       if (isBroadcasting) void endBroadcast();
     };
     window.addEventListener('beforeunload', handleBeforeUnload);
-    return () => {
+    const showLiveModal = false;
+  return () => {
       window.removeEventListener('beforeunload', handleBeforeUnload);
       void supabase.removeChannel(channel);
     };
   }, []);
-
-  useEffect(() => {
-    const userId = session?.user?.id;
-    if (!userId) {
-      setIsPro(false);
-      return;
-    }
-
-    let cancelled = false;
-    void (async () => {
-      try {
-        const { data } = await supabase
-          .from('subscriptions')
-          .select('tier, status')
-          .eq('user_id', userId)
-          .maybeSingle();
-        if (!cancelled) {
-          setIsPro(data?.tier === 'pro' && data?.status === 'active');
-        }
-      } catch (err) {
-        console.error('Failed to load subscription tier:', err);
-        if (!cancelled) setIsPro(false);
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [session]);
 
   useEffect(() => {
     // Poll game detection every 15000ms
@@ -1003,7 +1159,8 @@ export default function App() {
     Promise.resolve(window.electronAPI?.detectGame?.())
       .then(res => { if (res) setDetectedGame(res); })
       .catch(() => {});
-    return () => clearInterval(gameInterval);
+    const showLiveModal = false;
+  return () => clearInterval(gameInterval);
   }, []);
 
   useEffect(() => {
@@ -1016,7 +1173,8 @@ export default function App() {
       stopReplayBuffer();
     }
 
-    return () => {
+    const showLiveModal = false;
+  return () => {
       stopReplayBuffer();
     };
   }, [replayEnabled, replayDurationSec, isRecording, captureQuality]);
@@ -1086,7 +1244,17 @@ export default function App() {
         .or('is_private.is.false,is_private.is.null')
         .order('started_at', { ascending: false });
       if (error) throw error;
-      setActiveLiveStreams(data || []);
+      let rows = data || [];
+      if (rows.length) {
+        const profileResult = await (supabase as any).from('profiles')
+          .select('id,name_aura_enabled,name_aura_color,name_color,active_badge')
+          .in('id', rows.map((row: any) => row.user_id));
+        if (!profileResult.error) {
+          const profiles = new Map((profileResult.data || []).map((profile: any) => [profile.id, profile]));
+          rows = rows.map((row: any) => ({ ...row, ...(profiles.get(row.user_id) || {}) }));
+        }
+      }
+      setActiveLiveStreams(rows);
     } catch (err) {
       console.error('Failed to load live streams:', err);
       setActiveLiveStreams([]);
@@ -1152,14 +1320,60 @@ export default function App() {
     return value;
   }
 
-  function addWatchQueueItem() {
-    const url = extractWatchUrl(watchUrlInput);
+  function playWatchUrlNow(value = watchUrlInput) {
+    const url = extractWatchUrl(value);
     if (!url) return;
-    setWatchQueue(queue => Array.from(new Set([...queue, url])));
+    setWatchQueue(queue => [url, ...queue.filter(item => item !== url)]);
+    setWatchUrlInput('');
+    broadcastPlayback('load', url, 0, 1);
+    if (isBroadcasting) void supabase.from('live_streams').update({ watch_url: url }).eq('user_id', session?.user?.id);
+  }
+
+  function addWatchQueueItem(value = watchUrlInput) {
+    const url = extractWatchUrl(value);
+    if (!url) return;
+    const next = Array.from(new Set([...watchQueue, url]));
+    setWatchQueue(next);
+    setWatchUrlInput('');
+    if (isBroadcasting) {
+      void supabase.from('live_streams').update({ watch_queue: next }).eq('user_id', session?.user?.id);
+      void liveBroadcastChannelRef.current?.send({ type: 'broadcast', event: 'watch-queue', payload: { queue: next } });
+    }
+  }
+
+  function advanceWatchQueue() {
+    const next = watchQueue.slice(1);
+    const url = next[0];
+    setWatchQueue(next);
+    if (url) broadcastPlayback('load', url, 0, 1);
+    if (isBroadcasting) void supabase.from('live_streams').update({ watch_url: url || null, watch_queue: next }).eq('user_id', session?.user?.id);
+  }
+
+  function emitWatchReaction(emoji: string) {
+    setWatchReaction(emoji);
+    window.setTimeout(() => setWatchReaction(current => current === emoji ? null : current), 1800);
+    void liveBroadcastChannelRef.current?.send({ type: 'broadcast', event: 'watch-reaction', payload: { emoji } });
+  }
+
+  function submitViewerWatchUrl(url: string) {
+    const clean = extractWatchUrl(url);
+    if (!clean || watchingStream?.allow_viewer_links === false) return;
+    void liveViewerChannelRef.current?.send({
+      type: 'broadcast',
+      event: 'watch-queue-add',
+      payload: { url: clean }
+    });
     setWatchUrlInput('');
   }
 
-  function broadcastPlayback(action: 'play' | 'pause' | 'seek' | 'load', videoUrl: string, currentTime: number) {
+  async function changeWatchSourceMode(mode: 'link' | 'screen') {
+    setWatchSourceMode(mode);
+    if (mode !== 'screen' || !isBroadcasting) return;
+    const source = await resolveCaptureSource();
+    if (source) await hotSwapCaptureSource(source);
+  }
+
+  function broadcastPlayback(action: 'play' | 'pause' | 'seek' | 'load', videoUrl: string, currentTime: number, playbackRate = 1) {
     if (!liveBroadcastChannelRef.current) return;
     void liveBroadcastChannelRef.current.send({
       type: 'broadcast',
@@ -1168,6 +1382,7 @@ export default function App() {
         action,
         videoUrl,
         currentTime,
+        playbackRate,
         updatedAt: Date.now()
       }
     });
@@ -1184,8 +1399,8 @@ export default function App() {
       const candidates = ['video/webm;codecs=h264,opus', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
       const mimeType = candidates.find(type => MediaRecorder.isTypeSupported(type));
       const recorder = mimeType
-        ? new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 8_000_000 })
-        : new MediaRecorder(stream, { videoBitsPerSecond: 8_000_000 });
+        ? new MediaRecorder(stream, { mimeType, videoBitsPerSecond: qualitySettings.bitrateKbps * 1000 })
+        : new MediaRecorder(stream, { videoBitsPerSecond: qualitySettings.bitrateKbps * 1000 });
       const chunks: Blob[] = [];
       recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
       await new Promise<void>(resolve => {
@@ -1204,7 +1419,8 @@ export default function App() {
       const compressed = await window.electronAPI.compressVideo({
         inputPath: result.filePath,
         outputPath: result.filePath.replace('.webm', '.mp4'),
-        duration: 3
+        duration: 3,
+        quality: qualitySettings
       });
       await window.electronAPI.saveClip({
         filePath: compressed.path,
@@ -1212,6 +1428,7 @@ export default function App() {
         durationSec: 3,
         source: 'live'
       });
+      trackQuestProgress('clip_saved');
       await refreshLibrary();
       setSuccessBanner('Clip saved! Edit & publish after stream');
       setTimeout(() => setSuccessBanner(null), 3000);
@@ -1275,8 +1492,8 @@ export default function App() {
         : ['video/webm;codecs=h264', 'video/webm;codecs=vp9', 'video/webm'];
       const mimeType = candidates.find(type => MediaRecorder.isTypeSupported(type));
       const recorder = mimeType
-        ? new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 8_000_000 })
-        : new MediaRecorder(stream, { videoBitsPerSecond: 8_000_000 });
+        ? new MediaRecorder(stream, { mimeType, videoBitsPerSecond: qualitySettings.bitrateKbps * 1000 })
+        : new MediaRecorder(stream, { videoBitsPerSecond: qualitySettings.bitrateKbps * 1000 });
       recorder.ondataavailable = event => {
         if (!event.data?.size) return;
         void event.data.arrayBuffer().then(buffer => {
@@ -1313,6 +1530,110 @@ export default function App() {
     setActivitySnapshot(markActivity(owner));
   }
 
+  async function refreshAccountProgress() {
+    const userId = session?.user?.id;
+    if (!userId) return;
+    const progress = await loadProfileProgress(userId);
+    setProfileProgress(progress);
+    setIsPro(isEffectivePro(progress));
+  }
+
+  async function updateNameAura(patch: Pick<Partial<ProfileProgress>, 'nameAuraEnabled' | 'nameAuraColor'>) {
+    const next = { ...profileProgress, ...patch };
+    setProfileProgress(next);
+    saveProfileProgress(next);
+    localStorage.setItem('hd_name_aura_enabled', String(next.nameAuraEnabled));
+    localStorage.setItem('hd_name_aura_color', next.nameAuraColor);
+    if (!session?.user?.id) return;
+    const modern = {
+      id: session.user.id,
+      name_aura_enabled: next.nameAuraEnabled,
+      name_aura_color: next.nameAuraColor
+    };
+    const { error } = await (supabase as any).from('profiles').upsert(modern, { onConflict: 'id' });
+    if (error) {
+      const fallback = await (supabase as any).from('profiles').upsert({
+        id: session.user.id,
+        name_glow: next.nameAuraEnabled,
+        name_color: next.nameAuraColor
+      }, { onConflict: 'id' });
+      if (fallback.error) console.warn('[Profile] Name aura persisted locally only:', fallback.error);
+    }
+  }
+
+  async function refreshQuests(showErrors = false) {
+    const userId = session?.user?.id;
+    if (!userId) {
+      setQuestsShopData({ quests: [], rewards: [], unclaimedCount: 0 });
+      return;
+    }
+    setQuestsLoading(true);
+    try {
+      const data = await loadQuestsShop(userId);
+      setQuestsShopData(data);
+    } catch (err: any) {
+      console.error('Failed to load quests and rewards:', err);
+      if (showErrors) setErrorBanner(`Could not refresh quests: ${truncateError(err)}`);
+    } finally {
+      setQuestsLoading(false);
+    }
+  }
+
+  function trackQuestProgress(actionType: 'clip_saved' | 'chat_messages' | 'watch_party_joined' | 'stream_minutes', amount = 1) {
+    if (!session?.user?.id) return;
+    void incrementQuestProgress(actionType, amount)
+      .then(() => refreshQuests())
+      .catch(err => console.warn(`[QuestProgress] ${actionType} was not recorded:`, err));
+  }
+
+  async function handleClaimQuest(quest: QuestProgress) {
+    if (!session?.user?.id) return;
+    setQuestAction(`quest:${quest.id}`);
+    setErrorBanner(null);
+    try {
+      await claimQuestReward(quest);
+      await Promise.all([refreshAccountProgress(), refreshQuests()]);
+      setSuccessBanner('Quest reward claimed!');
+      window.setTimeout(() => setSuccessBanner(null), 3000);
+    } catch (err: any) {
+      setErrorBanner(`Could not claim quest reward: ${truncateError(err)}`);
+    } finally {
+      setQuestAction(null);
+    }
+  }
+
+  async function handleRedeemReward(reward: RewardItem) {
+    if (!session?.user?.id) return;
+    setQuestAction(`reward:${reward.id}`);
+    setErrorBanner(null);
+    try {
+      await redeemReward(reward.id);
+      await Promise.all([refreshAccountProgress(), refreshQuests()]);
+      setSuccessBanner(`${reward.name} redeemed!`);
+      window.setTimeout(() => setSuccessBanner(null), 3000);
+    } catch (err: any) {
+      setErrorBanner(`Could not redeem reward: ${truncateError(err)}`);
+    } finally {
+      setQuestAction(null);
+    }
+  }
+
+  function openSponsoredOffer(url: string) {
+    const withSubId = url.split('{subid}').join(encodeURIComponent(session?.user?.id || ''));
+    let parsed: URL;
+    try {
+      parsed = new URL(withSubId);
+    } catch {
+      setErrorBanner('This offer link is invalid.');
+      return;
+    }
+    if (!['https:', 'http:'].includes(parsed.protocol)) {
+      setErrorBanner('This offer link is not supported.');
+      return;
+    }
+    window.electronAPI?.openExternal?.(parsed.toString());
+  }
+
   async function awardXp(xpDelta: number) {
     const progress = await awardProgress(session?.user?.id, xpDelta);
     setProfileProgress(progress);
@@ -1335,28 +1656,42 @@ export default function App() {
 
     try {
       const username = await ensureUsername(session.user);
-      const source = await resolveCaptureSource();
-      if (!source) throw new Error('No capture source available');
       const dimensions = liveQualitySpec(streamQuality);
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: captureAudioConstraint(source) as any,
-        video: {
-          mandatory: {
-            chromeMediaSource: 'desktop',
-            chromeMediaSourceId: source.id,
-            minWidth: dimensions.width,
-            maxWidth: dimensions.width,
-            minHeight: dimensions.height,
-            maxHeight: dimensions.height,
-            minFrameRate: clipFps,
-            maxFrameRate: clipFps
-          }
-        } as any
-      });
+      const needsScreenCapture = streamMode !== 'watch_together' || watchSourceMode === 'screen';
+      const source = needsScreenCapture ? await resolveCaptureSource() : null;
+      if (needsScreenCapture && !source) throw new Error('No capture source available');
+      let stream: MediaStream;
+      if (source) {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: captureAudioConstraint(source) as any,
+          video: {
+            mandatory: {
+              chromeMediaSource: 'desktop',
+              chromeMediaSourceId: source.id,
+              minWidth: dimensions.width,
+              maxWidth: dimensions.width,
+              minHeight: dimensions.height,
+              maxHeight: dimensions.height,
+              minFrameRate: qualitySettings.fps,
+              maxFrameRate: qualitySettings.fps
+            }
+          } as any
+        });
+      } else {
+        const canvas = document.createElement('canvas');
+        canvas.width = 1280;
+        canvas.height = 720;
+        const context = canvas.getContext('2d');
+        if (context) {
+          context.fillStyle = '#060709';
+          context.fillRect(0, 0, canvas.width, canvas.height);
+        }
+        stream = canvas.captureStream(1);
+      }
 
       liveStreamRef.current = stream;
-      const mic = await requestMicrophone();
-      const mixer = createLiveMixer(stream, mic);
+      const mic = await requestMicrophone(audioSettings);
+      const mixer = createLiveMixer(stream, mic, audioSettings);
       liveMixerRef.current = mixer;
       liveStreamRef.current = mixer.stream;
       streamMutedRef.current = false;
@@ -1364,10 +1699,10 @@ export default function App() {
       setMicMuted(false);
       setHasMic(!!mic);
       if (livePreviewRef.current) livePreviewRef.current.srcObject = mixer.stream;
-      void startLiveRecording(mixer.stream, liveTitle);
+      void startLiveRecording(mixer.recordingStream, liveTitle);
       const startedAt = new Date().toISOString();
       try {
-        const { error } = await supabase.from('live_streams').upsert({
+        const liveRow = {
           user_id: session.user.id,
           username,
           title: liveTitle,
@@ -1380,10 +1715,17 @@ export default function App() {
           is_private: livePrivacy === 'private',
           stream_password: livePrivacy === 'private' ? livePassword : null,
           stream_mode: streamMode,
+          watch_source_mode: watchSourceMode,
           watch_url: watchQueue[0] || null,
-          watch_queue: watchQueue
-        }, { onConflict: 'user_id' });
-        if (error) throw error;
+          watch_queue: watchQueue,
+          allow_viewer_links: allowViewerLinks
+        };
+        const result = await supabase.from('live_streams').upsert(liveRow, { onConflict: 'user_id' });
+        if (result.error) {
+          const { watch_source_mode: _sourceMode, allow_viewer_links: _allowLinks, ...compatibleRow } = liveRow;
+          const fallback = await supabase.from('live_streams').upsert(compatibleRow, { onConflict: 'user_id' });
+          if (fallback.error) throw fallback.error;
+        }
       } catch (err: any) {
         setErrorBanner(`Live preview is ready, but stream status failed: ${truncateError(err)}`);
       }
@@ -1396,6 +1738,7 @@ export default function App() {
       setIsBroadcasting(true);
       markCurrentActivity();
       void awardXp(150);
+      if (streamMode === 'watch_together') trackQuestProgress('watch_party_joined');
 
       const roomChannel = supabase
         .channel(`live-room-${session.user.id}`)
@@ -1464,6 +1807,22 @@ export default function App() {
             await peer.addIceCandidate(new RTCIceCandidate(payload.data));
           }
         })
+        .on('broadcast', { event: 'watch-queue-add' }, ({ payload }: any) => {
+          if (!allowViewerLinks || typeof payload?.url !== 'string') return;
+          const url = extractWatchUrl(payload.url);
+          if (!url) return;
+          setWatchQueue(queue => {
+            const next = Array.from(new Set([...queue, url]));
+            void supabase.from('live_streams').update({ watch_queue: next }).eq('user_id', session.user.id);
+            void roomChannel.send({ type: 'broadcast', event: 'watch-queue', payload: { queue: next } });
+            return next;
+          });
+        })
+        .on('broadcast', { event: 'watch-reaction' }, ({ payload }: any) => {
+          if (!payload?.emoji) return;
+          setWatchReaction(payload.emoji);
+          window.setTimeout(() => setWatchReaction(current => current === payload.emoji ? null : current), 1800);
+        })
         .subscribe();
       liveBroadcastChannelRef.current = roomChannel;
 
@@ -1514,7 +1873,8 @@ export default function App() {
     if (!postStreamRecording || isSavingLiveRecording) return;
     setIsSavingLiveRecording(true);
     try {
-      const entry = await window.electronAPI.saveLiveRecording(postStreamRecording);
+      const entry = await window.electronAPI.saveLiveRecording({ ...postStreamRecording, quality: qualitySettings });
+      trackQuestProgress('clip_saved');
       await refreshLibrary();
       setPostStreamRecording(null);
       setSuccessBanner('Saved to Clips!');
@@ -1635,6 +1995,13 @@ export default function App() {
         if (!payload || payload.videoUrl !== stream.watch_url) return;
         window.dispatchEvent(new CustomEvent('hypedrop-watch-playback', { detail: payload }));
       })
+      .on('broadcast', { event: 'watch-queue' }, ({ payload }: any) => {
+        if (!Array.isArray(payload?.queue)) return;
+        setWatchingStream(current => current ? { ...current, watch_queue: payload.queue, watch_url: payload.queue[0] || current.watch_url } : current);
+      })
+      .on('broadcast', { event: 'watch-reaction' }, ({ payload }: any) => {
+        if (payload?.emoji) emitWatchReaction(payload.emoji);
+      })
       .subscribe(status => {
         if (status !== 'SUBSCRIBED') return;
         const peer = new RTCPeerConnection(RTC_CONFIG);
@@ -1670,6 +2037,7 @@ export default function App() {
       })
       .subscribe();
     liveChatChannelRef.current = chatChannel;
+    if (stream.stream_mode === 'watch_together') trackQuestProgress('watch_party_joined');
   }
 
   async function unlockPrivateStream() {
@@ -1728,11 +2096,16 @@ export default function App() {
         name_color: profileProgress.nameColor,
         name_glow: profileProgress.nameGlow,
         name_font: profileProgress.nameFont,
+        name_aura_enabled: profileProgress.nameAuraEnabled,
+        name_aura_color: profileProgress.nameAuraColor,
+        active_badge: profileProgress.activeBadge,
+        chat_flair: profileProgress.chatFlair,
         text,
         timestamp: Date.now()
       };
       void channel.send({ type: 'broadcast', event: 'chat', payload });
       setMessages(messages => [...messages.slice(-49), payload]);
+      trackQuestProgress('chat_messages');
     } catch (err: any) {
       setLiveChatInput(text);
       setErrorBanner(`Message not sent: ${truncateError(err)}`);
@@ -1749,7 +2122,8 @@ export default function App() {
   ) {
     const fromStreamer = (message: any) =>
       message.user_id === streamerId || (!!streamerName && message.username.toLowerCase() === streamerName.toLowerCase());
-    return (
+    const showLiveModal = false;
+  return (
       <div className={`${sizeClass} bg-[#1A1C23] border border-[#2D3039] rounded-2xl flex flex-col`}>
         <div className="p-4 border-b border-[#2D3039] flex items-start justify-between gap-3">
           <div>
@@ -1785,11 +2159,19 @@ export default function App() {
                       : message.name_font === 'Orbitron' ? 'Orbitron, sans-serif'
                       : message.name_font === 'Serif' ? 'Georgia, serif'
                       : 'Inter, sans-serif'
-                    : undefined
+                    : undefined,
+                  ...chatFlairStyle(message.chat_flair),
+                  ...(message.name_aura_enabled ? {
+                    color: message.name_aura_color || '#06B6D4',
+                    textShadow: `0 0 8px ${message.name_aura_color || '#06B6D4'}, 0 0 18px ${message.name_aura_color || '#06B6D4'}66`
+                  } : {})
                 }}
               >
                 {message.username}
               </span>
+              {message.active_badge && (
+                <span className="ml-1 text-[10px]" title={String(message.active_badge)}>{message.active_badge}</span>
+              )}
               {Number(message.level || 1) > 1 && (
                 <span className="ml-1.5 px-1.5 py-px rounded bg-amber-500/15 text-[9px] font-bold text-amber-300">LVL {message.level}</span>
               )}
@@ -1907,7 +2289,9 @@ export default function App() {
   }
 
   function playConfiguredChime(type: 'start' | 'stop' | 'clip') {
-    if (captureChimesEnabled) playCaptureChime(type);
+    if (captureChimesEnabled && audioSettings.enabledSources.clipSound !== false) {
+      playCaptureChime(type, (audioSettings.levels.clipSound ?? 100) / 100);
+    }
   }
 
   async function startReplayBuffer() {
@@ -1916,11 +2300,7 @@ export default function App() {
     if (!source) return;
 
     try {
-      const dimensions = captureQuality === '4k'
-        ? { width: 3840, height: 2160 }
-        : captureQuality === '1440p'
-          ? { width: 2560, height: 1440 }
-          : { width: 1920, height: 1080 };
+      const dimensions = { width: qualitySettings.width, height: qualitySettings.height };
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: captureAudioConstraint(source) as any,
         video: {
@@ -1931,8 +2311,8 @@ export default function App() {
             maxWidth: dimensions.width,
             minHeight: dimensions.height,
             maxHeight: dimensions.height,
-            minFrameRate: clipFps,
-            maxFrameRate: clipFps
+            minFrameRate: qualitySettings.fps,
+            maxFrameRate: qualitySettings.fps
           }
         } as any
       }).catch(async () => {
@@ -1946,8 +2326,8 @@ export default function App() {
               maxWidth: dimensions.width,
               minHeight: dimensions.height,
               maxHeight: dimensions.height,
-              minFrameRate: clipFps,
-              maxFrameRate: clipFps
+              minFrameRate: qualitySettings.fps,
+              maxFrameRate: qualitySettings.fps
             }
           } as any
         });
@@ -1959,17 +2339,21 @@ export default function App() {
       }
 
       replayStreamRef.current = stream;
+      const mic = await requestMicrophone(audioSettings);
+      const mixer = createLiveMixer(stream, mic, audioSettings);
+      replayAudioMixerRef.current = mixer;
       headerChunkRef.current = null;
       rollingChunksRef.current = [];
       setReplayBufferedSec(0);
 
-      const hasAudio = stream.getAudioTracks().length > 0;
+      const recordingStream = mixer.recordingStream;
+      const hasAudio = recordingStream.getAudioTracks().length > 0;
       const candidates = hasAudio
         ? ['video/webm;codecs=vp8,opus', 'video/webm;codecs=h264,opus', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8', 'video/webm;codecs=h264', 'video/webm;codecs=vp9', 'video/webm']
         : ['video/webm;codecs=vp8', 'video/webm;codecs=h264', 'video/webm;codecs=vp9', 'video/webm'];
       const mimeType = candidates.find((t) => MediaRecorder.isTypeSupported(t)) || '';
-      const videoBitsPerSecond = captureQuality === '4k' ? 24_000_000 : captureQuality === '1440p' ? 16_000_000 : 8_000_000;
-      const recorder = mimeType ? new MediaRecorder(stream, { mimeType, videoBitsPerSecond }) : new MediaRecorder(stream, { videoBitsPerSecond });
+      const videoBitsPerSecond = qualitySettings.bitrateKbps * 1000;
+      const recorder = mimeType ? new MediaRecorder(recordingStream, { mimeType, videoBitsPerSecond }) : new MediaRecorder(recordingStream, { videoBitsPerSecond });
       replayRecorderRef.current = recorder;
 
       recorder.ondataavailable = async (e) => {
@@ -2008,6 +2392,8 @@ export default function App() {
       replayStreamRef.current.getTracks().forEach(t => t.stop());
       replayStreamRef.current = null;
     }
+    replayAudioMixerRef.current?.close();
+    replayAudioMixerRef.current = null;
     setReplayBufferedSec(0);
   }
 
@@ -2054,7 +2440,8 @@ export default function App() {
       const compressed = await window.electronAPI.compressVideo({
         inputPath: result.filePath,
         outputPath: result.filePath.replace(".webm", ".mp4"),
-        duration: result.duration
+        duration: result.duration,
+        quality: qualitySettings
       });
 
       const libraryEntry = await window.electronAPI.saveClip({
@@ -2063,6 +2450,7 @@ export default function App() {
         durationSec: Math.round(duration),
         source: 'replay'
       });
+      trackQuestProgress('clip_saved');
       
       setCompressedVideo({ ...compressed, libraryId: libraryEntry.id });
       setStatusMessage("READY TO PREVIEW & PUBLISH");
@@ -2096,11 +2484,7 @@ export default function App() {
       }
       window.electronAPI.sendRecordingStarted();
       markCurrentActivity();
-      const dimensions = captureQuality === '4k'
-        ? { width: 3840, height: 2160 }
-        : captureQuality === '1440p'
-          ? { width: 2560, height: 1440 }
-          : { width: 1920, height: 1080 };
+      const dimensions = { width: qualitySettings.width, height: qualitySettings.height };
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: captureAudioConstraint(source) as any,
         video: {
@@ -2111,8 +2495,8 @@ export default function App() {
             maxWidth: dimensions.width,
             minHeight: dimensions.height,
             maxHeight: dimensions.height,
-            minFrameRate: clipFps,
-            maxFrameRate: clipFps
+            minFrameRate: qualitySettings.fps,
+            maxFrameRate: qualitySettings.fps
           }
         } as any
       }).catch(async () => {
@@ -2126,8 +2510,8 @@ export default function App() {
               maxWidth: dimensions.width,
               minHeight: dimensions.height,
               maxHeight: dimensions.height,
-              minFrameRate: clipFps,
-              maxFrameRate: clipFps
+              minFrameRate: qualitySettings.fps,
+              maxFrameRate: qualitySettings.fps
             }
           } as any
         });
@@ -2141,20 +2525,26 @@ export default function App() {
       }
       
       streamRef.current = stream;
+      const mic = await requestMicrophone(audioSettings);
+      const mixer = createLiveMixer(stream, mic, audioSettings);
+      captureAudioMixerRef.current = mixer;
       chunksRef.current = [];
-      const hasAudio = stream.getAudioTracks().length > 0;
+      const recordingStream = mixer.recordingStream;
+      const hasAudio = recordingStream.getAudioTracks().length > 0;
       const candidates = hasAudio
         ? ['video/webm;codecs=vp8,opus', 'video/webm;codecs=h264,opus', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8', 'video/webm;codecs=h264', 'video/webm;codecs=vp9', 'video/webm']
         : ['video/webm;codecs=vp8', 'video/webm;codecs=h264', 'video/webm;codecs=vp9', 'video/webm'];
       const mimeType = candidates.find((t) => MediaRecorder.isTypeSupported(t)) || '';
-      const videoBitsPerSecond = captureQuality === '4k' ? 24_000_000 : captureQuality === '1440p' ? 16_000_000 : 8_000_000;
-      const recorder = mimeType ? new MediaRecorder(stream, { mimeType, videoBitsPerSecond }) : new MediaRecorder(stream, { videoBitsPerSecond });
+      const videoBitsPerSecond = qualitySettings.bitrateKbps * 1000;
+      const recorder = mimeType ? new MediaRecorder(recordingStream, { mimeType, videoBitsPerSecond }) : new MediaRecorder(recordingStream, { videoBitsPerSecond });
       mediaRecorderRef.current = recorder;
       
       recorder.ondataavailable = (e) => { if (e.data.size > 0) chunksRef.current.push(e.data); };
       
       recorder.onstop = async () => {
         stream.getTracks().forEach(t => t.stop());
+        captureAudioMixerRef.current?.close();
+        captureAudioMixerRef.current = null;
         streamRef.current = null;
         
         if (chunksRef.current.length > 0) {
@@ -2177,7 +2567,8 @@ export default function App() {
               const compressed = await window.electronAPI.compressVideo({ 
                 inputPath: result.filePath, 
                 outputPath: result.filePath.replace(".webm", ".mp4"),
-                duration: result.duration
+                duration: result.duration,
+                quality: qualitySettings
               });
 
               const libraryEntry = await window.electronAPI.saveClip({
@@ -2186,6 +2577,7 @@ export default function App() {
                 durationSec: Math.round(duration),
                 source: 'capture'
               });
+              trackQuestProgress('clip_saved');
 
               setCompressedVideo({ ...compressed, libraryId: libraryEntry.id });
               setStatusMessage("READY TO PREVIEW & PUBLISH");
@@ -2301,6 +2693,7 @@ export default function App() {
   }).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
   const liveUsername = session?.user?.user_metadata?.username || '';
+  const proPassTimeLeft = profileProgress.isPro ? null : formatProTimeLeft(profileProgress.proExpiresAt);
 
   const libraryVisibleClips = libraryData.clips
     .filter(clip => {
@@ -2419,7 +2812,8 @@ export default function App() {
   }
 
   function settingsCard(title: string, description: string, content: React.ReactNode) {
-    return (
+    const showLiveModal = false;
+  return (
       <div className="p-5 bg-[#1A1C23] rounded-xl border border-[#2D3039] shadow-[0_10px_30px_rgba(0,0,0,0.12)]">
         <h3 className="font-semibold text-sm text-white">{title}</h3>
         <p className="text-xs text-[#5E626F] mt-1 mb-4">{description}</p>
@@ -2442,7 +2836,9 @@ export default function App() {
               <p className="text-xs text-[#5E626F]">{session?.user?.email || 'Sign in to sync your account'}</p>
             </div>
             {isPro ? (
-              <span className="px-2 py-1 rounded bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 text-black text-[10px] font-extrabold">PRO</span>
+              <span className="px-2 py-1 rounded bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 text-black text-[10px] font-extrabold">
+                {proPassTimeLeft ? `PRO PASS · ${proPassTimeLeft}` : 'PRO'}
+              </span>
             ) : (
               <button onClick={() => setShowProModal(true)} className="px-3 py-1.5 rounded-full border border-amber-500/40 bg-amber-500/10 text-amber-300 text-xs font-bold hover:bg-amber-500/20">
                 Upgrade PRO
@@ -2465,30 +2861,27 @@ export default function App() {
                 </div>
               </div>
               {profileProgress.level >= 3 && (
-                <input
-                  type="color"
-                  aria-label="Name color"
-                  value={profileProgress.nameColor}
-                  onChange={e => {
-                    const next = { ...profileProgress, nameColor: e.target.value };
-                    setProfileProgress(next);
-                    saveProfileProgress(next);
-                    void (supabase as any).from('profiles').upsert({ id: session?.user?.id, xp: next.xp, level: next.level, hype_points: next.hypePoints, name_color: next.nameColor, name_glow: next.nameGlow, name_font: next.nameFont }, { onConflict: 'id' });
-                  }}
-                  className="h-8 rounded-lg bg-[#0D0E12]"
-                />
+                <div className="flex items-center gap-2">
+                  <input
+                    type="color"
+                    aria-label="Name aura color"
+                    value={profileProgress.nameAuraColor}
+                    onChange={e => void updateNameAura({ nameAuraColor: e.target.value })}
+                    className="h-8 w-10 rounded-lg bg-[#0D0E12]"
+                  />
+                  <span className="px-2 py-1 rounded-lg bg-[#0D0E12] text-xs font-bold" style={nameAuraStyle(profileProgress)}>
+                    @{liveUsername || 'creator'}
+                  </span>
+                </div>
               )}
               {profileProgress.level >= 5 && (
                 <button
                   onClick={() => {
-                    const next = { ...profileProgress, nameGlow: !profileProgress.nameGlow };
-                    setProfileProgress(next);
-                    saveProfileProgress(next);
-                    void (supabase as any).from('profiles').upsert({ id: session?.user?.id, xp: next.xp, level: next.level, hype_points: next.hypePoints, name_color: next.nameColor, name_glow: next.nameGlow, name_font: next.nameFont }, { onConflict: 'id' });
+                    void updateNameAura({ nameAuraEnabled: !profileProgress.nameAuraEnabled });
                   }}
-                  className={`px-3 py-2 rounded-lg text-xs font-bold ${profileProgress.nameGlow ? 'bg-cyan-600' : 'bg-[#252832]'}`}
+                  className={`px-3 py-2 rounded-lg text-xs font-bold ${profileProgress.nameAuraEnabled ? 'bg-cyan-600' : 'bg-[#252832]'}`}
                 >
-                  Name Aura {profileProgress.nameGlow ? 'On' : 'Off'}
+                  Name Aura {profileProgress.nameAuraEnabled ? 'On' : 'Off'}
                 </button>
               )}
               {profileProgress.level >= 7 && (
@@ -2551,24 +2944,16 @@ export default function App() {
           </div>
         );
       case 'video':
-        return settingsCard(
-          'Video & Resolution',
-          'Choose the capture resolution and frame rate.',
-          <div className="flex flex-wrap gap-2">
-            {([
-              { value: '1080p', label: '1080p 60fps' },
-              { value: '1440p', label: '1440p 60fps PRO' },
-              { value: '4k', label: '4K 60fps PRO' }
-            ] as const).map(option => (
-              <button
-                key={option.value}
-                onClick={() => selectCaptureQuality(option.value)}
-                className={`px-3 py-2 rounded-lg text-xs font-semibold border ${captureQuality === option.value ? 'bg-cyan-600 border-cyan-500 text-white' : 'bg-[#0D0E12] border-[#2D3039] text-[#A1A4B0] hover:text-white'}`}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
+        const showLiveModal = false;
+  return (
+          <RecordingQualityPanel
+            settings={qualitySettings}
+            onChange={settings => {
+              setQualitySettings(settings);
+              setClipFps(settings.fps);
+            }}
+            gpus={detectedGpus}
+          />
         );
       case 'replay':
         return settingsCard(
@@ -2579,17 +2964,6 @@ export default function App() {
               <span className="text-cyan-300">{formatLiveElapsed(replayDurationSec)}</span>
               <span className="text-[#A1A4B0]">{captureQuality === '1080p' ? 'High' : captureQuality === '1440p' ? 'Ultra' : '4K'} • {captureQuality === '4k' ? '4K' : captureQuality} • {clipFps}fps</span>
             </div>
-            {watchingStream.stream_mode === 'watch_together' && (
-              <div className="p-3 rounded-xl border border-violet-500/30 bg-violet-950/20">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs font-bold text-violet-300">Shared Video Queue</p>
-                  <span className="text-[9px] text-[#A1A4B0]">Synced • Host Controls</span>
-                </div>
-                {(watchingStream.watch_queue || []).slice(0, 6).map((url: string, index: number) => (
-                  <p key={url} className="mt-2 truncate text-[10px] text-[#A1A4B0]">{index + 1}. {url}</p>
-                ))}
-              </div>
-            )}
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-xs font-semibold text-white">Clipping</p>
@@ -2652,7 +3026,8 @@ export default function App() {
                 ? Math.min(100 - clipsFraction, ((diskSpace.freeBytes || 0) / diskSpace.totalBytes) * 100)
                 : 0;
               const restFraction = Math.max(0, 100 - clipsFraction - freeFraction);
-              return (
+              const showLiveModal = false;
+  return (
                 <div className="space-y-3 pt-3 border-t border-[#2D3039]">
                   <div className="grid grid-cols-2 gap-3">
                     <div className="p-3 rounded-lg bg-[#0D0E12] border border-[#2D3039]">
@@ -2784,28 +3159,7 @@ export default function App() {
           </div>
         );
       case 'audio':
-        return settingsCard(
-          'Audio Sources',
-          'Control system and game audio capture.',
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold text-white">{systemAudioEnabled ? 'System/game audio enabled' : 'Audio capture disabled'}</p>
-              <p className="text-[11px] text-[#5E626F]">{isRecording ? 'Active while recording' : 'Ready for the next capture'}</p>
-            </div>
-            <label className="relative inline-flex items-center cursor-pointer">
-              <input
-                type="checkbox"
-                checked={systemAudioEnabled}
-                onChange={e => {
-                  setSystemAudioEnabled(e.target.checked);
-                  localStorage.setItem('hd_system_audio', String(e.target.checked));
-                }}
-                className="sr-only peer"
-              />
-              <div className="w-11 h-6 bg-gray-700 rounded-full peer peer-checked:bg-cyan-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full"></div>
-            </label>
-          </div>
-        );
+        return <AudioSettingsPanel settings={audioSettings} onChange={setAudioSettings} detectedApps={sources.filter(source => source.id?.startsWith('window:')).map(source => source.name)} />;
       case 'storage':
         return settingsCard(
           'Local Storage',
@@ -2934,7 +3288,8 @@ export default function App() {
   }
 
   if (showWelcome) {
-    return (
+    const showLiveModal = false;
+  return (
       <WelcomeScreen 
         onGetStarted={() => {
           localStorage.setItem('hypedrop_seen_welcome', 'true');
@@ -2951,6 +3306,7 @@ export default function App() {
     );
   }
 
+  const showLiveModal = false;
   return (
     <div className="flex h-screen w-screen bg-[#0D0E12] text-white overflow-hidden select-none pt-8">
       <div className="absolute top-0 left-0 right-0 h-8 z-50 flex items-center justify-between px-3" style={{ WebkitAppRegion: 'drag' } as any}>
@@ -2973,44 +3329,11 @@ export default function App() {
         onPro={() => setShowProModal(true)}
         isBroadcasting={isBroadcasting}
         activeLiveStreams={activeLiveStreams.length}
+        unclaimedQuests={questsShopData.unclaimedCount}
       />
       <div className="flex-1 flex flex-col min-w-0">
-        <TopBar 
-          isRecording={isRecording} 
-          recordingElapsed={recordingElapsed}
-          replayEnabled={replayEnabled} 
-          replayDurationSec={replayDurationSec} 
-          clipKey={clipHotkey}
-          replayKey={longHotkey}
-          profileProgress={profileProgress}
-          detectedGame={detectedGame}
-          session={session} 
-          isModerator={isModerator} 
-          isPro={isPro}
-          onUpgrade={() => setShowProModal(true)}
-          updateState={updateState}
-          downloadPercent={downloadPercent}
-          onDownloadUpdate={async () => {
-            setUpdateState('downloading');
-            setDownloadPercent(0);
-            try {
-              await window.electronAPI?.downloadUpdate?.();
-            } catch (e) {
-              console.error('Download update error:', e);
-            }
-          }}
-          onInstallUpdate={() => {
-            window.electronAPI?.installUpdate?.();
-          }}
-          onSignIn={() => {
-            localStorage.removeItem('hd_guest');
-            localStorage.removeItem('hypedrop_seen_welcome');
-            setShowWelcome(true);
-          }} 
-          onSignOut={handleSignOut} 
-        />
-        <div className="flex-1 overflow-y-auto p-6">
-          <div className="mx-auto w-full max-w-[1400px] px-6">
+        <div className="flex-1 overflow-y-auto">
+          <div className="w-full max-w-[1360px] mx-auto px-6 py-6 min-h-[calc(100vh-56px)] flex flex-col justify-between">
           {activeView === 'capture' && (
             <div className="max-w-4xl mx-auto space-y-6">
               <div className="p-4 rounded-lg bg-gray-900">
@@ -3196,6 +3519,17 @@ export default function App() {
           {activeView === 'discover' && (
             <div className="max-w-6xl mx-auto flex gap-6">
               <div className="flex-1 space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#2D3039] bg-[#12141C] p-3">
+                  <div>
+                    <p className="text-[10px] font-bold tracking-widest text-cyan-400">HYPEDROP STUDIO</p>
+                    <p className="text-xs text-[#A1A4B0]">Start a room or capture a highlight without leaving the directory.</p>
+                  </div>
+                  <div className="flex gap-2">
+                    <button onClick={() => { setActiveView('live'); setLiveTab('broadcast'); setStreamMode('stream'); }} className="rounded-lg bg-[#FF4655] px-3 py-2 text-xs font-bold">Go Live</button>
+                    <button onClick={() => { setActiveView('live'); setLiveTab('broadcast'); setStreamMode('watch_together'); }} className="rounded-lg bg-violet-600 px-3 py-2 text-xs font-bold">Watch Together</button>
+                    <button onClick={() => { setActiveView('capture'); toggleRecording(); }} className="rounded-lg border border-[#2D3039] bg-[#252832] px-3 py-2 text-xs font-bold">{isRecording ? 'Stop Clip' : 'Record Clip'} <kbd className="ml-1 text-[9px] text-cyan-300">F8</kbd></button>
+                  </div>
+                </div>
                 {!isPro && (
                   <AdSlot variant="top" onRemoveAds={() => setShowProModal(true)} />
                 )}
@@ -3297,7 +3631,7 @@ export default function App() {
                   <button key={filter} onClick={() => setChallengeFilter(filter)} className={`px-3 py-1.5 rounded-lg text-xs ${challengeFilter === filter ? 'bg-cyan-600 text-white' : 'bg-[#1A1C23] text-[#A1A4B0]'}`}>{filter}</button>
                 ))}
               </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div className={`grid gap-4 ${streamMode === 'watch_together' ? 'grid-cols-1' : 'grid-cols-2'}`}>
                 {challengeMilestones
                   .filter(item => !challengeSearch || item.title.toLowerCase().includes(challengeSearch.toLowerCase()))
                   .filter(item => challengeFilter === 'All' || (challengeFilter === 'Completed' ? item.completed : !item.completed))
@@ -3319,6 +3653,25 @@ export default function App() {
           )}
 
           
+          {activeView === 'quests' && (
+            <div className="mx-auto w-full max-w-[1400px]">
+              {errorBanner && <div className="mb-3 rounded-lg bg-red-900/80 p-3 text-sm">{errorBanner}</div>}
+              {successBanner && <div className="mb-3 rounded-lg bg-emerald-900/80 p-3 text-sm">{successBanner}</div>}
+              <QuestsShop
+                data={questsShopData}
+                loading={questsLoading}
+                signedIn={!!session?.user}
+                hypePoints={profileProgress.hypePoints}
+                activeAction={questAction}
+                onRefresh={() => void refreshQuests(true)}
+                onClaim={quest => void handleClaimQuest(quest)}
+                onRedeem={reward => void handleRedeemReward(reward)}
+                onOpenOffer={openSponsoredOffer}
+                onSignIn={openSignIn}
+              />
+            </div>
+          )}
+
           {activeView === 'profile' && (
             <div className="max-w-6xl mx-auto space-y-5">
               <div className="rounded-3xl overflow-hidden border border-[#2D3039] bg-[#1A1C23]">
@@ -3334,8 +3687,12 @@ export default function App() {
                   </div>
                   <div className="flex-1">
                     <div className="flex items-center gap-2">
-                      <h2 className="text-xl font-bold">{liveUsername || session?.user?.email || 'Guest Creator'}</h2>
-                      {isPro && <span className="px-2 py-0.5 rounded bg-gradient-to-r from-amber-400 to-amber-500 text-black text-[9px] font-black">PRO</span>}
+                      <h2 className="text-xl font-bold" style={nameAuraStyle(profileProgress)}>{liveUsername || session?.user?.email || 'Guest Creator'}</h2>
+                      {isPro && (
+                        <span className="px-2 py-0.5 rounded bg-gradient-to-r from-amber-400 to-amber-500 text-black text-[9px] font-black">
+                          {proPassTimeLeft ? `PRO PASS · ${proPassTimeLeft}` : 'PRO'}
+                        </span>
+                      )}
                       {isModerator && <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[9px] font-bold">MOD</span>}
                     </div>
                     <p className="text-xs text-[#5E626F]">{formData.discordHandle || 'Discord handle not set'}</p>
@@ -3426,6 +3783,7 @@ export default function App() {
           clip={trimmingClip}
           onClose={() => setTrimmingClip(null)}
           onTrimmed={() => {
+            trackQuestProgress('clip_saved');
             refreshLibrary();
             setSuccessBanner('Clip trimmed successfully!');
             setTimeout(() => setSuccessBanner(null), 3000);
@@ -3579,7 +3937,7 @@ export default function App() {
                             </button>
                           )}
                         </div>
-                        {(['720p', '1080p', '1440p'] as const).map(quality => (
+                        {streamMode !== 'watch_together' && (['720p', '1080p', '1440p'] as const).map(quality => (
                           <button
                             key={quality}
                             onClick={() => void applyLiveQuality(quality)}
@@ -3591,7 +3949,34 @@ export default function App() {
                       </div>
                     </div>
 
-                    <div data-player className="aspect-video bg-black rounded-2xl border border-[#2D3039] overflow-hidden relative [&:fullscreen]:rounded-none [&:fullscreen]:border-0">
+                    {streamMode === 'watch_together' ? (
+                      <WatchPartyTheater
+                        queue={watchQueue}
+                        currentUrl={watchQueue[0] || ''}
+                        sourceMode={watchSourceMode}
+                        isHost
+                        allowViewerLinks={allowViewerLinks}
+                        screenPreview={livePreviewRef}
+                        inputUrl={watchUrlInput}
+                        onInputUrl={setWatchUrlInput}
+                        onPlayNow={playWatchUrlNow}
+                        onAdd={addWatchQueueItem}
+                        onAdvance={advanceWatchQueue}
+                        onSourceMode={mode => void changeWatchSourceMode(mode)}
+                        onPlayback={(action, time, rate) => broadcastPlayback(action, watchQueue[0] || '', time, rate)}
+                        onReaction={emitWatchReaction}
+                        onAllowViewerLinks={setAllowViewerLinks}
+                        sourceControls={(
+                          <div className="flex flex-wrap gap-2">
+                            <select value={selectedSource?.id || ''} onFocus={() => void refreshCaptureSources()} onChange={e => { const source = sources.find(item => item.id === e.target.value); if (source) { setSelectedSource(source); selectedSourceRef.current = source; window.electronAPI.setCaptureSource(source.id); } }} className="rounded-lg border border-[#2D3039] bg-[#060709] px-2 py-1.5 text-[10px]">
+                              {sources.map(source => <option key={source.id} value={source.id}>{source.name}</option>)}
+                            </select>
+                            {(['720p', '1080p', '1440p'] as const).map(quality => <button key={quality} onClick={() => void applyLiveQuality(quality)} className={`rounded-lg px-2 py-1.5 text-[9px] font-bold ${streamQuality === quality ? 'bg-cyan-600' : 'bg-[#252832]'}`}>{quality}{quality !== '720p' ? ' PRO' : ''}</button>)}
+                          </div>
+                        )}
+                        chat={isBroadcasting ? renderLiveChat(hostChatMessages, () => sendLiveChat(liveHostChatChannelRef.current, setHostChatMessages), 'h-[360px]', session?.user?.id, liveUsername, true) : <div />}
+                      />
+                    ) : <div data-player className="aspect-video bg-black rounded-2xl border border-[#2D3039] overflow-hidden relative [&:fullscreen]:rounded-none [&:fullscreen]:border-0">
                       {isBroadcasting ? (
                         <video ref={livePreviewRef} autoPlay muted={true} playsInline className="w-full h-full object-cover [:fullscreen>&]:object-contain" />
                       ) : (
@@ -3606,7 +3991,7 @@ export default function App() {
                           <FullscreenButton />
                         </div>
                       )}
-                    </div>
+                    </div>}
                   </div>
 
                   <div className="space-y-4">
@@ -3671,12 +4056,12 @@ export default function App() {
                       <div className="mt-5">
                         <p className="text-xs text-[#A1A4B0] leading-relaxed">Start a live room for viewers to join. Your capture source, title, and quality will be shared with the HypeDrop Live directory.</p>
                         <button onClick={startBroadcast} disabled={isStartingStream} className="mt-5 w-full py-3 rounded-xl bg-gradient-to-r from-[#FF4655] to-amber-400 text-white font-black shadow-[0_0_22px_rgba(255,70,85,0.25)] disabled:opacity-60">
-                          {isStartingStream ? 'Starting Stream...' : 'Go Live'}
+                          {isStartingStream ? 'Starting Stream...' : streamMode === 'watch_together' ? 'Start Watch Party' : 'Go Live'}
                         </button>
                       </div>
                     )}
                   </div>
-                  {isBroadcasting && renderLiveChat(
+                  {isBroadcasting && streamMode !== 'watch_together' && renderLiveChat(
                     hostChatMessages,
                     () => sendLiveChat(liveHostChatChannelRef.current, setHostChatMessages),
                     'h-[420px]',
@@ -3700,6 +4085,7 @@ export default function App() {
                                   const match = watchingStream.watch_url.match(/(?:v=|youtu\.be\/|embed\/)([A-Za-z0-9_-]{6,})/);
                                   return match?.[1] ? (
                                     <iframe
+                                      data-watch-iframe="true"
                                       title="Watch Together"
                                       src={`https://www.youtube.com/embed/${match[1]}?enablejsapi=1&rel=0`}
                                       className="w-full h-full border-0"
@@ -3709,6 +4095,7 @@ export default function App() {
                                 })()
                               ) : (
                                 <video
+                                  ref={liveWatchVideoRef}
                                   src={watchingStream.watch_url}
                                   controls
                                   autoPlay
@@ -3724,7 +4111,7 @@ export default function App() {
                               title="Open Creator Profile"
                               className="max-w-[220px] truncate px-3 py-1 rounded-full bg-black/70 hover:bg-cyan-600 border border-white/20 text-[11px] font-bold"
                             >
-                              @{watchingStream.username}
+                              <span style={watchingStream.name_aura_enabled ? { color: watchingStream.name_aura_color, textShadow: `0 0 8px ${watchingStream.name_aura_color}` } : undefined}>@{watchingStream.username}</span>
                             </button>
                             <span className="px-3 py-1 rounded-full bg-[#FF4655] text-[10px] font-black">LIVE</span>
                           </div>
@@ -3760,13 +4147,33 @@ export default function App() {
                           <button onClick={stopWatching} className="px-3 py-1.5 rounded-lg bg-[#252832] text-xs">Close Player</button>
                         </div>
                       </div>
-                      {renderLiveChat(
-                        liveChatMessages,
-                        () => sendLiveChat(liveChatChannelRef.current, setLiveChatMessages),
-                        'w-[300px] h-[520px]',
-                        watchingStream.user_id,
-                        watchingStream.username
-                      )}
+                      <div className="w-[300px] flex flex-col gap-3">
+                        {watchingStream.stream_mode === 'watch_together' && (
+                          <div className="rounded-xl border border-[#2D3039] bg-[#12141C] p-3">
+                            <div className="flex items-center justify-between">
+                              <h3 className="text-xs font-bold">Playlist Queue</h3>
+                              <span className={`text-[9px] ${watchingStream.allow_viewer_links === false ? 'text-[#8B909D]' : 'text-emerald-300'}`}>{watchingStream.allow_viewer_links === false ? 'Host only' : 'Viewers can add'}</span>
+                            </div>
+                            <div className="mt-2 max-h-28 space-y-1 overflow-y-auto">
+                              {(watchingStream.watch_queue || []).map((url: string, index: number) => <p key={`${url}-${index}`} className="truncate rounded bg-[#0D0E12] px-2 py-1 text-[9px] text-[#A1A4B0]">{index + 1}. {url}</p>)}
+                            </div>
+                            {watchingStream.allow_viewer_links !== false && (
+                              <div className="mt-2 flex gap-1.5">
+                                <input value={watchUrlInput} onChange={e => setWatchUrlInput(e.target.value)} placeholder="Add a link..." className="min-w-0 flex-1 rounded-lg border border-[#2D3039] bg-[#060709] px-2 py-1.5 text-[10px]" />
+                                <button onClick={() => submitViewerWatchUrl(watchUrlInput)} className="rounded-lg bg-violet-600 px-2 text-[10px] font-bold">Add</button>
+                              </div>
+                            )}
+                            <div className="mt-2 flex gap-1">{['😂', '🔥', '💀', '👏', '🍿'].map(emoji => <button key={emoji} onClick={() => { void liveViewerChannelRef.current?.send({ type: 'broadcast', event: 'watch-reaction', payload: { emoji } }); setWatchReaction(emoji); window.setTimeout(() => setWatchReaction(null), 1800); }} className="rounded-full bg-[#252832] p-1.5 text-sm">{emoji}</button>)}</div>
+                          </div>
+                        )}
+                        {renderLiveChat(
+                          liveChatMessages,
+                          () => sendLiveChat(liveChatChannelRef.current, setLiveChatMessages),
+                          'h-[520px]',
+                          watchingStream.user_id,
+                          watchingStream.username
+                        )}
+                      </div>
                     </div>
                   ) : (
                     <>
@@ -3790,7 +4197,7 @@ export default function App() {
                               </div>
                               <div className="p-4">
                                 <h3 className="text-sm font-semibold truncate">{stream.title}</h3>
-                                <p className="text-[11px] text-[#5E626F] mt-1">{stream.username} · {stream.game}</p>
+                                <p className="text-[11px] mt-1" style={stream.name_aura_enabled ? { color: stream.name_aura_color || '#06B6D4', textShadow: `0 0 8px ${stream.name_aura_color || '#06B6D4'}` } : { color: '#5E626F' }}>{stream.username} <span className="text-[#5E626F]">· {stream.game}</span></p>
                                 <p className="text-[10px] text-cyan-300 mt-2">{stream.viewer_count || 0} viewers</p>
                               </div>
                             </button>
@@ -3884,6 +4291,11 @@ export default function App() {
           )}
         </div>
         </div>
+        {watchReaction && (
+          <div className="pointer-events-none fixed bottom-20 left-1/2 z-[95] -translate-x-1/2 animate-bounce text-5xl drop-shadow-2xl" role="status" aria-label={`Reaction ${watchReaction}`}>
+            {watchReaction}
+          </div>
+        )}
         {showWhatsNew && (
           <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/80 backdrop-blur-sm p-6">
             <div role="dialog" aria-modal="true" aria-labelledby="whats-new-title" className="w-full max-w-lg rounded-2xl border border-cyan-500/30 bg-[#12141C] shadow-[0_24px_80px_rgba(6,182,212,.18)] overflow-hidden">
@@ -3892,7 +4304,7 @@ export default function App() {
                 <button onClick={() => setShowWhatsNew(false)} className="absolute top-3 right-3 w-8 h-8 rounded-lg bg-black/40 text-lg" aria-label="Close">×</button>
                 <div className="absolute left-6 bottom-5">
                   <p className="text-[10px] font-black tracking-widest text-cyan-300">HYPEDROP UPDATE</p>
-                  <h2 id="whats-new-title" className="mt-1 text-xl font-black">WHAT'S NEW in v1.6.1</h2>
+                  <h2 id="whats-new-title" className="mt-1 text-xl font-black">WHAT'S NEW in v1.6.2</h2>
                 </div>
               </div>
               <div className="p-6">
@@ -4161,5 +4573,31 @@ export default function App() {
         )}
       </div>
     </div>
+  
+
   );
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

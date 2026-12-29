@@ -7,13 +7,23 @@ export type ReleaseNote = {
 
 export const releaseNotes: ReleaseNote[] = [
   {
+    version: 'v1.6.2',
+    date: 'December 2026',
+    title: 'Hotfix & Update Polish',
+    highlights: [
+      'Fixed clip card rendering and undefined Watch Together state',
+      'Silent post-update relaunch via hidden PowerShell',
+      'Reduced installer build output by excluding build/dist folders'
+    ]
+  },
+  {
     version: 'v1.6.1',
     date: 'December 2026',
     title: 'Installer, Clipping & UX Refresh',
     highlights: [
       'Full guided Windows installer with choose-location support',
       'Pause clipping, FPS presets and estimated disk usage',
-      'Custom clips storage, watermark and troubleshooting FAQ',
+      'Custom clips storage and troubleshooting FAQ',
       'Built-in release notes and update-ready launcher improvements'
     ]
   },

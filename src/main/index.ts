@@ -35,8 +35,30 @@ function loadAppSettings() {
 }
 
 function saveAppSettings(settings: any) {
+  autoUpdater.on('update-available', (info) => {
+    splashWindow?.webContents.send('update-status', { state: 'available', version: info.version });
+    mainWindow?.webContents.send('update:status', { state: 'available', version: info.version });
+  });
+
+  autoUpdater.on('download-progress', (progress) => {
+    const percent = Math.round(progress.percent || 0);
+    splashWindow?.webContents.send('update-status', { state: 'downloading', percent });
+    mainWindow?.setProgressBar(percent / 100);
+    mainWindow?.webContents.send('update:status', { state: 'downloading', percent });
+  });
+
+  autoUpdater.on('update-downloaded', async (info) => {
+    splashWindow?.webContents.send('update-status', { state: 'downloaded', version: info.version, percent: 100 });
+    mainWindow?.setProgressBar(-1);
+    mainWindow?.webContents.send('update:status', { state: 'downloaded', version: info.version, percent: 100 });
+    setTimeout(() => autoUpdater.quitAndInstall(true, true), 2000);
+  });
+
   fs.writeFileSync(APP_SETTINGS_FILE, JSON.stringify(settings, null, 2));
 }
+
+let splashWindow: BrowserWindow | null = null;
+
 
 function applyClipsLocation(location?: string) {
   const settings = loadAppSettings();
@@ -244,6 +266,29 @@ function createWindow() {
   mainWindow.once('ready-to-show', () => {
     mainWindow.maximize();
     mainWindow.show();
+
+  // Create Splash Window
+  splashWindow = new BrowserWindow({
+    width: 440,
+    height: 180,
+    frame: false,
+    alwaysOnTop: true,
+    resizable: false,
+    backgroundColor: '#080a0f',
+    webPreferences: {
+      nodeIntegration: true,
+      contextIsolation: false
+    }
+  });
+  splashWindow.loadFile(join(__dirname, 'splash.html'));
+
+  setTimeout(() => {
+    if (!splashWindow?.isDestroyed()) {
+      splashWindow?.close();
+      splashWindow = null;
+    }
+  }, 1800);
+
   });
   mainWindow.webContents.on('render-process-gone', (_event, details) => {
     console.error('[Main] Renderer process gone:', details);
@@ -291,6 +336,23 @@ function createWindow() {
       try {
         currentOAuthServer.close();
       } catch (e) {}
+
+  // Prevent force-quit during activity
+  app.on('before-quit', (event) => {
+    if ((isRecording || activeLiveFfmpeg) && !isQuittingForUpdate) {
+      const { response } = dialog.showMessageBoxSync({
+        type: 'warning',
+        buttons: ['Cancel', 'Quit'],
+        title: 'Streaming/Recording Active',
+        message: 'You are currently streaming or recording. Are you sure you want to quit?'
+      });
+      if (response === 0) {
+        event.preventDefault();
+        return;
+      }
+    }
+  });
+
       currentOAuthServer = null;
     }
 
@@ -340,6 +402,31 @@ function createWindow() {
               mainWindow?.webContents.send('auth:callback', fullUrl);
               if (mainWindow) {
                 if (mainWindow.isMinimized()) mainWindow.restore();
+
+  autoUpdater.on('checking-for-update', () => {
+    splashWindow?.webContents.send('update-status', { state: 'checking' });
+  });
+
+  autoUpdater.on('update-available', (info) => {
+    splashWindow?.webContents.send('update-status', { state: 'available', version: info.version });
+    mainWindow?.webContents.send('update:status', { state: 'available', version: info.version });
+  });
+
+  autoUpdater.on('download-progress', (progress) => {
+    const percent = Math.round(progress.percent || 0);
+    splashWindow?.webContents.send('update-status', { state: 'downloading', percent });
+    mainWindow?.setProgressBar(percent / 100);
+    mainWindow?.webContents.send('update:status', { state: 'downloading', percent });
+  });
+
+  autoUpdater.on('update-downloaded', async (info) => {
+    splashWindow?.webContents.send('update-status', { state: 'downloaded', version: info.version, percent: 100 });
+    mainWindow?.setProgressBar(-1);
+    mainWindow?.webContents.send('update:status', { state: 'downloaded', version: info.version, percent: 100 });
+    // Install after a short delay
+    setTimeout(() => autoUpdater.quitAndInstall(true, true), 2000);
+  });
+
                 mainWindow.focus();
               }
             }
@@ -525,6 +612,22 @@ function createWindow() {
 
   ipcMain.on('shell:open-external', (_e, url: string) => {
     shell.openExternal(url);
+  });
+
+  ipcMain.handle('video:get-gpus', async () => {
+    try {
+      const { execFile } = require('child_process');
+      const output = await new Promise<string>((resolve, reject) => {
+        execFile('powershell.exe', ['-NoProfile', '-Command', '(Get-CimInstance Win32_VideoController | Select-Object -ExpandProperty Name) | ForEach-Object { $_ }'], { windowsHide: true }, (error: Error | null, stdout: string) => {
+          if (error) reject(error);
+          else resolve(stdout);
+        });
+      });
+      return output.split(/\r?\n/).map(name => name.trim()).filter(Boolean);
+    } catch (err) {
+      console.warn('[Main] Could not detect GPUs:', err);
+      return [];
+    }
   });
 
   if (app.isPackaged) {
@@ -1011,7 +1114,7 @@ ipcMain.handle('live-recording:cancel-save', async (_event, tempPath: string) =>
   return { success: true };
 });
 
-ipcMain.handle('live-recording:save', async (_event, { tempPath, title, durationSec }: { tempPath: string; title: string; durationSec: number }) => {
+ipcMain.handle('live-recording:save', async (_event, { tempPath, title, durationSec, quality }: { tempPath: string; title: string; durationSec: number; quality?: any }) => {
   try {
     if (typeof tempPath !== 'string' || !fs.existsSync(tempPath)) {
       throw new Error('The temporary stream recording is missing.');
@@ -1035,9 +1138,16 @@ ipcMain.handle('live-recording:save', async (_event, { tempPath, title, duration
       const command = ffmpeg(tempPath).outputOptions([
         '-map', '0:v:0',
         '-map', '0:a?',
-        ...(videoCodec === 'h264'
+        ...(videoCodec === 'h264' && quality?.codec !== 'h265' && quality?.codec !== 'av1'
           ? ['-c:v', 'copy']
-          : ['-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '23']),
+          : ['-c:v', quality?.codec === 'h265'
+              ? (quality?.encoder === 'gpu' ? 'hevc_nvenc' : 'libx265')
+              : quality?.codec === 'av1'
+                ? (quality?.encoder === 'gpu' ? 'av1_nvenc' : 'libaom-av1')
+                : (quality?.encoder === 'gpu' ? 'h264_nvenc' : 'libx264'),
+            '-preset', 'ultrafast',
+            '-r', String(quality?.fps || 30),
+            '-b:v', `${quality?.bitrateKbps || 12000}k`]),
         '-c:a', 'aac',
         '-b:a', '128k',
         '-movflags', '+faststart'
@@ -1088,18 +1198,26 @@ ipcMain.handle('save-video', async (_, { buffer, fileName, duration }) => {
   return { filePath, duration };
 });
 
-ipcMain.handle('compress-video', async (_, { inputPath, outputPath, duration }) => {
+ipcMain.handle('compress-video', async (_, { inputPath, outputPath, duration, quality }) => {
   return new Promise((resolve, reject) => {
     ffmpeg.ffprobe(inputPath, (err, metadata) => {
       const durationSeconds = (err || !metadata || !metadata.format.duration) ? duration : metadata.format.duration;
       const safeDuration = Number.isFinite(durationSeconds) && durationSeconds > 0.5 ? durationSeconds : 10;
-      const targetBitrate = Math.max(300, Math.min(4000, Math.floor(((9.1 * 8192) / safeDuration) - 128)));
+      const defaultBitrate = Math.max(300, Math.min(4000, Math.floor(((9.1 * 8192) / safeDuration) - 128)));
+      const targetBitrate = Math.max(300, Number(quality?.bitrateKbps) || defaultBitrate);
+      const height = Math.max(360, Number(quality?.height) || 720);
+      const fps = Math.max(24, Number(quality?.fps) || 30);
+      const codec = quality?.codec === 'h265'
+        ? (quality?.encoder === 'gpu' ? 'hevc_nvenc' : 'libx265')
+        : quality?.codec === 'av1'
+          ? (quality?.encoder === 'gpu' ? 'av1_nvenc' : 'libaom-av1')
+          : (quality?.encoder === 'gpu' ? 'h264_nvenc' : 'libx264');
       
       ffmpeg(inputPath)
         .outputOptions([
-          '-vf', 'scale=-2:720',
-          '-r', '30',
-          '-c:v', 'libx264',
+          '-vf', `scale=-2:${height}`,
+          '-r', String(fps),
+          '-c:v', codec,
           '-preset', 'veryfast',
           '-pix_fmt', 'yuv420p',
           '-b:v', `${targetBitrate}k`,

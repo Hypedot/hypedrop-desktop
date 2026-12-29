@@ -1,4 +1,4 @@
-export function playCaptureChime(type: 'start' | 'stop' | 'clip' = 'start') {
+export function playCaptureChime(type: 'start' | 'stop' | 'clip' = 'start', volume = 1) {
   try {
     const AudioContextCtor = window.AudioContext || (window as any).webkitAudioContext;
     if (!AudioContextCtor) return;
@@ -21,15 +21,15 @@ export function playCaptureChime(type: 'start' | 'stop' | 'clip' = 'start') {
     };
 
     if (type === 'clip') {
-      playTone(523.25, now, 0.15, 0.2);
-      playTone(659.25, now + 0.1, 0.15, 0.2);
-      playTone(783.99, now + 0.2, 0.15, 0.2);
+      playTone(523.25, now, 0.15, 0.2 * volume);
+      playTone(659.25, now + 0.1, 0.15, 0.2 * volume);
+      playTone(783.99, now + 0.2, 0.15, 0.2 * volume);
     } else if (type === 'start') {
-      playTone(587.33, now, 0.09, 0.15);
-      playTone(880, now + 0.1, 0.09, 0.15);
+      playTone(587.33, now, 0.09, 0.15 * volume);
+      playTone(880, now + 0.1, 0.09, 0.15 * volume);
     } else {
-      playTone(880, now, 0.09, 0.15);
-      playTone(587.33, now + 0.1, 0.09, 0.15);
+      playTone(880, now, 0.09, 0.15 * volume);
+      playTone(587.33, now + 0.1, 0.09, 0.15 * volume);
     }
 
     setTimeout(() => {

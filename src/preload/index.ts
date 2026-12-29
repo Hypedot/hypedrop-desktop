@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   toggleMaximizeWindow: () => ipcRenderer.send('window:toggle-maximize'),
   closeWindow: () => ipcRenderer.send('window:close'),
   getAppVersion: () => ipcRenderer.invoke('app:getVersion'),
+  updateDiscordPresence: (data: any) => ipcRenderer.send('discord-rpc:update', data),
   getClipThumbnail: (filePath: string) => ipcRenderer.invoke('clip:thumbnail', filePath),
   detectGame: () => ipcRenderer.invoke('game:detect'),
   trimClip: (data: { inputPath: string; startSec: number; endSec: number }) => ipcRenderer.invoke('clip:trim', data),
@@ -55,4 +56,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('auth:callback', handler);
     return () => ipcRenderer.removeListener('auth:callback', handler);
   },
+  openExternal: (url: string) => ipcRenderer.send('shell:open-external', url),
+  getVideoGpus: () => ipcRenderer.invoke('video:get-gpus'),
 });

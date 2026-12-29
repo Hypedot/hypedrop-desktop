@@ -1,0 +1,103 @@
+import React, { useMemo, useRef } from 'react';
+import { Link2, MonitorUp, Plus, Radio, Send, Trash2 } from 'lucide-react';
+
+type Props = {
+  queue: string[];
+  currentUrl: string;
+  sourceMode: 'link' | 'screen';
+  isHost: boolean;
+  allowViewerLinks: boolean;
+  screenPreview?: React.RefObject<HTMLVideoElement>;
+  onInputUrl: (url: string) => void;
+  inputUrl: string;
+  onPlayNow: (url: string) => void;
+  onAdd: (url: string) => void;
+  onAdvance: () => void;
+  onSourceMode: (mode: 'link' | 'screen') => void;
+  onPlayback: (action: 'play' | 'pause' | 'seek', currentTime: number, playbackRate: number) => void;
+  onReaction: (emoji: string) => void;
+  onAllowViewerLinks: (value: boolean) => void;
+  sourceControls?: React.ReactNode;
+  chat: React.ReactNode;
+};
+
+function embedUrl(url: string) {
+  const value = url.trim();
+  const youtube = value.match(/(?:v=|youtu\.be\/|embed\/)([A-Za-z0-9_-]{6,})/i);
+  if (youtube?.[1]) return `https://www.youtube.com/embed/${youtube[1]}?enablejsapi=1&rel=0`;
+  const vimeo = value.match(/vimeo\.com\/(?:video\/)?(\d+)/i);
+  if (vimeo?.[1]) return `https://player.vimeo.com/video/${vimeo[1]}`;
+  if (/twitch\.tv/i.test(value)) {
+    const channel = value.match(/twitch\.tv\/([^/?#]+)/i)?.[1];
+    return channel ? `https://player.twitch.tv/?channel=${encodeURIComponent(channel)}&parent=${encodeURIComponent(location.hostname)}&muted=false` : value;
+  }
+  if (/kick\.com/i.test(value)) return value;
+  if (/soundcloud\.com/i.test(value)) return `https://w.soundcloud.com/player/?url=${encodeURIComponent(value)}&auto_play=false`;
+  return value;
+}
+
+export default function WatchPartyTheater(props: Props) {
+  const direct = /\.(mp4|webm)(\?|$)/i.test(props.currentUrl);
+  const embedded = useMemo(() => embedUrl(props.currentUrl), [props.currentUrl]);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const seekRef = useRef<HTMLInputElement | null>(null);
+  const playback = (action: 'play' | 'pause' | 'seek') => {
+    const currentTime = direct && videoRef.current ? videoRef.current.currentTime : Number(seekRef.current?.value || 0);
+    const rate = direct && videoRef.current ? videoRef.current.playbackRate : 1;
+    props.onPlayback(action, currentTime, rate);
+  };
+
+  return (
+    <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_340px] gap-4">
+      <div className="min-w-0 space-y-3">
+        <div className="rounded-2xl border border-[#2D3039] bg-[#12141C] p-3">
+          <div className="flex gap-2">
+            <input value={props.inputUrl} onChange={e => props.onInputUrl(e.target.value)} placeholder="YouTube, Twitch, Kick, Vimeo, SoundCloud or direct .mp4/.webm" className="min-w-0 flex-1 rounded-lg border border-[#2D3039] bg-[#060709] px-3 py-2 text-xs" />
+            <button onClick={() => props.onPlayNow(props.inputUrl)} className="rounded-lg bg-cyan-600 px-3 text-xs font-bold">Play Now</button>
+            <button onClick={() => props.onAdd(props.inputUrl)} className="flex items-center gap-1 rounded-lg border border-[#2D3039] bg-[#1A1C23] px-3 text-xs font-bold"><Plus size={13} /> Add to Playlist</button>
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button onClick={() => props.onSourceMode('link')} className={`flex items-center gap-1 rounded-lg px-3 py-2 text-[10px] font-bold ${props.sourceMode === 'link' ? 'bg-cyan-600' : 'bg-[#252832] text-[#A1A4B0]'}`}><Link2 size={13} /> Synced Link</button>
+            <button onClick={() => props.onSourceMode('screen')} className={`flex items-center gap-1 rounded-lg px-3 py-2 text-[10px] font-bold ${props.sourceMode === 'screen' ? 'bg-violet-600' : 'bg-[#252832] text-[#A1A4B0]'}`}><MonitorUp size={13} /> Stream Screen / Browser</button>
+            {props.sourceMode === 'screen' && props.sourceControls}
+          </div>
+        </div>
+        <div className="relative aspect-video overflow-hidden rounded-2xl border border-[#2D3039] bg-black">
+          {props.sourceMode === 'screen' ? (
+            <video ref={props.screenPreview} autoPlay muted={props.isHost} playsInline className="h-full w-full object-contain" />
+          ) : props.currentUrl && direct ? (
+            <video ref={videoRef} src={props.currentUrl} controls autoPlay playsInline onEnded={props.onAdvance} onPlay={() => playback('play')} onPause={() => playback('pause')} onRateChange={() => playback('play')} onSeeked={() => playback('seek')} className="h-full w-full object-contain" />
+          ) : props.currentUrl ? (
+            <iframe title="Watch Party Media" src={embedded} className="h-full w-full border-0" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" />
+          ) : (
+            <div className="flex h-full flex-col items-center justify-center text-[#5E626F]"><Radio size={40} /><p className="mt-3 text-xs font-bold">Paste a link to start the Watch Party</p></div>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#2D3039] bg-[#12141C] p-3">
+          <button onClick={() => playback('play')} className="rounded-lg bg-[#252832] px-3 py-2 text-xs font-bold">▶ Play</button>
+          <button onClick={() => playback('pause')} className="rounded-lg bg-[#252832] px-3 py-2 text-xs font-bold">Ⅱ Pause</button>
+          <span className="text-[10px] text-[#A1A4B0]">Seek</span>
+          <input ref={seekRef} type="range" min="0" max="7200" defaultValue="0" onChange={() => playback('seek')} className="min-w-24 flex-1 accent-cyan-500" />
+          <span className="text-[10px] text-[#A1A4B0]">1×</span>
+        </div>
+      </div>
+      <aside className="space-y-3">
+        <div className="rounded-2xl border border-[#2D3039] bg-[#12141C] p-4">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-bold">Up Next</h3>
+            {props.isHost && <button onClick={() => props.onAllowViewerLinks(!props.allowViewerLinks)} className={`rounded-full px-2 py-1 text-[9px] font-bold ${props.allowViewerLinks ? 'bg-emerald-500/15 text-emerald-300' : 'bg-[#252832] text-[#8B909D]'}`}>Allow viewers: {props.allowViewerLinks ? 'ON' : 'OFF'}</button>}
+          </div>
+          <div className="mt-3 max-h-40 space-y-2 overflow-y-auto">
+            {props.queue.map((url, index) => <button key={`${url}-${index}`} onClick={() => props.onPlayNow(url)} className="block w-full truncate rounded-lg bg-[#0D0E12] p-2 text-left text-[10px] text-[#A1A4B0] hover:text-cyan-300">{index + 1}. {url}</button>)}
+            {!props.queue.length && <p className="text-[10px] text-[#5E626F]">The playlist is empty.</p>}
+          </div>
+        </div>
+        <div className="rounded-2xl border border-[#2D3039] bg-[#12141C] p-4">
+          <p className="text-[10px] font-bold text-[#A1A4B0]">ROOM REACTIONS</p>
+          <div className="mt-2 flex gap-2">{['😂', '🔥', '💀', '👏', '🍿'].map(emoji => <button key={emoji} onClick={() => props.onReaction(emoji)} className="rounded-full border border-[#2D3039] bg-[#252832] p-2 text-base">{emoji}</button>)}</div>
+        </div>
+        {props.chat}
+      </aside>
+    </div>
+  );
+}

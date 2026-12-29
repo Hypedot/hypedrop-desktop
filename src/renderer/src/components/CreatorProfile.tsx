@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ArrowLeft, Bell, BellRing } from 'lucide-react';
 import { fetchCreatorClips, type FollowState } from '../lib/follows';
 import { followerLabel } from './FollowControl';
+import { supabase } from '../lib/supabase';
 
 type Props = {
   username: string;
@@ -16,11 +17,15 @@ type Props = {
 export default function CreatorProfile({ username, userId, follow, signedIn, isOwn, onBack, onSignIn }: Props) {
   const [clips, setClips] = useState<any[] | null>(null);
   const [clipError, setClipError] = useState('');
+  const [profile, setProfile] = useState<any>(null);
 
   useEffect(() => {
     let cancelled = false;
     setClips(null);
     setClipError('');
+    (supabase as any).from('profiles').select('name_aura_enabled,name_aura_color,name_color,active_badge').eq('id', userId).maybeSingle().then(({ data }: any) => {
+      if (!cancelled) setProfile(data);
+    });
     fetchCreatorClips(username, userId)
       .then(data => { if (!cancelled) setClips(data); })
       .catch(err => { if (!cancelled) { setClips([]); setClipError(err?.message || 'Could not load clips.'); } });
@@ -39,7 +44,9 @@ export default function CreatorProfile({ username, userId, follow, signedIn, isO
         </div>
         <div>
           <p className="text-[10px] font-bold tracking-widest text-cyan-400">CREATOR PROFILE</p>
-          <h2 className="text-xl font-bold">@{username}</h2>
+          <h2 className="text-xl font-bold" style={profile?.name_aura_enabled ? { color: profile.name_aura_color || '#06B6D4', textShadow: `0 0 8px ${profile.name_aura_color || '#06B6D4'}, 0 0 18px ${profile.name_aura_color || '#06B6D4'}66` } : undefined}>
+            @{username}{profile?.active_badge && <span className="ml-1 text-sm">{profile.active_badge}</span>}
+          </h2>
           <p className="text-xs text-[#A1A4B0]">{followerLabel(follow.count)}</p>
         </div>
       </div>

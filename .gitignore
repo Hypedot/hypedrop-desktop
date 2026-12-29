@@ -11,3 +11,12 @@ out/
 dist-release/
 
 dist-*
+
+release/
+dist/
+out/
+
+out*/
+*.asar
+*.exe
+*.blockmap
