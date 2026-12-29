@@ -3822,6 +3822,46 @@ export default function App() {
 
               {liveTab === 'broadcast' ? (
                 <div className="grid grid-cols-1 xl:grid-cols-[1fr_340px] gap-5">
+                  <div className="relative">
+                    {!session && <GuestStreamWelcome />}
+                    <div className="absolute top-4 left-4 z-10 w-64 pointer-events-none">
+                      <PreFlightChecklist onClose={() => {}} />
+                    </div>
+                    
+                    <div className="w-full bg-[#090d16] border border-[#2D3039] rounded-2xl overflow-hidden">
+                      <div className="h-12 border-b border-[#2D3039] flex items-center justify-between px-4">
+                        <div className="flex gap-4 items-center text-xs">
+                          <span className="text-white font-bold">{liveTitle || 'HypeDrop Live Studio'}</span>
+                          <span className="text-[#5E626F]">|</span>
+                          <span className="text-[#A1A4B0]">{streamMode === 'watch_together' ? 'Watch Party' : 'Gaming'}</span>
+                          <span className="text-[#A1A4B0]">{livePrivacy === 'public' ? 'Public' : 'Private'}</span>
+                        </div>
+                        <div className="flex gap-2">
+                          <button onClick={() => {
+                            const link = `https://hyped-rob-run-tracker.pages.dev/live/?user=${encodeURIComponent(liveUsername)}`;
+                            navigator.clipboard.writeText(link);
+                          }} className="text-[10px] bg-[#1A1C23] px-2 py-1 rounded">Copy Link</button>
+                          <button onClick={() => window.electronAPI.openExternal(`https://hyped-rob-run-tracker.pages.dev/live/?user=${encodeURIComponent(liveUsername)}`)} className="text-[10px] bg-cyan-600 px-2 py-1 rounded">Open Link</button>
+                        </div>
+                      </div>
+                      <div className="aspect-video w-full flex items-center justify-center bg-black">
+                        {streamMode === 'watch_together' ? <WatchPartyTheater /> : <video ref={livePreviewRef} autoPlay muted playsInline />}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="fixed bottom-0 left-0 right-0 h-16 z-50">
+                    <BroadcastDock onGoLive={() => setShowLawsModal(true)} />
+                  </div>
+
+                  <PreLiveLawsModal 
+                    isOpen={showLawsModal} 
+                    onClose={() => setShowLawsModal(false)} 
+                    onConfirm={() => {
+                      setShowLawsModal(false);
+                      startBroadcast();
+                    }} 
+                  />
                   <div className="space-y-4">
                     <div className="p-5 bg-[#1A1C23] border border-[#2D3039] rounded-2xl">
                       <h3 className="text-sm font-semibold mb-4">Stream Setup</h3>
