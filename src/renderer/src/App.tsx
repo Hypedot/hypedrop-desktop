@@ -42,7 +42,8 @@ import {
   Square,
   X
 } from "lucide-react";
-import WelcomeScreen from "./components/WelcomeScreen";
+import { GuestStreamWelcome, PreLiveLawsModal, PreFlightChecklist } from "./components/StudioModals";
+import BroadcastDock from "./components/BroadcastDock";
 
 
 import CommunityFeed from "./components/CommunityFeed";
@@ -639,7 +640,10 @@ export default function App() {
   const [profileTab, setProfileTab] = useState<'Overview' | 'Published Clips' | 'Stats & Badges'>('Overview');
   const [profileAccent, setProfileAccent] = useState(() => localStorage.getItem('hd_profile_accent') || '#06B6D4');
   const [clipHotkey, setClipHotkey] = useState(() => localStorage.getItem('hd_hotkey_clip') || 'F8');
-  const [longHotkey, setLongHotkey] = useState(() => localStorage.getItem('hd_hotkey_long') || 'ALT+F7');
+  const [lawsModalOpen, setLawsModalOpen] = useState(false);
+  const [checklistCollapsed, setChecklistCollapsed] = useState(false);
+  const [chatCollapsed, setChatCollapsed] = useState(false);
+  const [aspectMode, setAspectMode] = useState<'16:9' | '9:16'>('16:9');
   const [activitySnapshot, setActivitySnapshot] = useState<ActivitySnapshot>(() => getActivity());
   const [liveTab, setLiveTab] = useState<'watch' | 'broadcast'>('watch');
   const [isBroadcasting, setIsBroadcasting] = useState(false);
