@@ -8,33 +8,15 @@ import VolumeControl from '../components/VolumeControl';
 import FollowControl from '../components/FollowControl';
 
 export default function LiveStudioView({ ctx }: { ctx: any }) {
-  const { stream, errorBanner, text, successBanner, broadcastHealth, value, source, current, link, video, user, muted, data, liveWatchVideoRef, youtube, match, iframe, color, username, livePeerRef, stopWatching, url, submitViewerWatchUrl, payload, liveChatChannelRef, watchStream, 
-    activeView, watchingStream, activeLiveStreams, liveTab, setLiveTab,
-    isBroadcasting, streamMode, setStreamMode, startBroadcast, endBroadcast,
-    isStartingStream, session, liveTitle, setLiveTitle, selectedSource,
-    setSelectedSource, selectedSourceRef, refreshCaptureSources, sources,
-    hotSwapCaptureSource, liveGame, setLiveGame, livePrivacy, setLivePrivacy,
-    livePassword, setLivePassword, streamQuality, setStreamQuality,
-    liveUsername, setSuccessBanner, showLawsModal, setShowLawsModal,
-    showChecklist, setShowChecklist, livePreviewRef, watchUrlInput,
-    setWatchUrlInput, watchQueue, playWatchUrlNow, addWatchQueueItem,
-    advanceWatchQueue, watchSourceMode, changeWatchSourceMode,
-    allowViewerLinks, setAllowViewerLinks, broadcastPlayback,
-    emitWatchReaction, renderLiveChat, hostChatMessages,
-    liveHostChatChannelRef, setHostChatMessages, sendLiveChat,
-    watchedStreamRef, watchedStreamMuted, toggleWatchedStreamMute,
-    watchedStreamVolume, changeWatchedStreamVolume, leaveWatchingStream,
-    liveChatMessages, liveViewerChannelRef, setLiveChatMessages,
-    follow, openSignIn, openCreatorProfile, joinWatchingStream,
-    unlockedPrivateStream, privateWatchPassword, setPrivateWatchPassword,
-    privateWatchError, unlockPrivateStream
+  const {
+    activeView, watchingStream, activeLiveStreams, liveTab, setLiveTab, isBroadcasting, streamMode, setStreamMode, startBroadcast, endBroadcast, isStartingStream, session, liveTitle, setLiveTitle, selectedSource, setSelectedSource, selectedSourceRef, refreshCaptureSources, sources, hotSwapCaptureSource, liveGame, setLiveGame, livePrivacy, setLivePrivacy, livePassword, setLivePassword, streamQuality, setStreamQuality, liveUsername, setSuccessBanner, showLawsModal, setShowLawsModal, showChecklist, setShowChecklist, livePreviewRef, watchUrlInput, setWatchUrlInput, watchQueue, playWatchUrlNow, addWatchQueueItem, advanceWatchQueue, watchSourceMode, changeWatchSourceMode, allowViewerLinks, setAllowViewerLinks, broadcastPlayback, emitWatchReaction, renderLiveChat, hostChatMessages, liveHostChatChannelRef, setHostChatMessages, sendLiveChat, liveWatchVideoRef, watchedStreamMuted, toggleWatchedStreamMute, watchedStreamVolume, changewatchedStreamVolume, leaveWatchingStream, liveChatMessages, liveViewerChannelRef, setLiveChatMessages, follow, openSignIn, openCreatorProfile, joinWatchingStream, unlockedPrivateStream, privateWatchPassword, setPrivateWatchPassword, privateWatchError, unlockPrivateStream, errorBanner, successBanner, broadcastHealth, supabase, isGuest, stopWatching, livePeerRef, liveChatChannelRef, setWatchReaction, watchReaction, submitViewerWatchUrl, watchStream, creatorProfile, setPendingPrivateStream, pendingPrivateStream, postStreamRecording, formatLiveElapsed, isPro, isModerator, formData, setSettingsTab, nameAuraStyle, profileProgress, proPassTimeLeft, profileTab, setProfileTab, profileAccent, setProfileAccent, detectedGame, featuredGame, setFeaturedGame, featuredGames, libraryData, totalCaptureSeconds, setLibrarySearch
   } = ctx;
 
   return (
     <>
           {(activeView === 'live' || (activeView === 'creator' && watchingStream)) && (
             // Kept mounted behind the Creator Profile so the stream keeps playing.
-            <div className={activeView === 'live' ? 'max-w-6xl mx-auto space-y-5' : 'hidden'}>
+            <div className={activeView === 'live' ? 'w-full max-w-6xl mx-auto space-y-5' : 'hidden'}>
               {errorBanner && <div className="bg-red-900/80 text-white p-3 rounded-lg">{errorBanner}</div>}
               {successBanner && <div className="bg-emerald-900/80 text-white p-3 rounded-lg">{successBanner}</div>}
               <div className="flex flex-wrap items-center justify-between gap-3">

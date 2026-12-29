@@ -2,7 +2,7 @@ import React from 'react';
 import { Camera, Gamepad2, Info, Keyboard } from 'lucide-react';
 
 export default function HubViews({ ctx }: { ctx: any }) {
-  const { text,  activeView, setActiveView } = ctx;
+  const { activeView, setActiveView } = ctx;
 
   const views = [
     { id: 'capture', label: 'Capture', icon: Camera },
@@ -14,7 +14,7 @@ export default function HubViews({ ctx }: { ctx: any }) {
   return (
     <>
       {views.map(view => activeView === view.id && (
-        <div key={view.id} className="max-w-6xl mx-auto p-6 bg-[#0D0E12] border border-[#1A1C23] rounded-2xl">
+        <div key={view.id} className="w-full max-w-6xl mx-auto p-6 bg-[#0D0E12] border border-[#1A1C23] rounded-2xl">
           <h2 className="text-xl font-bold">{view.label}</h2>
           <p className="text-xs text-[#5E626F] mt-2">Placeholder for {view.label} View</p>
         </div>
