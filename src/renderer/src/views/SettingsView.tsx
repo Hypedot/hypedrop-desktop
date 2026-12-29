@@ -2,7 +2,7 @@ import React from 'react';
 import { Search, ChevronRight } from 'lucide-react';
 
 export default function SettingsView({ ctx }: { ctx: any }) {
-  const {
+  const { text, value, 
     settingsSearch, handleSettingsSearch, filteredSettingsGroups, settingsTab,
     setSettingsTab, normalizedSettingsSearch, settingsItems, visibleSettingsTabs,
     renderSettingsCard

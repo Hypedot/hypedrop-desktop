@@ -8,7 +8,7 @@ import VolumeControl from '../components/VolumeControl';
 import FollowControl from '../components/FollowControl';
 
 export default function LiveStudioView({ ctx }: { ctx: any }) {
-  const {
+  const { stream, errorBanner, text, successBanner, broadcastHealth, value, source, current, link, video, user, muted, data, liveWatchVideoRef, youtube, match, iframe, color, username, livePeerRef, stopWatching, url, submitViewerWatchUrl, payload, liveChatChannelRef, watchStream, 
     activeView, watchingStream, activeLiveStreams, liveTab, setLiveTab,
     isBroadcasting, streamMode, setStreamMode, startBroadcast, endBroadcast,
     isStartingStream, session, liveTitle, setLiveTitle, selectedSource,

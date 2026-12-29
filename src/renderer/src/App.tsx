@@ -3310,8 +3310,8 @@ export default function App() {
       <div className="flex-1 flex flex-col min-w-0">
         <div className="flex-1 overflow-y-auto">
           <div className="w-full max-w-[1360px] mx-auto px-6 py-6 min-h-[calc(100vh-56px)] flex flex-col justify-between">
-<HubViews ctx={{ activeView, setActiveView }} />
-<LiveStudioView ctx={{ 
+<HubViews ctx={{ capture, text,  activeView, setActiveView }} />
+<LiveStudioView ctx={{ stream, errorBanner, text, successBanner, broadcastHealth, value, source, current, link, video, user, muted, data, liveWatchVideoRef, youtube, match, iframe, color, username, livePeerRef, stopWatching, url, submitViewerWatchUrl, payload, liveChatChannelRef, watchStream,  
             activeView, watchingStream, activeLiveStreams, liveTab, setLiveTab,
             isBroadcasting, streamMode, setStreamMode, startBroadcast, endBroadcast,
             isStartingStream, session, liveTitle, setLiveTitle, selectedSource,
@@ -3338,7 +3338,7 @@ export default function App() {
             setFeaturedGame, featuredGames, libraryData, totalCaptureSeconds,
             setLibrarySearch,
           }} />
-<SettingsView ctx={{ 
+<SettingsView ctx={{ text, value,  
             settingsSearch, handleSettingsSearch, filteredSettingsGroups, settingsTab,
             setSettingsTab, normalizedSettingsSearch, settingsItems, visibleSettingsTabs,
             renderSettingsCard, setSettingsSearch
