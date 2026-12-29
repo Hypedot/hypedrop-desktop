@@ -143,7 +143,8 @@ declare global {
       checkForUpdates: () => Promise<any>;
       downloadUpdate: () => Promise<any>;
       installUpdate: () => void;
-      onUpdaterStatus: (callback: (status: { state: 'idle' | 'available' | 'downloading' | 'downloaded'; version?: string; percent?: number; message?: string }) => void) => () => void;
+      getUpdateStatus: () => Promise<{ state: 'idle' | 'available' | 'downloading' | 'downloaded' | 'error'; version?: string; percent?: number; message?: string }>;
+      onUpdaterStatus: (callback: (status: { state: 'idle' | 'available' | 'downloading' | 'downloaded' | 'error'; version?: string; percent?: number; message?: string }) => void) => () => void;
       onUpdateStatus: (callback: (status: any) => void) => () => void;
       sendRecordingStarted: () => void;
       sendRecordingStopped: () => void;
@@ -466,9 +467,10 @@ export default function App() {
   const [statusMessage, setStatusMessage] = useState<string>("");
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [successBanner, setSuccessBanner] = useState<string | null>(null);
-  const [updateState, setUpdateState] = useState<'idle' | 'available' | 'downloading' | 'downloaded'>('idle');
+  const [updateState, setUpdateState] = useState<'idle' | 'available' | 'downloading' | 'downloaded' | 'error'>('idle');
   const [downloadPercent, setDownloadPercent] = useState<number>(0);
   const [updateVersion, setUpdateVersion] = useState<string | null>(null);
+  const [updateError, setUpdateError] = useState<string | null>(null);
   const [appVersion, setAppVersion] = useState('...');
   const [detectedGame, setDetectedGame] = useState<any>({
     detected: false,
@@ -777,10 +779,12 @@ export default function App() {
       await (supabase as any).from('live_streams').update({ is_live: false, viewer_count: 0, stream_password: null }).eq('user_id', userId);
     });
 
-    const handleUpdaterStatus = (status: { state: 'idle' | 'available' | 'downloading' | 'downloaded'; version?: string; percent?: number }) => {
+    const handleUpdaterStatus = (status: { state: 'idle' | 'available' | 'downloading' | 'downloaded' | 'error'; version?: string; percent?: number; message?: string }) => {
       if (status.state) setUpdateState(status.state);
       if (typeof status.percent === 'number') setDownloadPercent(status.percent);
       if (status.version) setUpdateVersion(status.version);
+      // Only an error carries a message; every other status clears any previous failure.
+      setUpdateError(status.state === 'error' ? (status.message || 'Update failed') : null);
     };
 
     const cleanupUpdate = window.electronAPI?.onUpdaterStatus 
@@ -790,7 +794,11 @@ export default function App() {
           else if (s.state) setUpdateState(s.state);
           if (s.percent) setDownloadPercent(s.percent);
           if (s.version) setUpdateVersion(s.version);
+          setUpdateError(s.state === 'error' ? (s.message || 'Update failed') : null);
         }) : () => {});
+
+    // The startup check can finish before this view mounts, so read the current status once.
+    void window.electronAPI?.getUpdateStatus?.().then(handleUpdaterStatus).catch(() => {});
 
     if (import.meta.env.DEV) {
       (window as any).__testUpdater = (state: 'idle' | 'available' | 'downloading' | 'downloaded', percent = 0) => {
@@ -2619,14 +2627,18 @@ export default function App() {
     state: updateState,
     version: updateVersion,
     percent: downloadPercent,
+    error: updateError,
     // Installing restarts the app, so it waits until nothing is being recorded or streamed.
     blocked: isRecording || isBroadcasting || isSavingLiveRecording,
     onDownload: () => {
       setDownloadPercent(0);
+      setUpdateError(null);
       setUpdateState('downloading');
       void window.electronAPI?.downloadUpdate();
     },
-    onInstall: () => window.electronAPI?.installUpdate()
+    onInstall: () => window.electronAPI?.installUpdate(),
+    // Fallback when the in-app updater cannot download: hand the user the installer directly.
+    onDownloadInstaller: () => window.electronAPI?.openExternal?.('https://github.com/Hypedot/hypedrop-desktop/releases/latest')
   };
 
   const normalizedSettingsSearch = settingsSearch.trim().toLowerCase();

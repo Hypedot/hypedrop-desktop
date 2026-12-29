@@ -7,6 +7,17 @@ export type ReleaseNote = {
 
 export const releaseNotes: ReleaseNote[] = [
   {
+    version: 'v1.6.6',
+    date: 'December 2026',
+    title: 'Auto-Updater Reliability & Manual Fallback',
+    highlights: [
+      'HypeDrop Studio auto-updater errors are now shown with their exact reason instead of failing silently',
+      'Update downloads report live progress, and a finished download restarts straight into the new build',
+      'An inline "Download Installer" button lets you grab the latest HypeDrop Studio build directly if an in-app update ever fails',
+      'The update status is remembered across startup, so HypeDrop Studio and HypeDrop LIVE never miss an available update'
+    ]
+  },
+  {
     version: 'v1.6.5',
     date: 'December 2026',
     title: 'Clip Compression & Startup Updater Fixes',

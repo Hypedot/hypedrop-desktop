@@ -122,6 +122,23 @@ function saveLibrary(data: any) {
 let mainWindow: BrowserWindow;
 let isQuitting = false;
 let isQuittingForUpdate = false;
+
+// Update status is cached because the startup check runs before any window exists: a window that
+// loads later (or asks on mount) still gets the real state instead of missing the event entirely.
+type UpdaterStatus = {
+  state: 'idle' | 'available' | 'downloading' | 'downloaded' | 'error';
+  version?: string;
+  percent?: number;
+  message?: string;
+};
+let lastUpdateStatus: UpdaterStatus = { state: 'idle' };
+
+const sendUpdateStatus = (status: UpdaterStatus) => {
+  lastUpdateStatus = status;
+  splashWindow?.webContents.send('update-status', status);
+  mainWindow?.webContents.send('update:status', status);
+};
+
 let tray: Tray | null = null;
 let overlayWindow: BrowserWindow | null = null;
 let selectedCaptureSourceId: string | null = null;
@@ -396,6 +413,12 @@ function createWindow() {
       isMainFrame
     });
   });
+  // The startup update check can finish before this window exists, so replay the last status once it loads.
+  mainWindow.webContents.on('did-finish-load', () => {
+    if (lastUpdateStatus.state !== 'idle') {
+      mainWindow.webContents.send('update:status', lastUpdateStatus);
+    }
+  });
   mainWindow.webContents.session.setDisplayMediaRequestHandler(async (_request, callback) => {
     try {
       const sources = await desktopCapturer.getSources({
@@ -611,39 +634,13 @@ function createWindow() {
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = true;
 
-  autoUpdater.on('checking-for-update', () => {
-    splashWindow?.webContents.send('update-status', { state: 'checking' });
-  });
-
-  autoUpdater.on('update-available', (info) => {
-    splashWindow?.webContents.send('update-status', { state: 'available', version: info.version });
-    mainWindow?.webContents.send('update:status', { state: 'available', version: info.version });
-  });
-
-  autoUpdater.on('download-progress', (progress) => {
-    const percent = Math.round(progress.percent || 0);
-    splashWindow?.webContents.send('update-status', { state: 'downloading', percent });
-    mainWindow?.setProgressBar(percent / 100);
-    mainWindow?.webContents.send('update:status', { state: 'downloading', percent });
-  });
-
-  autoUpdater.on('update-downloaded', async (info) => {
-    splashWindow?.webContents.send('update-status', { state: 'downloaded', version: info.version, percent: 100 });
-    mainWindow?.setProgressBar(-1);
-    mainWindow?.webContents.send('update:status', { state: 'downloaded', version: info.version, percent: 100 });
-  });
-
-  autoUpdater.on('error', (err) => {
-    console.error('Auto-updater error:', err);
-    mainWindow?.setProgressBar(-1);
-    mainWindow?.webContents.send('update:status', { state: 'idle', message: err?.message || 'Update failed' });
-  });
-
-  ipcMain.handle('updater:check', () => autoUpdater.checkForUpdates().catch(() => null));
-  ipcMain.handle('updater:download', () => autoUpdater.downloadUpdate().catch(() => null));
   // Not silent, so Windows shows the installer's progress window; it relaunches HypeDrop when done.
   const installUpdate = () => {
     if (isQuittingForUpdate || isRecording || isLive || hasActiveLiveFfmpeg()) return;
+    if (!app.isPackaged) {
+      sendUpdateStatus({ state: 'error', message: 'Updates can only be installed from an installed build.' });
+      return;
+    }
     isQuittingForUpdate = true;
     prepareForQuit();
     app.releaseSingleInstanceLock();
@@ -652,6 +649,56 @@ function createWindow() {
     autoUpdater.quitAndInstall(false, true);
     setTimeout(() => app.exit(0), 3000);
   };
+
+  autoUpdater.on('checking-for-update', () => {
+    sendUpdateStatus({ state: 'idle', message: 'Checking for updates…' });
+  });
+
+  autoUpdater.on('update-available', (info) => {
+    sendUpdateStatus({ state: 'available', version: info.version });
+  });
+
+  autoUpdater.on('download-progress', (progress) => {
+    const percent = Math.round(progress.percent || 0);
+    mainWindow?.setProgressBar(percent / 100);
+    sendUpdateStatus({ state: 'downloading', version: lastUpdateStatus.version, percent });
+  });
+
+  autoUpdater.on('update-downloaded', (info) => {
+    mainWindow?.setProgressBar(-1);
+    sendUpdateStatus({ state: 'downloaded', version: info.version, percent: 100 });
+    // Apply the update right away when nothing is being recorded or streamed.
+    installUpdate();
+  });
+
+  autoUpdater.on('error', (err) => {
+    const message = err?.message || String(err) || 'Update failed';
+    console.error('Auto-updater error:', message);
+    mainWindow?.setProgressBar(-1);
+    // Never fail silently: surface the exact reason so the renderer can show it and offer a manual download.
+    sendUpdateStatus({ state: 'error', message });
+  });
+
+  // Lets a renderer that mounted after the startup check catch up on the current status.
+  ipcMain.handle('updater:status', () => lastUpdateStatus);
+  ipcMain.handle('updater:check', async () => {
+    try {
+      return await autoUpdater.checkForUpdates();
+    } catch (err: any) {
+      sendUpdateStatus({ state: 'error', message: err?.message || 'Could not check for updates' });
+      return null;
+    }
+  });
+  ipcMain.handle('updater:download', async () => {
+    try {
+      await autoUpdater.downloadUpdate();
+      return { ok: true };
+    } catch (err: any) {
+      const message = err?.message || 'Could not download the update';
+      sendUpdateStatus({ state: 'error', message });
+      return { ok: false, message };
+    }
+  });
   ipcMain.on('updater:install', installUpdate);
   ipcMain.on('update:install-now', installUpdate);
 

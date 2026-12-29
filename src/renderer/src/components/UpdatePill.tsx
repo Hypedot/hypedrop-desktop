@@ -1,18 +1,20 @@
 import React from 'react';
-import { ArrowDownToLine, RefreshCw } from 'lucide-react';
+import { AlertTriangle, ArrowDownToLine, ExternalLink, RefreshCw } from 'lucide-react';
 
 type Props = {
-  state: 'idle' | 'available' | 'downloading' | 'downloaded';
+  state: 'idle' | 'available' | 'downloading' | 'downloaded' | 'error';
   version: string | null;
   percent: number;
   blocked: boolean;
+  error?: string | null;
   onDownload: () => void;
   onInstall: () => void;
+  onDownloadInstaller: () => void;
 };
 
 const base = 'flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-bold';
 
-export default function UpdatePill({ state, version, percent, blocked, onDownload, onInstall }: Props) {
+export default function UpdatePill({ state, version, percent, blocked, error, onDownload, onInstall, onDownloadInstaller }: Props) {
   if (state === 'available') {
     return (
       <button onClick={onDownload} className={`${base} border-amber-500/50 bg-amber-500/20 text-amber-300 hover:bg-amber-500/30`}>
@@ -37,6 +39,22 @@ export default function UpdatePill({ state, version, percent, blocked, onDownloa
       >
         <RefreshCw size={12} /> Restart to update
       </button>
+    );
+  }
+  if (state === 'error') {
+    return (
+      <span
+        title={error || 'Update failed'}
+        className={`${base} border-red-500/50 bg-red-500/15 text-red-300`}
+      >
+        <AlertTriangle size={12} /> Update failed
+        <button
+          onClick={onDownloadInstaller}
+          className="ml-1 flex items-center gap-1 rounded-full border border-red-400/50 bg-red-500/20 px-2 py-0.5 hover:bg-red-500/30"
+        >
+          <ExternalLink size={11} /> Download Installer
+        </button>
+      </span>
     );
   }
   return null;
