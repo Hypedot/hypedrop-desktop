@@ -38,9 +38,11 @@ export interface MediaLibraryDeps {
   getLibrary: () => any[];
   saveLibrary: (data: any) => void;
   supabase: SupabaseClient;
+  /** A client that acts as the signed-in player. */
+  authorClient: (accessToken: string) => SupabaseClient;
 }
 
-export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, supabase }: MediaLibraryDeps) {
+export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, supabase, authorClient }: MediaLibraryDeps) {
   ipcMain.handle('live-recording:start', async (_event, { title }: { title: string }) => {
     if (liveRecordingWriteStream) {
       liveRecordingWriteStream.close();
@@ -271,7 +273,7 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
     return { path: outputPath, size: fs.statSync(outputPath).size };
   });
 
-  ipcMain.handle('publish-clip', async (_, { filePath, title, discordHandle, region, mode, category, webhookUrl, clipId, userId }) => {
+  ipcMain.handle('publish-clip', async (_, { filePath, title, discordHandle, region, mode, category, webhookUrl, clipId, userId, accessToken }) => {
     const fileBuffer = fs.readFileSync(filePath);
     const fileName = `desktop/${Date.now()}.mp4`;
 
@@ -284,7 +286,7 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
     const { data: publicUrlData } = supabase.storage.from('clips').getPublicUrl(fileName);
     const publicUrl = publicUrlData.publicUrl;
 
-    const { error: insertError } = await supabase.from('clips').insert({
+    const row = {
       title,
       user_id: typeof userId === 'string' ? userId : null,
       discord_handle: discordHandle,
@@ -295,7 +297,16 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
       category,
       video_url: publicUrl,
       upvotes: 0
-    });
+    };
+    // The database only accepts a clip from its own author, so the row is written with the player's sign-in.
+    let insertError: { message: string } | null = null;
+    if (typeof accessToken === 'string' && accessToken) {
+      insertError = (await authorClient(accessToken).from('clips').insert(row)).error;
+    }
+    if (insertError || !accessToken) {
+      const { error } = await supabase.from('clips').insert(row);
+      insertError = error && (insertError || error);
+    }
 
     if (insertError) throw new Error(insertError.message);
 

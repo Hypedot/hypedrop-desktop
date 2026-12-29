@@ -17,7 +17,7 @@ export function flushXp(userId: string | undefined): Promise<{ before: number; p
     if (!amount) return null;
     const result = await awardProgress(userId, amount);
     if (!result) return null;
-    setPending(owner, pending(owner) - amount);
+    setPending(owner, pending(owner) - result.granted);
     return result;
   });
   queue = run.catch(() => null);

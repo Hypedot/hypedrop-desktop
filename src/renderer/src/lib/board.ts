@@ -8,7 +8,7 @@ export type BoardRow = { place: number; user_id: string; username: string; level
 export type HighlightRange = 'day' | 'week' | 'month';
 export type Highlight = { clip_id: string; title: string; creator: string; video_url: string; created_at: string; hypes: number; hyped_by_me: boolean };
 
-/** Null means the server does not have this feature yet (supabase/migrations/20261229_progression.sql). */
+/** Null means the server does not have this feature yet (supabase/migrations/20261231090000_progression.sql). */
 async function read<T>(name: string, range: string): Promise<T[] | null> {
   const { data, error } = await db.rpc(name, { p_range: range });
   if (error) {

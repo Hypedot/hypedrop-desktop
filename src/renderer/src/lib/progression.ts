@@ -18,7 +18,7 @@ const quest = (difficulty: Difficulty) => (id: string, metric: Metric, target: n
 const easy = quest('easy'), medium = quest('medium'), hard = quest('hard');
 
 // Pool sizes share no divisor, so the trio takes months to repeat. The ids are also listed in
-// supabase/migrations/20261229_progression.sql, which decides what each one is worth on the leaderboard.
+// supabase/migrations/20261231090000_progression.sql, which decides what each one is worth on the leaderboard.
 export const QUEST_POOL: Record<Difficulty, DailyQuest[]> = {
   easy: [
     easy('replay-1', 'replays', 1, 'Save a replay'),

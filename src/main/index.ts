@@ -987,5 +987,10 @@ ipcMain.handle('get-disk-space', async () => {
   return { freeBytes, totalBytes, clipsBytes, clipsLocation: CLIPS_DIR };
 });
 
-registerMediaLibraryIpc({ getClipsDir: () => CLIPS_DIR, getLibrary, saveLibrary, supabase });
+registerMediaLibraryIpc({ getClipsDir: () => CLIPS_DIR, getLibrary, saveLibrary, supabase,
+  authorClient: accessToken => createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { headers: { Authorization: `Bearer ${accessToken}` } }
+  })
+});
 

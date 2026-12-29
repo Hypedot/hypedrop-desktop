@@ -1,8 +1,66 @@
--- HypeDrop Studio: daily quest leaderboard and clip highlights.
--- Run once in the Supabase SQL editor. Safe to run again.
+-- HypeDrop Studio: XP, daily quest leaderboard and clip highlights.
+-- Run once in the Supabase SQL editor, after 20261230120000_harden_public_rls.sql. Safe to run again.
 -- Nobody can write to these tables directly: everything goes through the functions below,
 -- so the server decides who you are, what a quest is worth, and that it counts once a day.
 
+-- XP -------------------------------------------------------------------------------------------
+-- Clients still cannot write xp, hype_points or Pro themselves. The rule now looks at who really runs
+-- the update instead of who is signed in: with auth.role(), the server's own functions (award_xp below,
+-- claim_quest_reward, redeem_reward) were also stopped whenever a player called them.
+create or replace function public.profiles_protect_privileged_columns()
+returns trigger language plpgsql set search_path = '' as $$
+begin
+  if current_user not in ('anon', 'authenticated') then return new; end if;
+  new.is_pro := old.is_pro;
+  new.pro_expires_at := old.pro_expires_at;
+  new.xp := old.xp;
+  new.hype_points := old.hype_points;
+  return new;
+end $$;
+
+create table if not exists public.daily_xp (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  day date not null,
+  xp int not null default 0,
+  primary key (user_id, day)
+);
+alter table public.daily_xp enable row level security;
+revoke all on public.daily_xp from anon, authenticated;
+
+-- Adds XP to the caller, at most 3000 a day, and 100 HypePoints per level. Returns what was really added.
+create or replace function public.award_xp(p_amount int)
+returns table (granted int, xp int, level int, hype_points int, level_before int)
+language plpgsql security definer set search_path = '' as $$
+#variable_conflict use_column
+declare
+  me uuid := auth.uid();
+  today date := (now() at time zone 'utc')::date;
+  used int;
+  add int;
+  old public.profiles%rowtype;
+  before int;
+  after int;
+begin
+  if me is null then raise exception 'Sign in to earn XP'; end if;
+  insert into public.profiles (id) values (me) on conflict do nothing;
+  select * into old from public.profiles p where p.id = me for update;
+  insert into public.daily_xp (user_id, day) values (me, today) on conflict do nothing;
+  select d.xp into used from public.daily_xp d where d.user_id = me and d.day = today for update;
+  add := greatest(0, least(coalesce(p_amount, 0), 3000 - used));
+  before := greatest(1, coalesce(old.level, 1), coalesce(old.xp, 0) / 250 + 1);
+  after := greatest(before, (coalesce(old.xp, 0) + add) / 250 + 1);
+  update public.daily_xp d set xp = used + add where d.user_id = me and d.day = today;
+  update public.profiles p set
+    xp = coalesce(old.xp, 0) + add,
+    level = after,
+    hype_points = coalesce(old.hype_points, 0) + (after - before) * 100
+  where p.id = me;
+  return query select add, coalesce(old.xp, 0)::int + add, after, coalesce(old.hype_points, 0)::int + (after - before) * 100, before;
+end $$;
+revoke all on function public.award_xp(int) from public, anon;
+grant execute on function public.award_xp(int) to authenticated;
+
+-- Leaderboard ----------------------------------------------------------------------------------
 create table if not exists public.daily_quest_defs (
   quest_id text primary key,
   difficulty text not null check (difficulty in ('easy', 'medium', 'hard')),
@@ -74,7 +132,8 @@ language sql stable security definer set search_path = '' as $$
     select row_number() over (order by p.xp desc, p.last, p.user_id) as place, p.* from people p
   )
   select r.place, r.user_id, coalesce(nullif(u.raw_user_meta_data ->> 'username', ''), 'Player'),
-    coalesce(f.level, 1)::int, r.quests, r.xp, r.user_id = auth.uid()
+    -- Worked out from XP, which players cannot edit.
+    (coalesce(f.xp, 0) / 250 + 1)::int, r.quests, r.xp, r.user_id = auth.uid()
   from ranked r
   join auth.users u on u.id = r.user_id
   left join public.profiles f on f.id = r.user_id

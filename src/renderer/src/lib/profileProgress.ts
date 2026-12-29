@@ -100,10 +100,24 @@ export function floorLevel(xp: number) {
   return Math.max(1, Math.floor(Math.max(0, xp) / 250) + 1);
 }
 
-/** Adds XP. Returns null when the account could not be reached: writing then would replace it with an old copy. */
+/**
+ * Adds XP and says how much of it was accepted. Returns null when it did not reach the account:
+ * the caller keeps it and tries again.
+ */
 export async function awardProgress(userId: string | undefined, xpDelta: number) {
   const current = await fetchProgress(userId);
   if (!current) return null;
+  if (userId) {
+    const { data, error } = await db.rpc('award_xp', { p_amount: xpDelta });
+    const row = Array.isArray(data) ? data[0] : null;
+    if (!error && row) {
+      const progress: ProfileProgress = { ...current, xp: row.xp, level: row.level, hypePoints: row.hype_points };
+      saveProfileProgress(progress);
+      return { before: Number(row.level_before), progress, granted: Number(row.granted) };
+    }
+    // Only a server without the function may fall back to a direct write.
+    if (error && error.code !== 'PGRST202' && error.code !== '42883') return null;
+  }
   const xp = current.xp + xpDelta;
   const nextLevel = Math.max(current.level, floorLevel(xp));
   const levelsGained = nextLevel - current.level;
@@ -114,23 +128,12 @@ export async function awardProgress(userId: string | undefined, xpDelta: number)
     hypePoints: current.hypePoints + levelsGained * 100
   };
   if (userId) {
-    const row = {
-      id: userId,
-      xp,
-      level: nextLevel,
-      hype_points: progress.hypePoints,
-      name_color: progress.nameColor,
-      name_glow: progress.nameGlow,
-      name_font: progress.nameFont
-    };
-    let result = await db.from('profiles').upsert({
-      ...row,
-      name_aura_enabled: progress.nameAuraEnabled,
-      name_aura_color: progress.nameAuraColor
-    }, { onConflict: 'id' });
-    if (result.error) result = await db.from('profiles').upsert(row, { onConflict: 'id' });
-    if (result.error) return null;
+    const { data, error } = await db.from('profiles')
+      .upsert({ id: userId, xp, hype_points: progress.hypePoints }, { onConflict: 'id' }).select('xp').maybeSingle();
+    // The server can accept the write and still keep the old XP.
+    if (error || Number(data?.xp) !== xp) return null;
+    await db.from('profiles').update({ level: nextLevel }).eq('id', userId);
   }
   saveProfileProgress(progress);
-  return { before: current.level, progress };
+  return { before: current.level, progress, granted: xpDelta };
 }

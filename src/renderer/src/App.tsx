@@ -2425,6 +2425,7 @@ export default function App() {
         filePath: compressedVideo.path,
         clipId: compressedVideo.libraryId,
         userId: session?.user?.id,
+        accessToken: session?.access_token,
         ...formData,
         title: formData.title.trim()
       });
