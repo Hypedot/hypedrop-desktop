@@ -7,6 +7,16 @@ export type ReleaseNote = {
 
 export const releaseNotes: ReleaseNote[] = [
   {
+    version: 'v1.6.3',
+    date: 'December 2026',
+    title: 'Layout & Stability Update',
+    highlights: [
+      'Centered, full-width layout across all views',
+      'Restored all sidebar views and clip library functions',
+      'What\'s New modal on launch and cleaner main process'
+    ]
+  },
+  {
     version: 'v1.6.2',
     date: 'December 2026',
     title: 'Hotfix & Update Polish',
