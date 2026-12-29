@@ -14,6 +14,7 @@ import { createClient } from '@supabase/supabase-js';
 import { autoUpdater } from 'electron-updater';
 import { spawn } from 'child_process';
 import { registerMediaLibraryIpc, hasActiveLiveFfmpeg } from './mediaLibraryIpc';
+import { countdownPage } from './countdownPage';
 import { registerClipUtilsIpc } from './clipUtilsIpc';
 import { initDiscordRpc } from './discordRpc';
 
@@ -249,6 +250,37 @@ function createOverlayWindow() {
   }
 }
 
+/** Three, two, one over the game. It is closed before the first frame is recorded. */
+function createCountdownWindow() {
+  try {
+    const size = 260;
+    overlayWindow = new BrowserWindow({
+      width: size, height: size, transparent: true, frame: false, alwaysOnTop: true,
+      skipTaskbar: true, focusable: false, resizable: false, show: false,
+      webPreferences: { nodeIntegration: false, contextIsolation: true }
+    });
+    const countdownWindow = overlayWindow;
+    const { x, y, width, height } = screen.getPrimaryDisplay().bounds;
+    countdownWindow.setPosition(Math.floor(x + (width - size) / 2), Math.floor(y + (height - size) / 2));
+    countdownWindow.setIgnoreMouseEvents(true);
+    countdownWindow.setAlwaysOnTop(true, 'screen-saver');
+    const started = Date.now();
+    countdownWindow.once('ready-to-show', () => {
+      // The HypeDrop window shows its own countdown, so a second one on top would only be in the way.
+      if (!countdownWindow.isDestroyed() && !mainWindow?.isFocused()) countdownWindow.showInactive();
+    });
+    setTimeout(() => {
+      if (countdownWindow.isDestroyed()) return;
+      if (overlayWindow === countdownWindow) closeOverlayWindow(); else countdownWindow.close();
+    }, 3250);
+    void countdownWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(countdownPage(started))}`)
+      .catch(err => console.error('[Main] Failed to load the countdown:', err));
+  } catch (err) {
+    console.error('[Main] Failed to create the countdown:', err);
+    closeOverlayWindow();
+  }
+}
+
 function closeOverlayWindow() {
   try {
     if (overlayWindow && !overlayWindow.isDestroyed()) {
@@ -335,7 +367,8 @@ function toggleRecording() {
     return;
   }
   isRecording = !isRecording;
-  if (isRecording) createOverlayWindow(); else closeOverlayWindow();
+  // The window shows the countdown or the timer as soon as it knows which one comes first.
+  if (!isRecording) closeOverlayWindow();
   mainWindow.webContents.send('recording-status', isRecording);
 }
 
@@ -820,7 +853,14 @@ function createWindow() {
 
     ipcMain.on('recording:started', () => {
       isRecording = true;
-      if (!overlayWindow || overlayWindow.isDestroyed()) createOverlayWindow();
+      closeOverlayWindow();
+      createOverlayWindow();
+    });
+
+    ipcMain.on('recording:countdown', () => {
+      isRecording = true;
+      closeOverlayWindow();
+      createCountdownWindow();
     });
     
     ipcMain.on('recording:stopped', () => {
@@ -947,5 +987,10 @@ ipcMain.handle('get-disk-space', async () => {
   return { freeBytes, totalBytes, clipsBytes, clipsLocation: CLIPS_DIR };
 });
 
-registerMediaLibraryIpc({ getClipsDir: () => CLIPS_DIR, getLibrary, saveLibrary, supabase });
+registerMediaLibraryIpc({ getClipsDir: () => CLIPS_DIR, getLibrary, saveLibrary, supabase,
+  authorClient: accessToken => createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { headers: { Authorization: `Bearer ${accessToken}` } }
+  })
+});
 

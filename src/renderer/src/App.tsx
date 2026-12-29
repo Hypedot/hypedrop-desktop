@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from "react";
+import React, { useEffect, useLayoutEffect, useState, useRef } from "react";
 import { 
   Video, 
   Library, 
@@ -52,6 +52,13 @@ import CommunityFeed from "./components/CommunityFeed";
 import Backdrop from "./components/Backdrop";
 import CaptureBar from "./components/CaptureBar";
 import NavRail from "./components/NavRail";
+import PulseField from "./components/PulseField";
+import Countdown from "./components/Countdown";
+import Celebrations from "./components/Celebrations";
+import { pulse, revealFrom } from "./lib/pulse";
+import { countdownEnabled, startCountdown } from "./lib/countdown";
+import { useProgression } from "./lib/useProgression";
+import EffectSettings from "./components/EffectSettings";
 import ClipTrimmer from "./components/ClipTrimmer";
 import logoSvg from "./assets/logo.svg";
 import { supabase } from "./lib/supabase";
@@ -72,7 +79,6 @@ import SettingsView from './views/SettingsView';
 import HubViews from './views/HubViews';
 import { playCaptureChime, playChatChime } from "./utils/sound";
 import {
-  awardProgress,
   formatProTimeLeft,
   isEffectivePro,
   loadProfileProgress,
@@ -151,6 +157,7 @@ declare global {
       onUpdaterStatus: (callback: (status: { state: 'idle' | 'available' | 'downloading' | 'downloaded' | 'error'; version?: string; percent?: number; message?: string }) => void) => () => void;
       onUpdateStatus: (callback: (status: any) => void) => () => void;
       sendRecordingStarted: () => void;
+      sendRecordingCountdown: () => void;
       sendRecordingStopped: () => void;
       installUpdateNow: () => void;
       publishClip: (data: any) => Promise<any>;
@@ -289,6 +296,8 @@ export default function App() {
   const [sources, setSources] = useState<any[]>([]);
   const [isRecording, setIsRecording] = useState(false);
   const [recordingElapsed, setRecordingElapsed] = useState(0);
+  // Seconds left before a recording begins, or null.
+  const [countdown, setCountdown] = useState<number | null>(null);
   // The picture shown in the capture frame: whatever is being recorded or buffered right now.
   const [previewStream, setPreviewStream] = useState<MediaStream | null>(null);
   const [selectedSource, setSelectedSource] = useState<any>(null);
@@ -426,9 +435,21 @@ export default function App() {
   });
   // Library state
   const [libraryData, setLibraryData] = useState<{ clips: any[], storageUsedMb: number }>({ clips: [], storageUsedMb: 0 });
+  const [libraryLoaded, setLibraryLoaded] = useState(false);
   const [libraryFilter, setLibraryFilter] = useState<'all' | 'drafts' | 'published' | 'favorites'>('all');
   const [isLibraryCollapsed, setIsLibraryCollapsed] = useState(false);
 
+
+  const progression = useProgression({
+    userId: session?.user?.id,
+    clips: libraryLoaded ? libraryData.clips : null,
+    streak: activitySnapshot.streak,
+    isRecording, isBroadcasting,
+    replayEnabled: replayEnabled && clippingActive,
+    onProgress: setProfileProgress
+  });
+  // Sounds of the app itself would end up in the recording.
+  const quietApp = isRecording || isBroadcasting || replayEnabled;
 
   // Hotkeys and system events are registered once, so they must reach the newest functions through a ref.
   // Calling them directly would freeze the settings and account as they were at launch.
@@ -437,6 +458,8 @@ export default function App() {
     startRecording, stopRecording, saveReplayBuffer, startReplayBuffer, saveLiveClipSnapshot, endBroadcast, session
   };
   const scrollRef = useRef<HTMLDivElement>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
+  const countdownRef = useRef<ReturnType<typeof startCountdown> | null>(null);
   const stopRequestedRef = useRef(false);
   const replayRunRef = useRef(0);
   const isSavingReplayRef = useRef(false);
@@ -697,7 +720,14 @@ export default function App() {
   return () => window.clearInterval(interval);
   }, [session?.user?.id, profileProgress.isPro, profileProgress.proExpiresAt]);
 
-  useEffect(() => { scrollRef.current?.scrollTo(0, 0); }, [activeView]);
+  const shownViewRef = useRef(activeView);
+  useLayoutEffect(() => {
+    scrollRef.current?.scrollTo(0, 0);
+    if (shownViewRef.current === activeView) return;
+    shownViewRef.current = activeView;
+    pulse({ power: 0.9 });
+    if (pageRef.current) revealFrom(pageRef.current);
+  }, [activeView]);
 
   useEffect(() => {
     if (!isRecording) {
@@ -949,6 +979,7 @@ export default function App() {
   async function refreshLibrary() {
     const data = await window.electronAPI.listLibrary();
     setLibraryData(data);
+    setLibraryLoaded(true);
   }
 
   async function refreshDiskSpace() {
@@ -1133,6 +1164,7 @@ export default function App() {
         temporary: true
       });
       trackQuestProgress('clip_saved');
+      progression.track('clips');
       await refreshLibrary();
       playConfiguredChime('clip');
       setSuccessBanner(`Last ${duration}s saved to your clips.`);
@@ -1355,8 +1387,7 @@ export default function App() {
   }
 
   async function awardXp(xpDelta: number) {
-    const progress = await awardProgress(session?.user?.id, xpDelta);
-    setProfileProgress(progress);
+    await progression.award(xpDelta);
   }
 
   async function startBroadcast() {
@@ -1593,6 +1624,7 @@ export default function App() {
     try {
       const entry = await window.electronAPI.saveLiveRecording({ ...postStreamRecording, quality: qualitySettings });
       trackQuestProgress('clip_saved');
+      progression.track('clips');
       await refreshLibrary();
       setPostStreamRecording(null);
       setSuccessBanner('Saved to Clips!');
@@ -2096,10 +2128,12 @@ export default function App() {
       } catch {}
     }
     replayRecorderRef.current = null;
+    const ended = replayStreamRef.current;
     if (replayStreamRef.current) {
       replayStreamRef.current.getTracks().forEach(t => t.stop());
       replayStreamRef.current = null;
-      setPreviewStream(null);
+      // A recording that has just begun may already be in the frame.
+      setPreviewStream(current => (current === ended ? null : current));
     }
     replayAudioMixerRef.current?.close();
     replayAudioMixerRef.current = null;
@@ -2163,7 +2197,8 @@ export default function App() {
         temporary: true
       });
       trackQuestProgress('clip_saved');
-      
+      progression.track('clips');
+      progression.track('replays');
       openInPublisher({ path: libraryEntry.filePath, size: compressed.size, libraryId: libraryEntry.id }, libraryEntry.title);
       setStatusMessage("READY TO PREVIEW & PUBLISH");
       refreshLibrary();
@@ -2184,6 +2219,7 @@ export default function App() {
     let file: Awaited<ReturnType<typeof openCaptureFile>> | null = null;
     let stream: MediaStream | null = null;
     const fail = (message: string) => {
+      countdownRef.current?.cancel();
       stream?.getTracks().forEach(track => track.stop());
       captureAudioMixerRef.current?.close();
       captureAudioMixerRef.current = null;
@@ -2198,12 +2234,23 @@ export default function App() {
     };
 
     try {
-      playConfiguredChime('start');
       setErrorBanner(null);
       setStatusMessage("STARTING...");
+      // The capture opens during the countdown, so zero really is the first moment recorded.
+      let counted: Promise<boolean> = Promise.resolve(true);
+      if (countdownEnabled()) {
+        window.electronAPI?.sendRecordingCountdown?.();
+        countdownRef.current = startCountdown(
+          setCountdown,
+          captureChimesEnabled && audioSettings.enabledSources.clipSound !== false,
+          (audioSettings.levels.clipSound ?? 100) / 100
+        );
+        counted = countdownRef.current.done;
+      } else {
+        playConfiguredChime('start');
+      }
       const source = await resolveCaptureSource();
       if (!source) return fail("No capture source is available.");
-      window.electronAPI?.sendRecordingStarted();
       markCurrentActivity();
 
       const captured = await captureDesktop({
@@ -2217,8 +2264,8 @@ export default function App() {
       const mixer = createLiveMixer(stream, mic, audioSettings);
       captureAudioMixerRef.current = mixer;
       file = await openCaptureFile();
-      // F8 pressed again before the capture had opened.
-      if (stopRequestedRef.current) return fail("");
+      // The record key was pressed again before zero.
+      if (!(await counted) || stopRequestedRef.current) return fail("");
 
       const recordingStream = mixer.recordingStream;
       const candidates = ['video/webm;codecs=vp8,opus', 'video/webm;codecs=h264,opus', 'video/webm;codecs=vp9,opus', 'video/webm'];
@@ -2242,6 +2289,7 @@ export default function App() {
       stream.getVideoTracks()[0].onended = () => latestRef.current.stopRecording();
 
       recorder.start(1000);
+      window.electronAPI?.sendRecordingStarted();
       startTimeRef.current = Date.now();
       isRecordingRef.current = true;
       setIsRecording(true);
@@ -2250,6 +2298,7 @@ export default function App() {
       fail("Failed to start recording: " + truncateError(err));
     } finally {
       isStartingRecordingRef.current = false;
+      countdownRef.current = null;
     }
   }
 
@@ -2273,6 +2322,7 @@ export default function App() {
         temporary: true
       });
       trackQuestProgress('clip_saved');
+      progression.track('clips');
       openInPublisher({ path: libraryEntry.filePath, size: compressed.size, libraryId: libraryEntry.id }, libraryEntry.title);
       setStatusMessage("READY TO PREVIEW & PUBLISH");
       if (raw.incomplete) setErrorBanner('The disk stopped accepting data, so the end of this recording is missing. Check your free space.');
@@ -2336,7 +2386,7 @@ export default function App() {
       setErrorBanner('Clipping is paused. Enable it in Clip Settings.');
       return;
     }
-    if (isRecording) {
+    if (isRecording || isStartingRecordingRef.current) {
       stopRecording();
     } else {
       startRecording();
@@ -2347,6 +2397,7 @@ export default function App() {
   function stopRecording() {
     if (isStartingRecordingRef.current) {
       stopRequestedRef.current = true;
+      countdownRef.current?.cancel();
       return;
     }
     if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
@@ -2374,12 +2425,14 @@ export default function App() {
         filePath: compressedVideo.path,
         clipId: compressedVideo.libraryId,
         userId: session?.user?.id,
+        accessToken: session?.access_token,
         ...formData,
         title: formData.title.trim()
       });
       setCompressedVideo((current: any) => current?.path === compressedVideo.path ? { ...current, publishedUrl: result.publicUrl } : current);
       setSuccessBanner(result.discord === 'sent' ? "Published to HypeDrop & Discord!" : "Published to HypeDrop!");
       if (result.discord === 'failed') setErrorBanner('The clip is online, but the Discord post failed. Check the webhook URL.');
+      progression.track('publishes');
       refreshLibrary();
       // The clip is already online, so a problem with XP must not look like a failed upload.
       awardXp(100).catch(err => console.warn('[XP] Publish reward failed:', err));
@@ -2400,7 +2453,9 @@ export default function App() {
   }
 
   async function toggleFavorite(id: string) {
+    const starred = libraryData.clips.find(clip => clip.id === id)?.favorite;
     await window.electronAPI.toggleFavorite(id);
+    if (!starred) progression.trackStar(id);
     refreshLibrary();
   }
 
@@ -2941,6 +2996,7 @@ export default function App() {
                 <div className="w-11 h-6 bg-raised rounded-full peer peer-checked:bg-iris after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full"></div>
               </label>
             </div>
+            <EffectSettings />
             <p className="text-xs text-soft bg-well border border-line rounded-lg p-3">
               Recording overlay indicators appear during capture and instant replay actions.
             </p>
@@ -3015,6 +3071,7 @@ export default function App() {
   return (
     <div className="relative flex h-screen w-screen overflow-hidden select-none pt-8 text-chalk">
       <Backdrop />
+      <PulseField quiet={quietApp} />
       <div className="absolute top-0 left-0 right-0 h-8 z-50 flex items-center justify-between px-3" style={{ WebkitAppRegion: 'drag' } as any}>
         <div className="pl-2 text-xs font-medium text-soft">HypeDrop Studio</div>
         <div className="flex items-center gap-2" style={{ WebkitAppRegion: 'no-drag' } as any}>
@@ -3038,10 +3095,12 @@ export default function App() {
         isBroadcasting={isBroadcasting}
         activeLiveStreams={activeLiveStreams.length}
         unclaimedQuests={questsShopData.unclaimedCount}
+        level={profileProgress.level}
+        xp={profileProgress.xp}
       />
       <div className="relative z-10 flex-1 flex flex-col min-w-0">
         <div ref={scrollRef} className="scroll-fade flex-1 overflow-y-auto">
-          <div className="w-full max-w-[1520px] mx-auto px-6 lg:px-8 py-6 min-h-[calc(100vh-56px)] flex flex-col">
+          <div ref={pageRef} className="w-full max-w-[1520px] mx-auto px-6 lg:px-8 py-6 min-h-[calc(100vh-56px)] flex flex-col">
             {activeView === 'capture' && compressedVideo && (
               <ClipPublisher
                 key={compressedVideo.path}
@@ -3078,7 +3137,7 @@ export default function App() {
               profileProgress, liveUsername, formData, setSettingsTab,
               profileTab, setProfileTab, profileAccent, setProfileAccent, proPassTimeLeft, nameAuraStyle,
               appVersion, quickRepair, diagnosticReport, activitySnapshot, totalCaptureSeconds, formatDuration,
-              setShowProModal, openSignIn
+              setShowProModal, openSignIn, career: progression.career
             }} />
             {activeView === 'creator' && creatorProfile && (
               <CreatorProfile
@@ -3141,6 +3200,7 @@ export default function App() {
             onClose={() => setTrimmingClip(null)}
             onTrimmed={() => {
               trackQuestProgress('clip_saved');
+              progression.track('trims');
               refreshLibrary();
               setSuccessBanner('Clip trimmed successfully!');
               setTimeout(() => setSuccessBanner(null), 3000);
@@ -3153,6 +3213,13 @@ export default function App() {
             replayEnabled, setReplayEnabled, replayDurationSec, replayBufferedSec, saveReplayBuffer, toggleRecording
           }} />
         )}
+        {countdown !== null && <Countdown value={countdown} hotkey={hotkeys.record} onCancel={stopRecording} />}
+        <Celebrations
+          items={progression.celebrations}
+          onDone={progression.dismiss}
+          paused={isRecording || isBroadcasting || countdown !== null || showWhatsNew || isSavingLiveRecording}
+          quiet={quietApp}
+        />
         <AppModals ctx={{ watchReaction, showWhatsNew, setShowWhatsNew, setShowReleaseNotes, showReleaseNotes, releaseNotes, appVersion, pendingPrivateStream, privateWatchPassword, setPrivateWatchPassword, unlockPrivateStream, privateWatchError, setPendingPrivateStream, showExitSavingConfirm, setShowExitSavingConfirm, confirmExitSaving, postStreamRecording, formatLiveElapsed, discardPostStreamRecording, isSavingLiveRecording, savePostStreamRecording, liveAlert, setLiveAlert, setActiveView, setLiveTab, watchStream, showProModal, setShowProModal, billingCycle, setBillingCycle, checkoutBanner, isPro, handleProUpgrade }} />
       </div>
     </div>

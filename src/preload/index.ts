@@ -50,6 +50,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     return () => ipcRenderer.removeListener('update:status', handler);
   },
   sendRecordingStarted: () => ipcRenderer.send('recording:started'),
+  sendRecordingCountdown: () => ipcRenderer.send('recording:countdown'),
   sendRecordingStopped: () => ipcRenderer.send('recording:stopped'),
   installUpdateNow: () => ipcRenderer.send('update:install-now'),
   publishClip: (data: any) => ipcRenderer.invoke('publish-clip', data),

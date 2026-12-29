@@ -28,7 +28,7 @@ export function getActivity(userId?: string): ActivitySnapshot {
   today.setHours(12, 0, 0, 0);
 
   let streak = 0;
-  for (let offset = 0; offset < 7; offset++) {
+  for (let offset = 0; offset < 60; offset++) {
     const date = new Date(today);
     date.setDate(today.getDate() - offset);
     if (set.has(localDateKey(date))) streak++;
@@ -44,5 +44,5 @@ export function getActivity(userId?: string): ActivitySnapshot {
     return set.has(localDateKey(date));
   });
 
-  return { streak: Math.min(7, streak), activeDates, activeByDay };
+  return { streak, activeDates, activeByDay };
 }

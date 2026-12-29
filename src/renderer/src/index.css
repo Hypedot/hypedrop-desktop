@@ -36,6 +36,24 @@
 .loader-edge { animation: loader-edge 1.6s linear infinite; }
 @keyframes loader-edge { to { stroke-dashoffset: -100; } }
 
+.reward-in { animation: reward-in .55s cubic-bezier(.2, 1.3, .4, 1) both; }
+@keyframes reward-in { from { translate: 70px 0; scale: .8; opacity: 0; } }
+.veil-in { animation: veil-in .25s ease-out both; }
+@keyframes veil-in { from { opacity: 0; } }
+
+/* A medal is cut in the air: its facets fly in one by one, then it lands. */
+.facet { animation: facet .42s cubic-bezier(.3, .1, .2, 1) both; }
+@keyframes facet { from { transform: translate(var(--fx), var(--fy)) rotate(70deg); opacity: 0; } 40% { opacity: 1; } }
+.medal-land { animation: medal-land .5s .66s cubic-bezier(.2, 1.6, .4, 1) both; }
+@keyframes medal-land { 0% { scale: 1; filter: brightness(1); } 25% { scale: 1.28; filter: brightness(2.4); } 100% { scale: 1; filter: brightness(1); } }
+.after-hit { animation: after-hit .5s .8s cubic-bezier(.2, .9, .3, 1) both; }
+@keyframes after-hit { from { translate: 0 26px; opacity: 0; } }
+
+.xp-fly { animation: xp-fly 1.8s cubic-bezier(.2, .8, .3, 1) both; }
+@keyframes xp-fly { 0% { translate: -50% 12px; scale: .5; opacity: 0; } 18% { translate: -50% -14px; scale: 1.25; opacity: 1; } 70% { translate: -50% -22px; scale: 1; opacity: 1; } 100% { translate: -50% -46px; opacity: 0; } }
+.board-bar { animation: board-bar .7s cubic-bezier(.2, .8, .3, 1) both; transform-origin: left; }
+@keyframes board-bar { from { transform: scaleX(0); } }
+
 * { scrollbar-width: none; }
 *::-webkit-scrollbar { display: none; width: 0; height: 0; }
 

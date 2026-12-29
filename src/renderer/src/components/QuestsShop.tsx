@@ -13,10 +13,11 @@ type Props = {
   onRedeem: (reward: RewardItem) => void;
   onOpenOffer: (url: string) => void;
   onSignIn: () => void;
+  children?: React.ReactNode;
 };
 
 const groups: { kind: QuestKind; title: string; description: string; icon: typeof Trophy }[] = [
-  { kind: 'daily', title: 'Daily Quests', description: 'Resets every day at 00:00 UTC', icon: Zap },
+  { kind: 'daily', title: 'Bonus Daily Quests', description: 'Resets every day at 00:00 UTC', icon: Zap },
   { kind: 'weekly', title: 'Weekly Quests', description: 'A fresh challenge every Monday', icon: Trophy },
   { kind: 'sponsored', title: 'Sponsored Game Drops', description: 'Limited sponsored offers and rewards', icon: Sparkles }
 ];
@@ -31,10 +32,11 @@ export default function QuestsShop({
   onClaim,
   onRedeem,
   onOpenOffer,
-  onSignIn
+  onSignIn,
+  children
 }: Props) {
   return (
-    <div className="w-full space-y-6">
+    <div className="w-full space-y-12">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="display text-4xl">Quests & Shop</h1>
@@ -53,9 +55,12 @@ export default function QuestsShop({
         </div>
       )}
 
+      {children}
+
       <section className="space-y-5">
         {groups.map(group => {
           const quests = data.quests.filter(quest => quest.kind === group.kind);
+          if (!quests.length && group.kind === 'daily') return null;
           return (
             <div key={group.kind} className="pt-4">
               <div className="mb-4 flex items-baseline gap-3">
