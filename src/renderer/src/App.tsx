@@ -587,7 +587,7 @@ export default function App() {
   const [showWelcome, setShowWelcome] = useState<boolean>(() => {
     return !localStorage.getItem('hypedrop_seen_welcome') && !localStorage.getItem('hd_guest');
   });
-  const [showWhatsNew, setShowWhatsNew] = useState(false);
+  const [showWhatsNew, setShowWhatsNew] = useState(true);
   const [showReleaseNotes, setShowReleaseNotes] = useState(false);
   const [isGuest, setIsGuest] = useState<boolean>(() => {
     return !!localStorage.getItem('hd_guest');
@@ -659,8 +659,6 @@ export default function App() {
     window.electronAPI?.getAppVersion()
       .then(version => {
         setAppVersion(version);
-        // Once per version, not on every launch.
-        setShowWhatsNew(localStorage.getItem('hypedrop_last_seen_version') !== version);
         localStorage.setItem('hypedrop_last_seen_version', version);
       })
       .catch(() => setAppVersion('unknown'));

@@ -58,7 +58,11 @@ export default function AppModals({ ctx }: { ctx: any }) {
               </div>
               <div className="p-6">
                 <ul className="space-y-2 text-sm text-[#C8CDD6]">
-                  {releaseNotes[0].highlights.map((item: string) => <li key={item}>• {item}</li>)}
+                  <li>• Watch Together Party Mode with synced YouTube and MP4 playback</li>
+                  <li>• XP, Levels, HypePoints and glowing milestone name styles</li>
+                  <li>• Private password-protected live streams</li>
+                  <li>• Instant stream-to-clips saving after every broadcast</li>
+                  <li>• New installer wizard, clip FPS controls and custom storage</li>
                 </ul>
                 <div className="mt-5 flex gap-2">
                   <button onClick={() => setShowWhatsNew(false)} className="flex-1 py-2.5 rounded-lg bg-[#252832] hover:bg-[#2D3039] text-xs font-bold">
