@@ -1,20 +1,25 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { X, Scissors, Play, Check } from 'lucide-react';
+import { X, Scissors, Smartphone, ZoomIn, Type } from 'lucide-react';
 import { fileUrl } from '../lib/fileUrl';
 
 interface ClipTrimmerProps {
   clip: { id: string; title: string; filePath: string; durationSec?: number };
   onClose: () => void;
   onTrimmed: () => void;
+  onExported?: (message: string) => void;
 }
 
-export default function ClipTrimmer({ clip, onClose, onTrimmed }: ClipTrimmerProps) {
+export default function ClipTrimmer({ clip, onClose, onTrimmed, onExported }: ClipTrimmerProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [duration, setDuration] = useState<number>(clip.durationSec || 10);
   const [startSec, setStartSec] = useState<number>(0);
   const [endSec, setEndSec] = useState<number>(clip.durationSec || 10);
   const [trimming, setTrimming] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // HypeReel (9:16) export state
+  const [hypeMode, setHypeMode] = useState<'center' | 'blur'>('center');
+  const [hypeCaption, setHypeCaption] = useState('');
+  const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
     if (videoRef.current) {
@@ -71,9 +76,39 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed }: ClipTrimmerPro
     }
   };
 
+  const handleSaveHypeReel = async () => {
+    setExporting(true);
+    setError(null);
+    try {
+      const res = await window.electronAPI?.exportHypereel?.({
+        inputPath: clip.filePath,
+        startSec,
+        endSec,
+        mode: hypeMode,
+        caption: hypeCaption.trim() || undefined
+      });
+      if (res?.ok && res?.outputPath) {
+        const entry = await window.electronAPI?.saveClip?.({
+          filePath: res.outputPath,
+          title: `${clip.title || 'Clip'} (HypeReel)`,
+          durationSec: Math.round(Number(selectedDuration)),
+          source: 'hypereel'
+        });
+        if (onExported) onExported('HypeReel exported to your clips!');
+        else onTrimmed();
+        onClose();
+      } else {
+        throw new Error(res?.message || 'HypeReel export failed');
+      }
+    } catch (err: any) {
+      setError(err?.message || 'Failed to export HypeReel');
+      setExporting(false);
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-      <div className="bg-sheet border border-line rounded-2xl w-full max-w-2xl overflow-hidden shadow-2xl flex flex-col">
+      <div className="bg-sheet border border-line rounded-2xl w-full max-w-2xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between px-6 py-4 border-b border-line">
           <div className="flex items-center gap-2">
             <h2 className="display text-xl">Trim clip</h2>
@@ -93,6 +128,56 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed }: ClipTrimmerPro
               controls
               className="w-full h-full object-contain"
             />
+          </div>
+
+          <div className="space-y-4 bg-well p-4 rounded-xl border border-line">
+            <div className="flex items-center gap-2">
+              <Smartphone size={15} className="text-cyan-300" />
+              <h3 className="text-sm font-semibold">HypeReel (9:16)</h3>
+              <span className="text-2xs text-dim">1080×1920 vertical export</span>
+            </div>
+
+            <div>
+              <p className="text-2xs text-dim mb-1.5">Framing</p>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setHypeMode('center')}
+                  className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold border transition-colors ${hypeMode === 'center' ? 'bg-iris text-white border-iris' : 'bg-surface border-line text-soft hover:text-white'}`}
+                >
+                  <ZoomIn size={13} /> Action Center Zoom
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setHypeMode('blur')}
+                  className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold border transition-colors ${hypeMode === 'blur' ? 'bg-iris text-white border-iris' : 'bg-surface border-line text-soft hover:text-white'}`}
+                >
+                  <Smartphone size={13} /> Blurred Backdrop
+                </button>
+              </div>
+            </div>
+
+            <label className="block text-xs text-soft">
+              <span className="flex items-center gap-1.5"><Type size={12} /> Caption text <span className="text-dim font-normal">(optional)</span></span>
+              <input
+                type="text"
+                value={hypeCaption}
+                maxLength={120}
+                onChange={e => setHypeCaption(e.target.value)}
+                placeholder="e.g. INSANE CLUTCH"
+                className="mt-1.5 w-full rounded-lg border border-line bg-deep p-2 text-sm text-white placeholder:text-dim"
+              />
+            </label>
+
+            <button
+              type="button"
+              onClick={handleSaveHypeReel}
+              disabled={exporting || trimming}
+              className="w-full rounded-xl bg-ice px-4 py-2.5 text-xs font-bold text-ink hover:bg-white transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+            >
+              {exporting ? 'Exporting HypeReel…' : 'Export HypeReel (9:16)'}
+            </button>
+            <p className="text-2xs text-dim text-center">Exports the selected range to a new 9:16 clip in your library.</p>
           </div>
 
           <div className="space-y-4 bg-well p-4 rounded-xl border border-line">
@@ -141,7 +226,7 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed }: ClipTrimmerPro
           </button>
           <button
             onClick={handleSaveTrim}
-            disabled={trimming}
+            disabled={trimming || exporting}
             className="px-5 py-2.5 bg-ice hover:bg-white text-ink rounded-xl text-xs font-semibold transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
           >
             {trimming ? 'Saving…' : 'Save as a new clip'}

@@ -53,7 +53,13 @@ export default function WelcomeScreen({ onGetStarted, onSignedIn }: { onGetStart
             <button onClick={() => handleOAuth('discord')} className="btn-ice h-14 text-base">Continue with Discord</button>
             <button onClick={() => handleOAuth('google')} className="btn-glass h-14 text-base">Continue with Google</button>
             <button onClick={() => setShowEmail(true)} className="btn-glass h-14 text-base">Continue with email</button>
-            <button onClick={onGetStarted} className="mt-4 text-sm font-medium text-chalk/85 hover:text-chalk">Skip and record as a guest</button>
+            <button onClick={onGetStarted} className="btn-glass mt-4 h-14 text-base border-cyan-500/40 text-cyan-200">
+              Try Early Access <span className="text-chalk/70 font-medium">(No Account Needed)</span>
+            </button>
+            <p className="mt-1 text-center text-2xs text-dim">
+              Record, instant replay, Auto-Clips, trimming and HypeReel exports work right away — your clips stay on this PC.
+            </p>
+            <button onClick={onGetStarted} className="text-sm font-medium text-chalk/60 hover:text-chalk">Skip and record as a guest</button>
           </div>
         )}
       </main>

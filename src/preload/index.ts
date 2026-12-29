@@ -9,6 +9,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getClipThumbnail: (filePath: string) => ipcRenderer.invoke('clip:thumbnail', filePath),
   detectGame: () => ipcRenderer.invoke('game:detect'),
   trimClip: (data: { inputPath: string; startSec: number; endSec: number }) => ipcRenderer.invoke('clip:trim', data),
+  exportHypereel: (data: { inputPath: string; startSec?: number; endSec?: number; mode?: 'center' | 'blur'; caption?: string }) => ipcRenderer.invoke('clip:hypereel', data),
+  resolveAutoClip: (id: string, keep: boolean) => ipcRenderer.invoke('library:resolve-auto', { id, keep }),
   getSources: () => ipcRenderer.invoke('get-sources'),
   setCaptureSource: (sourceId: string) => ipcRenderer.send('capture:set-source', sourceId),
   getClipsLocation: () => ipcRenderer.invoke('clips:get-location'),
@@ -65,7 +67,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     return () => ipcRenderer.removeListener('hotkey:save-replay', handler);
   },
   notifyReplaySaved: (seconds: number) => ipcRenderer.send('replay:saved-toast', seconds),
-  showReadyToClip: (data: { game?: string; thumbnail?: string; bufferSeconds?: number }) => ipcRenderer.send('overlay:ready-to-clip', data),
+  showReadyToClip: (data: { game?: string; thumbnail?: string; icon?: string; bufferSeconds?: number }) => ipcRenderer.send('overlay:ready-to-clip', data),
   startOAuth: (url: string) => ipcRenderer.invoke('auth:start-oauth', url),
   quitApp: () => ipcRenderer.send('app:quit'),
   uninstallApp: () => ipcRenderer.invoke('app:uninstall'),

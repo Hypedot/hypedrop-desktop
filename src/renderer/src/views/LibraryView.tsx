@@ -1,13 +1,15 @@
 import React from 'react';
 import { Download, Search } from 'lucide-react';
 import ClipCard from '../components/ClipCard';
+import AutoClipTray from '../components/AutoClipTray';
 
 const FILTERS = [{ id: 'all', label: 'All' }, { id: 'favorites', label: 'Favorites' }, { id: 'published', label: 'Published' }] as const;
 
 export default function LibraryView({ ctx }: { ctx: any }) {
   const {
     librarySearch, setLibrarySearch, libraryFilter, setLibraryFilter, librarySort, setLibrarySort,
-    libraryVisibleClips, libraryData, handleImport, clipActions, setActiveView
+    libraryVisibleClips, libraryData, handleImport, clipActions, setActiveView,
+    autoClips, keepAutoClip, discardAutoClip
   } = ctx;
   const { clips, storageUsedMb } = libraryData;
   const used = storageUsedMb >= 1024 ? `${(storageUsedMb / 1024).toFixed(1)} GB` : `${storageUsedMb} MB`;
@@ -21,6 +23,10 @@ export default function LibraryView({ ctx }: { ctx: any }) {
           <p className="mt-2 text-sm text-soft">{clips.length} {clips.length === 1 ? 'clip' : 'clips'}, {used} on this PC</p>
         </div>
         <button onClick={handleImport} className="btn-glass"><Download size={16} /> Import a video</button>
+      </div>
+
+      <div className="mb-8">
+        <AutoClipTray clips={autoClips} onKeep={keepAutoClip} onDiscard={discardAutoClip} />
       </div>
 
       <div className="mb-8 mt-8 flex flex-wrap items-center gap-3">

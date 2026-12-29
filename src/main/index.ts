@@ -199,6 +199,9 @@ function createOverlayWindow() {
       backgroundColor: '#00000000',
       hasShadow: false,
       frame: false,
+      // No native frame chrome or rounded-corner mask: only the capsule drawn by the page renders.
+      thickFrame: false,
+      roundedCorners: false,
       alwaysOnTop: true,
       skipTaskbar: true,
       focusable: false,
@@ -218,10 +221,13 @@ function createOverlayWindow() {
 
     void overlayWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(`
     <style>
-      /* The window is exactly the size of the pill: no margins, no padding and no scrollbars. */
-      html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
-      body {
+      /* The window is exactly the size of the pill: no margins, no padding and no scrollbars. The
+         root stays fully transparent so only the rounded capsule below ever paints pixels. */
+      html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: transparent !important; }
+      body { display: flex; align-items: center; justify-content: center; }
+      .pill {
         box-sizing: border-box;
+        width: 100%; height: 100%;
         background: rgba(12, 14, 18, 0.88);
         border: 1px solid rgba(255, 255, 255, 0.14);
         border-radius: 999px;
@@ -230,7 +236,6 @@ function createOverlayWindow() {
         display: flex;
         align-items: center;
         justify-content: center;
-        height: 100vh;
         font-size: 14px;
         gap: 8px;
         user-select: none;
@@ -239,10 +244,12 @@ function createOverlayWindow() {
       .dot { display: block; flex: none; width: 8px; height: 8px; background: #FF4D5E; border-radius: 50%; animation: pulse 1.5s infinite; }
       @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.3; } 100% { opacity: 1; } }
     </style>
+    <div class="pill">
     <img class="logo" src="data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect rx='14' width='64' height='64' fill='%2306121b'/%3E%3Ccircle cx='32' cy='32' r='20' fill='none' stroke='%2306b6d4' stroke-width='7'/%3E%3Ccircle cx='32' cy='32' r='7' fill='%2310b981'/%3E%3C/svg%3E" />
     <div class="dot"></div>
     <div id="timer">00:00</div>
     <div>[${hotkeys.record}]</div>
+    </div>
     <script>
       let seconds = 0;
       setInterval(() => {
@@ -322,7 +329,7 @@ function closeReadyToast() {
  * A click-through, always-on-top toast that appears for a moment when a game or capture target is
  * detected, showing the user's own hotkeys and the detected game's thumbnail and title.
  */
-function createReadyToastWindow(payload: { game?: string; thumbnail?: string; bufferSeconds?: number }) {
+function createReadyToastWindow(payload: { game?: string; thumbnail?: string; icon?: string; bufferSeconds?: number }) {
   try {
     if (readyToastWindow && !readyToastWindow.isDestroyed()) readyToastWindow.close();
     const card = new BrowserWindow({
@@ -330,6 +337,8 @@ function createReadyToastWindow(payload: { game?: string; thumbnail?: string; bu
       height: 268,
       transparent: true,
       frame: false,
+      thickFrame: false,
+      roundedCorners: false,
       alwaysOnTop: true,
       skipTaskbar: true,
       focusable: false,
@@ -341,10 +350,10 @@ function createReadyToastWindow(payload: { game?: string; thumbnail?: string; bu
     });
     readyToastWindow = card;
 
-    const display = screen.getPrimaryDisplay();
-    const { width } = display.workAreaSize;
-    // Sits under the recording indicator (which lives at y=20 with a 48px height).
-    card.setPosition(Math.floor(width / 2 - 190), 78);
+    // Top-left corner of the display the user is actually on, clear of the centered recording pill.
+    const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+    const { x, y } = display.workArea;
+    card.setPosition(x + 24, y + 24);
     card.setIgnoreMouseEvents(true);
     card.setAlwaysOnTop(true, 'screen-saver');
     card.once('ready-to-show', () => { if (!card.isDestroyed()) card.showInactive(); });
@@ -352,6 +361,7 @@ function createReadyToastWindow(payload: { game?: string; thumbnail?: string; bu
     const html = readyToastPage({
       game: payload.game,
       thumbnail: payload.thumbnail,
+      icon: payload.icon,
       bufferSeconds: payload.bufferSeconds,
       hotkeys,
       holdMs: READY_TOAST_MS - 600
@@ -893,6 +903,8 @@ function createWindow() {
           backgroundColor: '#00000000',
           hasShadow: false,
           frame: false,
+          thickFrame: false,
+          roundedCorners: false,
           alwaysOnTop: true,
           skipTaskbar: true,
           focusable: false,
@@ -911,10 +923,13 @@ function createWindow() {
 
         void overlayWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(`
         <style>
-          /* The window is exactly the size of the pill: no margins, no padding and no scrollbars. */
-          html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
-          body {
+          /* The window is exactly the size of the pill: no margins, no padding and no scrollbars. The
+             root stays fully transparent so only the rounded capsule below ever paints pixels. */
+          html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: transparent !important; }
+          body { display: flex; align-items: center; justify-content: center; }
+          .pill {
             box-sizing: border-box;
+            width: 100%; height: 100%;
             background: rgba(12, 14, 18, 0.92);
             border: 1px solid rgba(255, 255, 255, 0.14);
             border-radius: 999px;
@@ -923,7 +938,6 @@ function createWindow() {
             display: flex;
             align-items: center;
             justify-content: center;
-            height: 100vh;
             font-size: 14px;
             font-weight: 600;
             gap: 8px;
@@ -931,7 +945,7 @@ function createWindow() {
           }
           .badge { color: #EAEEFF; }
         </style>
-        <div><span class="badge">Last ${seconds} seconds saved</span></div>
+        <div class="pill"><span class="badge">Last ${seconds} seconds saved</span></div>
         `)}`).catch(err => console.error('[Main] Failed to load replay overlay:', err));
 
         toastTimeout = setTimeout(() => {
@@ -964,7 +978,7 @@ function createWindow() {
     });
 
     // The renderer tells us a game/capture target just came up, along with its thumbnail.
-    ipcMain.on('overlay:ready-to-clip', (_e, payload: { game?: string; thumbnail?: string; bufferSeconds?: number }) => {
+    ipcMain.on('overlay:ready-to-clip', (_e, payload: { game?: string; thumbnail?: string; icon?: string; bufferSeconds?: number }) => {
       // Never draw over an active livestream.
       if (isLive) return;
       createReadyToastWindow(payload || {});

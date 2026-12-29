@@ -4,7 +4,7 @@ import { today } from './progression';
 const db = supabase as any;
 
 export type BoardRange = 'today' | 'week' | 'all';
-export type BoardRow = { place: number; user_id: string; username: string; level: number; quests: number; xp: number; is_me: boolean };
+export type BoardRow = { place: number; user_id: string; username: string; level: number; quests: number; xp: number; is_me: boolean; is_beta_tester?: boolean };
 export type HighlightRange = 'day' | 'week' | 'month';
 export type Highlight = { clip_id: string; title: string; creator: string; video_url: string; created_at: string; hypes: number; hyped_by_me: boolean };
 

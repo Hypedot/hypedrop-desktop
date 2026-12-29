@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { LevelMedal } from './Medal';
+import BetaBadge from './BetaBadge';
 import { Segmented } from './Controls';
 import { loadBoard, type BoardRange, type BoardRow } from '../lib/board';
 
@@ -38,7 +39,7 @@ export default function Leaderboard({ signedIn, finished, onSignIn }: { signedIn
               <span aria-hidden className={`board-bar absolute inset-y-0 left-0 ${row.is_me ? 'bg-white/10' : 'bg-surface'}`} style={{ width: `${(row.xp / top) * 100}%` }} />
               <span className={`numerals relative w-10 text-2xl ${row.place <= 3 ? 'text-amber-300' : row.is_me ? 'text-chalk' : 'text-dim'}`}>{row.place}</span>
               <span className="relative h-10 w-10 flex-shrink-0"><LevelMedal level={row.level} /></span>
-              <span className="relative min-w-0 flex-1 truncate text-[15px] font-semibold">{row.username}{row.is_me && <span className="ml-2 font-medium text-soft">You</span>}</span>
+              <span className="relative min-w-0 flex-1 truncate text-[15px] font-semibold">{row.username}{row.is_beta_tester && <BetaBadge className="ml-2" />}{row.is_me && <span className="ml-2 font-medium text-soft">You</span>}</span>
               <span className="relative hidden text-sm text-soft sm:inline">{row.quests} {Number(row.quests) === 1 ? 'quest' : 'quests'}</span>
               <span className="numerals relative w-24 text-right text-2xl">{Number(row.xp).toLocaleString()}<span className="ml-1 text-xs tracking-normal text-soft">XP</span></span>
             </li>

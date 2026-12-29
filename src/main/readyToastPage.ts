@@ -7,6 +7,8 @@
 export type ReadyToastOptions = {
   game?: string;
   thumbnail?: string;
+  /** Windows executable icon (data URL) for the detected game, when its path was available. */
+  icon?: string;
   bufferSeconds?: number;
   hotkeys: { record: string; replay: string };
   /** How long the card stays before it starts fading out, in milliseconds. */
@@ -30,7 +32,7 @@ const keycaps = (accelerator: string) => accelerator
 // thumbnail fallback. It is defined in-repo, so no third-party artwork is involved.
 const MARK = "data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect rx='14' width='64' height='64' fill='%2306121b'/%3E%3Ccircle cx='32' cy='32' r='20' fill='none' stroke='%2306b6d4' stroke-width='7'/%3E%3Ccircle cx='32' cy='32' r='7' fill='%2310b981'/%3E%3C/svg%3E";
 
-export const readyToastPage = ({ game, thumbnail, bufferSeconds, hotkeys, holdMs }: ReadyToastOptions) => {
+export const readyToastPage = ({ game, thumbnail, icon, bufferSeconds, hotkeys, holdMs }: ReadyToastOptions) => {
   const seconds = bufferSeconds && bufferSeconds > 0 ? Math.round(bufferSeconds) : 30;
 
   const rows: { keys: string; label: string }[] = [];
@@ -42,7 +44,13 @@ export const readyToastPage = ({ game, thumbnail, bufferSeconds, hotkeys, holdMs
     .join('');
 
   const title = escapeHtml(game && game !== 'Desktop' ? game : 'Your game');
-  const thumb = thumbnail ? escapeHtml(thumbnail) : MARK;
+  // The game square prefers the executable icon, then the window thumbnail, and finally a styled
+  // initial badge so it can never render blank.
+  const art = icon || thumbnail || '';
+  const initial = (game && game !== 'Desktop' ? game : 'H').trim().charAt(0).toUpperCase() || 'H';
+  const thumbMarkup = art
+    ? `<img class="thumb" src="${escapeHtml(art)}" alt="" />`
+    : `<div class="thumb badge" aria-hidden="true">${escapeHtml(initial)}</div>`;
 
   return `<!doctype html>
 <style>
@@ -80,6 +88,13 @@ export const readyToastPage = ({ game, thumbnail, bufferSeconds, hotkeys, holdMs
   .rlabel { font-size: 12px; color: #C7D2EA; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .gamebar { margin-top: auto; display: flex; align-items: center; gap: 10px; padding-top: 12px; }
   .thumb { display: block; width: 38px; height: 38px; border-radius: 10px; object-fit: cover; border: 1px solid rgba(255, 255, 255, .12); background: rgba(255, 255, 255, .05); }
+  .thumb.badge {
+    display: flex; align-items: center; justify-content: center;
+    font: 800 18px 'Segoe UI', system-ui, sans-serif; color: #EAF0FF;
+    background: linear-gradient(150deg, #1E2A52, #0E1631 70%);
+    border-color: rgba(120, 146, 245, .35);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1);
+  }
   .gname { margin: 0; font-size: 12px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .gsub { margin: 1px 0 0; font-size: 10px; color: #8FA0C4; }
 </style>
@@ -92,7 +107,7 @@ export const readyToastPage = ({ game, thumbnail, bufferSeconds, hotkeys, holdMs
   <p class="sub">${title} is detected — your hotkeys are armed.</p>
   <div class="rows">${rowMarkup}</div>
   <div class="gamebar">
-    <img class="thumb" src="${thumb}" alt="" />
+    ${thumbMarkup}
     <div>
       <p class="gname">${title}</p>
       <p class="gsub">Capture target detected</p>

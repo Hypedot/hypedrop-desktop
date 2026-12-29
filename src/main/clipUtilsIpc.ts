@@ -5,6 +5,7 @@ import os from 'os';
 import { createHash } from 'crypto';
 import ffmpeg from 'fluent-ffmpeg';
 import ffmpegPath from 'ffmpeg-static';
+import { encodeWithFallback } from './encoding';
 
 const IGNORED_WINDOW_TITLES = [
   'rzmonitorforegroundwindow',
@@ -17,6 +18,17 @@ const IGNORED_WINDOW_TITLES = [
   'default ime',
   'hypedrop'
 ];
+
+/** Windows shell icon for the detected game's executable, as a data URL for the ready-to-clip card. */
+async function fileIconDataUrl(filePath?: string | null) {
+  if (!filePath || typeof filePath !== 'string') return null;
+  try {
+    const image = await app.getFileIcon(filePath);
+    return image.isEmpty() ? null : image.toDataURL();
+  } catch {
+    return null;
+  }
+}
 
 export function registerClipUtilsIpc() {
   ipcMain.handle('game:detect', async () => {
@@ -54,6 +66,7 @@ $process=Get-Process -Id $ownerId -ErrorAction SilentlyContinue
 @{
   title=$sb.ToString()
   processName=if($process){$process.ProcessName}else{'unknown'}
+  processPath=if($process -and $process.Path){$process.Path}else{$null}
   width=$rect.Right-$rect.Left
   height=$rect.Bottom-$rect.Top
   screenWidth=[ForegroundWindowHelper]::GetSystemMetrics(0)
@@ -61,7 +74,7 @@ $process=Get-Process -Id $ownerId -ErrorAction SilentlyContinue
 } | ConvertTo-Json -Compress
 `;
         const encodedScript = Buffer.from(script, 'utf16le').toString('base64');
-        execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', encodedScript], { windowsHide: true, timeout: 2500 }, (err: any, stdout: string) => {
+        execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', encodedScript], { windowsHide: true, timeout: 2500 }, async (err: any, stdout: string) => {
           if (err || !stdout?.trim()) {
             resolve({ detected: false, game: 'Desktop', keywords: [] });
             return;
@@ -96,7 +109,9 @@ $process=Get-Process -Id $ownerId -ErrorAction SilentlyContinue
               resolve({
                 detected: true,
                 game: foregroundGame,
-                keywords: [title.toLowerCase(), processName]
+                keywords: [title.toLowerCase(), processName],
+                processPath: foreground.processPath || null,
+                icon: await fileIconDataUrl(foreground.processPath)
               });
               return;
             }
@@ -248,6 +263,103 @@ $process=Get-Process -Id $ownerId -ErrorAction SilentlyContinue
       console.warn('[Main] Exact trim failed; falling back to a keyframe cut:', encodeError);
       fs.rmSync(outputPath, { force: true });
       return await runTrim(false);
+    }
+  });
+
+  /**
+   * One-tap HypeReel (9:16) export: reframes a clip to 1080x1920 either by zoom-cropping the
+   * center ("Action Center Zoom") or by filling the frame with a blurred copy of itself
+   * ("Blurred Backdrop"), with an optional caption burned in via drawtext.
+   */
+  ipcMain.handle('clip:hypereel', async (_e, { inputPath, startSec, endSec, mode, caption }: {
+    inputPath: string;
+    startSec?: number;
+    endSec?: number;
+    mode?: 'center' | 'blur';
+    caption?: string;
+  }) => {
+    if (typeof inputPath !== 'string' || !fs.existsSync(inputPath)) {
+      throw new Error('The source clip is missing.');
+    }
+    const dir = path.dirname(inputPath);
+    const ext = path.extname(inputPath);
+    const base = path.basename(inputPath, ext).replace(/-hypereel$/i, '');
+    const outputPath = join(dir, `${base}-hypereel.mp4`);
+    const ffmpegBinary = ffmpegPath ? ffmpegPath.replace('app.asar', 'app.asar.unpacked') : undefined;
+    if (ffmpegBinary) ffmpeg.setFfmpegPath(ffmpegBinary);
+
+    const trim: string[] = [];
+    const start = Number(startSec);
+    const end = Number(endSec);
+    if (Number.isFinite(start) && start > 0.05) trim.push('-ss', start.toFixed(3));
+    if (Number.isFinite(end) && Number.isFinite(start) && end - start > 0.1) {
+      trim.push('-t', (end - start).toFixed(3));
+    }
+
+    // drawtext option escaping: filtergraph separators and quote characters must be escaped.
+    const escapeDrawtext = (value: string) => value
+      .replace(/\\/g, '\\\\')
+      .replace(/'/g, "\\'")
+      .replace(/:/g, '\\:')
+      .replace(/,/g, '\\,')
+      .replace(/\[/g, '\\[')
+      .replace(/\]/g, '\\]')
+      .replace(/%/g, '\\%')
+      .replace(/;/g, '\\;');
+
+    const captionText = typeof caption === 'string' ? caption.trim().slice(0, 120) : '';
+    const drawtextFor = (withCaption: boolean) => (withCaption && captionText)
+      ? `drawtext=fontfile='C\\:/Windows/Fonts/arial.ttf':text='${escapeDrawtext(captionText)}':fontsize=72:fontcolor=white:borderw=4:bordercolor=black@0.65:x=(w-text_w)/2:y=h-180`
+      : '';
+
+    const useBlur = mode === 'blur';
+    const encode = (withCaption: boolean) => {
+      const drawtext = drawtextFor(withCaption);
+      const blurFilter =
+        '[0:v]split=2[bg][fg];' +
+        '[bg]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=20:2[bgb];' +
+        '[fg]scale=1080:1920:force_original_aspect_ratio=decrease[fgs];' +
+        `[bgb][fgs]overlay=(W-w)/2:(H-h)/2${drawtext ? ',' + drawtext : ''}[v]`;
+      const centerFilter =
+        `scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920${drawtext ? ',' + drawtext : ''}`;
+      return encodeWithFallback({
+        inputPath,
+        outputPath,
+        quality: { encoder: 'gpu', height: 1920, fps: 30, bitrateKbps: 12000 },
+        beforeVideo: useBlur
+          ? [...trim, '-filter_complex', blurFilter, '-map', '[v]', '-map', '0:a?']
+          : [...trim, '-vf', centerFilter],
+        afterVideo: [
+          '-b:v', '12000k',
+          '-maxrate', '14000k',
+          '-bufsize', '24000k',
+          '-c:a', 'aac',
+          '-b:a', '160k',
+          '-movflags', '+faststart'
+        ]
+      });
+    };
+
+    try {
+      if (captionText) {
+        try {
+          await encode(true);
+        } catch (captionError) {
+          // A missing font or unsupported drawtext must not lose the export: retry clean.
+          console.warn('[Main] HypeReel caption failed, exporting without it:', captionError);
+          fs.rmSync(outputPath, { force: true });
+          await encode(false);
+        }
+      } else {
+        await encode(true);
+      }
+      if (!fs.existsSync(outputPath) || fs.statSync(outputPath).size === 0) {
+        throw new Error('The HypeReel export produced an empty file.');
+      }
+      return { ok: true, outputPath };
+    } catch (err: any) {
+      fs.rmSync(outputPath, { force: true });
+      throw new Error(err?.message || 'HypeReel export failed.');
     }
   });
 }

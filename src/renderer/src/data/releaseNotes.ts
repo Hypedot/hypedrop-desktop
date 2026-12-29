@@ -7,6 +7,20 @@ export type ReleaseNote = {
 
 export const releaseNotes: ReleaseNote[] = [
   {
+    version: 'v1.7.0',
+    date: 'December 2026',
+    title: 'Auto-Clips, HypeReel, Early Access & Bug Bounty',
+    highlights: [
+      'Auto-Clips: optional audio spike detection listens for loud reactions while your replay buffer is active and saves them automatically as Auto-Clips with a review tray to Keep or Discard after each session',
+      'One-Tap HypeReel (9:16): export any clip as a vertical 1080x1920 video with Action Center Zoom or Blurred Backdrop framing and an optional burned-in caption',
+      'Early Access guest mode: try HypeDrop Studio with no account — capture, instant replay, Auto-Clips, trimming, HypeReel exports and public HypeDrop LIVE streams all work instantly, and your clips stay on this PC',
+      'Invite-only BETA TESTER keys: redeem an HD-BETA code in Settings to unlock the BETA TESTER tag across your profile, clips, chat and the leaderboard',
+      'Verified bug bounty: report bugs in-app with automatic version, OS, GPU and encoder diagnostics, and earn Hype Points when moderators verify your report',
+      'New Rewards Shop items: Founding Bug Hunter badge, HypeDrop VIP name glow, 7-Day and 30-Day HypeDrop PRO Passes, and a Featured Clip Spotlight',
+      'The "Ready to clip" overlay now sits in the top-left corner of your display, shows the real game icon, and the recording pill renders with zero rectangular edges'
+    ]
+  },
+  {
     version: 'v1.6.8',
     date: 'December 2026',
     title: 'Ready to Clip, Progression & Flexible Clips',

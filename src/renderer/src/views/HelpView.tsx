@@ -1,8 +1,8 @@
 import React from 'react';
-import { ExternalLink } from 'lucide-react';
+import { Bug, ExternalLink } from 'lucide-react';
 
 export default function HelpView({ ctx }: { ctx: any }) {
-  const { latestRelease, appVersion, hotkeys, isPro, setShowProModal, quickRepair, diagnosticReport, setSuccessBanner } = ctx;
+  const { latestRelease, appVersion, hotkeys, isPro, setShowProModal, quickRepair, diagnosticReport, setSuccessBanner, openBugReport } = ctx;
   const questions = [
     ['Which keys do I press?', `${hotkeys.record} starts and stops a recording. ${hotkeys.replay} saves the instant replay. You can change both in Settings, under Keybinds.`],
     ['The picture is black or flickers', 'Choose the exact game window or display as the source, then start again.'],
@@ -46,6 +46,9 @@ export default function HelpView({ ctx }: { ctx: any }) {
               className="btn-glass"
             >
               Copy report
+            </button>
+            <button onClick={openBugReport} className="btn-glass flex items-center justify-center gap-2">
+              <Bug size={15} /> Report a Bug
             </button>
           </div>
         </div>

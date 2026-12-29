@@ -365,7 +365,7 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
     };
   });
 
-  ipcMain.handle('library:save-clip', async (_, { filePath, title, durationSec, source, temporary }) => {
+  ipcMain.handle('library:save-clip', async (_, { filePath, title, durationSec, source, temporary, pendingReview }) => {
     const id = Date.now().toString();
     const destPath = join(getClipsDir(), `${id}.mp4`);
     await fs.promises.copyFile(filePath, destPath);
@@ -378,7 +378,8 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
       createdAt: new Date().toISOString(),
       publishedUrl: null,
       favorite: false,
-      source // 'capture' | 'replay' | 'import'
+      source, // 'capture' | 'replay' | 'auto' | 'import' | 'live' | 'hypereel'
+      ...(pendingReview ? { pendingReview: true } : {})
     };
     const library = getLibrary();
     library.push(entry);
@@ -409,6 +410,31 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
       library.splice(index, 1);
       saveLibrary(library);
     }
+    return getLibrary();
+  });
+
+  /**
+   * Session Auto-Clips review: `keep` promotes a pending auto-clip into the permanent library,
+   * anything else deletes the file and removes the entry.
+   */
+  ipcMain.handle('library:resolve-auto', async (_, { id, keep }: { id: string; keep: boolean }) => {
+    const library = getLibrary();
+    const index = library.findIndex((c: any) => c.id === id);
+    if (index === -1) return getLibrary();
+    if (keep) {
+      library[index].pendingReview = false;
+      library[index].keptAt = new Date().toISOString();
+      saveLibrary(library);
+      return getLibrary();
+    }
+    const clip = library[index];
+    try {
+      fs.rmSync(clip.filePath, { force: true });
+    } catch {
+      throw new Error('This clip is still open in a player. Close it and try again.');
+    }
+    library.splice(index, 1);
+    saveLibrary(library);
     return getLibrary();
   });
 

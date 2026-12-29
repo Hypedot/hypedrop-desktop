@@ -1,6 +1,7 @@
 import React from 'react';
 import { Palette } from 'lucide-react';
 import ClipCard from '../components/ClipCard';
+import BetaBadge from '../components/BetaBadge';
 
 const TABS = ['Overview', 'Published Clips', 'Stats & Badges'] as const;
 
@@ -39,6 +40,7 @@ export default function ProfileView({ ctx }: { ctx: any }) {
             <p className="mt-2 flex flex-wrap items-center gap-3 text-sm text-soft">
               {isPro && <span className="font-semibold text-amber-300">{proPassTimeLeft ? `Pro pass, ${proPassTimeLeft}` : 'Pro'}</span>}
               {isModerator && <span className="font-semibold text-cyan-300">Moderator</span>}
+              {profileProgress.isBetaTester && <BetaBadge />}
               <span>{formData.discordHandle || 'No Discord name yet'}</span>
             </p>
           </div>
@@ -91,6 +93,12 @@ export default function ProfileView({ ctx }: { ctx: any }) {
               <p className="mt-1 text-sm text-soft">{item.completed ? 'Earned' : item.target}</p>
             </li>
           ))}
+          {profileProgress.isBetaTester && (
+            <li className="rounded-2xl p-6 bg-violet-500/10 border border-violet-500/30">
+              <h2 className="display text-xl text-violet-300 flex items-center gap-2">BETA TESTER <BetaBadge /></h2>
+              <p className="mt-1 text-sm text-soft">Invite-only early access member. Thank you for testing HypeDrop Studio.</p>
+            </li>
+          )}
           <li className="sr-only">{badges.length} badges earned</li>
         </ul>
       )}

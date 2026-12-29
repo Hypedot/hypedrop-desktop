@@ -1,7 +1,8 @@
 import React from 'react';
-import { Square } from 'lucide-react';
+import { Square, Zap } from 'lucide-react';
 import CaptureFrame from '../components/CaptureFrame';
 import ClipCard, { clipLength } from '../components/ClipCard';
+import AutoClipTray from '../components/AutoClipTray';
 import { Segmented, Switch } from '../components/Controls';
 
 const LENGTHS = [
@@ -17,7 +18,9 @@ export default function CaptureView({ ctx }: { ctx: any }) {
     statusMessage, isRecording, recordingElapsed, isPro, setShowProModal, hotkeys,
     previewStream, sources, selectedSource, chooseSource, refreshCaptureSources, detectedGame, toggleRecording,
     captureQuality, selectCaptureQuality, replayEnabled, setReplayEnabled, replayDurationSec, setReplayDurationSec,
-    replayBufferedSec, saveReplayBuffer, filteredClips, clipActions, setActiveView
+    replayBufferedSec, saveReplayBuffer, filteredClips, clipActions, setActiveView,
+    autoClipsEnabled, setAutoClipsEnabled, autoClipsSensitivity, setAutoClipsSensitivity, autoClips,
+    keepAutoClip, discardAutoClip
   } = ctx;
 
   const held = Math.min(replayBufferedSec, replayDurationSec);
@@ -67,6 +70,25 @@ export default function CaptureView({ ctx }: { ctx: any }) {
               <span className="text-sm font-medium">Instant replay</span>
               <Switch checked={replayEnabled} onChange={setReplayEnabled} label="Instant replay" />
             </div>
+            {replayEnabled && (
+              <div className="space-y-3 rounded-xl border border-line bg-well/60 p-3">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="flex items-center gap-1.5 text-sm font-medium"><Zap size={14} className="text-amber-300" /> Auto-Clips</span>
+                  <Switch checked={!!autoClipsEnabled} onChange={setAutoClipsEnabled} label="Auto-Clips" />
+                </div>
+                {autoClipsEnabled && (
+                  <label className="block text-xs text-soft">
+                    <span className="flex justify-between"><span>Sensitivity</span><span className="text-cyan-300 font-bold">{autoClipsSensitivity}%</span></span>
+                    <input
+                      type="range" min={0} max={100} value={autoClipsSensitivity}
+                      onChange={event => setAutoClipsSensitivity(Number(event.target.value))}
+                      className="mt-1 w-full accent-[#5C78F0] cursor-pointer" aria-label="Auto-Clip sensitivity"
+                    />
+                  </label>
+                )}
+                <p className="text-2xs text-dim">Saves a clip when the audio spikes. Kept for review in your Library.</p>
+              </div>
+            )}
             <Segmented
               label="Replay length" options={LENGTHS} value={replayDurationSec} isPro={isPro}
               onChange={seconds => (seconds >= 120 && !isPro ? setShowProModal(true) : setReplayDurationSec(seconds))}
@@ -93,6 +115,8 @@ export default function CaptureView({ ctx }: { ctx: any }) {
           </div>
         </div>
       </div>
+
+      <AutoClipTray clips={autoClips} onKeep={keepAutoClip} onDiscard={discardAutoClip} />
 
       {filteredClips.length > 0 && (
         <section className="mt-12">

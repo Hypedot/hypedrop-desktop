@@ -187,4 +187,7 @@ export async function claimQuestReward(quest: QuestProgress) {
 export async function redeemReward(rewardId: string) {
   const result = await db.rpc('redeem_reward', { p_reward_id: rewardId });
   if (result.error) throw result.error;
+  // The RPC reports business failures in its payload instead of raising.
+  const payload = Array.isArray(result.data) ? result.data[0] : result.data;
+  if (payload && payload.ok === false) throw new Error(payload.message || 'Could not redeem that reward.');
 }

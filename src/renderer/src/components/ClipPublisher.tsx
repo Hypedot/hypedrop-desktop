@@ -1,6 +1,7 @@
 import React from 'react';
 import { Copy, Scissors, UploadCloud, X } from 'lucide-react';
 import { fileUrl } from '../lib/fileUrl';
+import BetaBadge from './BetaBadge';
 
 type Form = { title: string; discordHandle: string; region: string; mode: string; category: string; webhookUrl: string };
 
@@ -13,11 +14,12 @@ type Props = {
   onTrim: () => void;
   onCopyLink: (url: string) => void;
   onClose: () => void;
+  betaTester?: boolean;
 };
 
 const field = 'w-full rounded-lg border border-line bg-well p-2 text-sm text-white';
 
-export default function ClipPublisher({ video, form, onChange, publishing, onPublish, onTrim, onCopyLink, onClose }: Props) {
+export default function ClipPublisher({ video, form, onChange, publishing, onPublish, onTrim, onCopyLink, onClose, betaTester }: Props) {
   const select = (label: string, key: 'region' | 'mode', options: string[]) => (
     <label className="text-xs text-soft">
       {label}
@@ -30,7 +32,7 @@ export default function ClipPublisher({ video, form, onChange, publishing, onPub
   return (
     <section className="glass mb-14 p-7">
       <div className="mb-4 flex items-center justify-between">
-        <h1 className="display text-2xl">{video.publishedUrl ? 'Published' : 'Publish your clip'}</h1>
+        <h1 className="display text-2xl flex items-center gap-2">{video.publishedUrl ? 'Published' : 'Publish your clip'}{betaTester && <BetaBadge />}</h1>
         <button onClick={onClose} aria-label="Close preview" className="rounded-lg p-1.5 text-soft hover:bg-surface hover:text-white">
           <X size={16} />
         </button>

@@ -15,6 +15,7 @@ export type ProfileProgress = {
   chatFlair: string | null;
   nameAuraEnabled: boolean;
   nameAuraColor: string;
+  isBetaTester: boolean;
 };
 
 const emptyProfileProgress = (): ProfileProgress => ({
@@ -29,7 +30,8 @@ const emptyProfileProgress = (): ProfileProgress => ({
   activeBadge: null,
   chatFlair: null,
   nameAuraEnabled: false,
-  nameAuraColor: '#06B6D4'
+  nameAuraColor: '#06B6D4',
+  isBetaTester: false
 });
 
 export const getProfileProgress = (): ProfileProgress => {
@@ -53,7 +55,7 @@ async function fetchProgress(userId?: string): Promise<ProfileProgress | null> {
   const fallback = getProfileProgress();
   if (!userId) return fallback;
   try {
-    const { data, error } = await db.from('profiles').select('xp,level,hype_points,name_color,name_glow,name_font,is_pro,pro_expires_at,active_badge,chat_flair,name_aura_enabled,name_aura_color').eq('id', userId).maybeSingle();
+    const { data, error } = await db.from('profiles').select('xp,level,hype_points,name_color,name_glow,name_font,is_pro,pro_expires_at,active_badge,chat_flair,name_aura_enabled,name_aura_color,is_beta_tester').eq('id', userId).maybeSingle();
     if (error) throw error;
     if (!data) return fallback;
     const xp = Number(data.xp ?? fallback.xp ?? 0);
@@ -70,7 +72,8 @@ async function fetchProgress(userId?: string): Promise<ProfileProgress | null> {
       activeBadge: data.active_badge || null,
       chatFlair: data.chat_flair || null,
       nameAuraEnabled: data.name_aura_enabled ?? fallback.nameAuraEnabled ?? !!data.name_glow,
-      nameAuraColor: data.name_aura_color || fallback.nameAuraColor || data.name_color || '#06B6D4'
+      nameAuraColor: data.name_aura_color || fallback.nameAuraColor || data.name_color || '#06B6D4',
+      isBetaTester: !!data.is_beta_tester
     };
     saveProfileProgress(progress);
     return progress;

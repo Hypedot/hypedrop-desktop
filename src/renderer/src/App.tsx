@@ -95,6 +95,10 @@ import WatchPartyTheater from "./components/WatchPartyTheater";
 import ClipPublisher from "./components/ClipPublisher";
 import UpdatePill from "./components/UpdatePill";
 import HotkeyField from "./components/HotkeyField";
+import BetaBadge from "./components/BetaBadge";
+import BetaKeyRedeem from "./components/BetaKeyRedeem";
+import BugTriage from "./components/BugTriage";
+import ReportBugModal from "./components/ReportBugModal";
 import { fileUrl } from "./lib/fileUrl";
 import { captureDesktop } from "./lib/desktopCapture";
 import { openCaptureFile } from "./lib/captureFile";
@@ -171,8 +175,10 @@ declare global {
       quitApp: () => void;
       uninstallApp: () => Promise<{ success: boolean; message?: string }>;
       detectGame?: () => Promise<any>;
-      showReadyToClip?: (data: { game?: string; thumbnail?: string; bufferSeconds?: number }) => void;
+      showReadyToClip?: (data: { game?: string; thumbnail?: string; icon?: string; bufferSeconds?: number }) => void;
       trimClip?: (data: { inputPath: string; startSec: number; endSec: number }) => Promise<any>;
+      exportHypereel?: (data: { inputPath: string; startSec?: number; endSec?: number; mode?: 'center' | 'blur'; caption?: string }) => Promise<any>;
+      resolveAutoClip?: (id: string, keep: boolean) => Promise<any>;
       onAuthCallback?: (callback: (url: string) => void) => () => void;
       startOAuth?: (url: string) => Promise<any>;
       openExternal?: (url: string) => void;
@@ -199,14 +205,16 @@ type SettingsTab =
   | 'storage'
   | 'publishing'
   | 'overlay'
-  | 'updates';
+  | 'updates'
+  | 'bugtriage';
 
 const settingsGroups: { category: string; items: { id: SettingsTab; label: string }[] }[] = [
   {
     category: 'Account',
     items: [
       { id: 'profile', label: 'Profile & Plan' },
-      { id: 'integrations', label: 'Discord & Web Hub' }
+      { id: 'integrations', label: 'Discord & Web Hub' },
+      { id: 'bugtriage', label: 'Bug Triage' }
     ]
   },
   {
@@ -325,7 +333,7 @@ export default function App() {
     const defaults: ProfileProgress = {
       xp: 0, level: 1, hypePoints: 0, nameColor: '#06B6D4', nameGlow: false, nameFont: 'Inter',
       isPro: false, proExpiresAt: null, activeBadge: null, chatFlair: null,
-      nameAuraEnabled: false, nameAuraColor: '#06B6D4'
+      nameAuraEnabled: false, nameAuraColor: '#06B6D4', isBetaTester: false
     };
     try {
       return { ...defaults, ...JSON.parse(localStorage.getItem('hd_profile_progress') || '{}') };
@@ -372,6 +380,7 @@ export default function App() {
   const [profileAccent, setProfileAccent] = useState(() => localStorage.getItem('hd_profile_accent') || '#06B6D4');
   const [hotkeys, setHotkeys] = useState<Hotkeys>({ record: 'F8', replay: 'F9', taken: [] });
   const [lawsModalOpen, setLawsModalOpen] = useState(false);
+  const [showBugReport, setShowBugReport] = useState(false);
   const [checklistCollapsed, setChecklistCollapsed] = useState(false);
   const [chatCollapsed, setChatCollapsed] = useState(false);
   const [aspectMode, setAspectMode] = useState<'16:9' | '9:16'>('16:9');
@@ -430,6 +439,12 @@ export default function App() {
   const [replayEnabled, setReplayEnabled] = useState(false);
   const [replayDurationSec, setReplayDurationSec] = useState<number>(30);
   const [replayBufferedSec, setReplayBufferedSec] = useState(0);
+  // Auto-Clips: audio spike detection that saves the replay buffer on its own.
+  const [autoClipsEnabled, setAutoClipsEnabledState] = useState<boolean>(() => localStorage.getItem('hd_auto_clips') !== 'false');
+  const [autoClipsSensitivity, setAutoClipsSensitivityState] = useState<number>(() => {
+    const saved = Number(localStorage.getItem('hd_auto_clips_sensitivity'));
+    return Number.isFinite(saved) && saved >= 0 && saved <= 100 ? saved : 60;
+  });
 
   const [showWelcome, setShowWelcome] = useState<boolean>(() => {
     return !localStorage.getItem('hypedrop_seen_welcome') && !localStorage.getItem('hd_guest');
@@ -482,6 +497,12 @@ export default function App() {
   const rollingChunksRef = useRef<Blob[]>([]);
   const replayEnabledRef = useRef(false);
   const replayDurationSecRef = useRef<number>(30);
+  const autoClipsEnabledRef = useRef(autoClipsEnabled);
+  const autoClipsSensitivityRef = useRef(autoClipsSensitivity);
+  const autoClipTimerRef = useRef<number | null>(null);
+  const autoClipDetachRef = useRef<(() => void) | null>(null);
+  const autoClipLoudStreakRef = useRef(0);
+  const lastAutoClipAtRef = useRef(0);
   // Last detected-game flag, so the "Ready to clip" card only fires on the false -> true edge.
   const prevDetectedRef = useRef(false);
   const isRecordingRef = useRef(false);
@@ -936,7 +957,7 @@ export default function App() {
             thumbnail = match?.thumbnail;
           } catch {}
           if (alive) {
-            window.electronAPI?.showReadyToClip?.({ game: res.game, thumbnail, bufferSeconds: replayDurationSecRef.current });
+            window.electronAPI?.showReadyToClip?.({ game: res.game, thumbnail, icon: res.icon, bufferSeconds: replayDurationSecRef.current });
           }
         }
         prevDetectedRef.current = nowDetected;
@@ -947,6 +968,22 @@ export default function App() {
     void check();
     return () => { alive = false; clearInterval(gameInterval); };
   }, []);
+
+  function setAutoClipsEnabled(value: boolean) {
+    setAutoClipsEnabledState(value);
+    localStorage.setItem('hd_auto_clips', String(value));
+  }
+
+  function setAutoClipsSensitivity(value: number) {
+    const clamped = Math.max(0, Math.min(100, Math.round(value)));
+    setAutoClipsSensitivityState(clamped);
+    localStorage.setItem('hd_auto_clips_sensitivity', String(clamped));
+  }
+
+  useEffect(() => {
+    autoClipsEnabledRef.current = autoClipsEnabled;
+    autoClipsSensitivityRef.current = autoClipsSensitivity;
+  }, [autoClipsEnabled, autoClipsSensitivity]);
 
   useEffect(() => {
     replayEnabledRef.current = replayEnabled;
@@ -1371,7 +1408,10 @@ export default function App() {
   }
 
   async function handleClaimQuest(quest: QuestProgress) {
-    if (!session?.user?.id) return;
+    if (!session?.user?.id) {
+      requireAccount('Quest rewards');
+      return;
+    }
     setQuestAction(`quest:${quest.id}`);
     setErrorBanner(null);
     try {
@@ -1387,7 +1427,10 @@ export default function App() {
   }
 
   async function handleRedeemReward(reward: RewardItem) {
-    if (!session?.user?.id) return;
+    if (!session?.user?.id) {
+      requireAccount('The rewards shop');
+      return;
+    }
     setQuestAction(`reward:${reward.id}`);
     setErrorBanner(null);
     try {
@@ -1424,9 +1467,8 @@ export default function App() {
 
   async function startBroadcast() {
     if (!session || isGuest) {
-      setErrorBanner('Please sign in to go live.');
       setShowProModal(false);
-      openSignIn();
+      requireAccount('Going live on HypeDrop LIVE');
       return;
     }
     if (isBroadcasting || isStartingStream) return;
@@ -1886,6 +1928,7 @@ export default function App() {
         name_aura_color: profileProgress.nameAuraColor,
         active_badge: profileProgress.activeBadge,
         chat_flair: profileProgress.chatFlair,
+        beta_tester: profileProgress.isBetaTester,
         text,
         timestamp: Date.now()
       };
@@ -1957,6 +2000,7 @@ export default function App() {
               {message.active_badge && (
                 <span className="ml-1 text-2xs" title={String(message.active_badge)}>{message.active_badge}</span>
               )}
+              {message.beta_tester && <BetaBadge className="ml-1 align-middle" />}
               {Number(message.level || 1) > 1 && (
                 <span className="ml-1.5 px-1.5 py-px rounded bg-amber-500/15 text-2xs font-bold text-amber-300">LVL {message.level}</span>
               )}
@@ -2098,6 +2142,7 @@ export default function App() {
       }
       const mixer = createLiveMixer(stream, mic, audioSettings);
       replayAudioMixerRef.current = mixer;
+      attachAutoClipMonitor(mixer);
       headerChunkRef.current = null;
       rollingChunksRef.current = [];
       setReplayBufferedSec(0);
@@ -2152,8 +2197,64 @@ export default function App() {
     }
   }
 
+  /**
+   * Watches the mixed mic + desktop audio for sudden loud bursts. Two loud samples in a row
+   * (~240 ms) count as a spike; a 35-second cooldown keeps Auto-Clips from flooding the library.
+   */
+  function attachAutoClipMonitor(mixer: ReturnType<typeof createLiveMixer>) {
+    detachAutoClipMonitor();
+    const audioTracks = mixer.stream.getAudioTracks();
+    if (!audioTracks.length) return;
+    try {
+      const source = mixer.context.createMediaStreamSource(new MediaStream(audioTracks));
+      const analyser = mixer.context.createAnalyser();
+      analyser.fftSize = 2048;
+      source.connect(analyser);
+      const samples = new Uint8Array(analyser.fftSize);
+      autoClipTimerRef.current = window.setInterval(() => {
+        if (!autoClipsEnabledRef.current || isRecordingRef.current || !replayRecorderRef.current) {
+          autoClipLoudStreakRef.current = 0;
+          return;
+        }
+        analyser.getByteTimeDomainData(samples);
+        let sum = 0;
+        for (let i = 0; i < samples.length; i++) {
+          const value = (samples[i] - 128) / 128;
+          sum += value * value;
+        }
+        const rms = Math.sqrt(sum / samples.length);
+        // Sensitivity 100 catches quiet reactions (~0.08 RMS); 0 needs a real shout (~0.5 RMS).
+        const threshold = 0.5 - (autoClipsSensitivityRef.current / 100) * 0.42;
+        autoClipLoudStreakRef.current = rms > threshold ? autoClipLoudStreakRef.current + 1 : 0;
+        const cooledDown = Date.now() - lastAutoClipAtRef.current > 35000;
+        const enoughBuffered = rollingChunksRef.current.length >= 5;
+        if (autoClipLoudStreakRef.current >= 2 && cooledDown && enoughBuffered) {
+          autoClipLoudStreakRef.current = 0;
+          lastAutoClipAtRef.current = Date.now();
+          void latestRef.current.saveReplayBuffer(true);
+        }
+      }, 120);
+      autoClipDetachRef.current = () => {
+        try { source.disconnect(); analyser.disconnect(); } catch {}
+      };
+    } catch (err) {
+      console.warn('[Auto-Clips] Audio monitor unavailable:', err);
+    }
+  }
+
+  function detachAutoClipMonitor() {
+    if (autoClipTimerRef.current !== null) {
+      window.clearInterval(autoClipTimerRef.current);
+      autoClipTimerRef.current = null;
+    }
+    autoClipDetachRef.current?.();
+    autoClipDetachRef.current = null;
+    autoClipLoudStreakRef.current = 0;
+  }
+
   function stopReplayBuffer() {
     replayRunRef.current++;
+    detachAutoClipMonitor();
     if (replayRecorderRef.current && replayRecorderRef.current.state !== "inactive") {
       try {
         replayRecorderRef.current.stop();
@@ -2172,8 +2273,9 @@ export default function App() {
     setReplayBufferedSec(0);
   }
 
-  async function saveReplayBuffer() {
+  async function saveReplayBuffer(auto = false) {
     if (!clippingActive) return;
+    if (auto && !autoClipsEnabledRef.current) return;
     if (!replayEnabledRef.current) return;
     if (isRecordingRef.current || isSavingReplayRef.current) return;
     if (!headerChunkRef.current || rollingChunksRef.current.length === 0) {
@@ -2223,19 +2325,28 @@ export default function App() {
 
       const libraryEntry = await window.electronAPI.saveClip({
         filePath: compressed.path,
-        title: `Replay ${new Date().toLocaleTimeString()}`,
+        title: `${auto ? 'Auto-Clip' : 'Replay'} ${new Date().toLocaleTimeString()}`,
         durationSec: Math.round(duration),
-        source: 'replay',
-        temporary: true
+        source: auto ? 'auto' : 'replay',
+        temporary: true,
+        pendingReview: auto
       });
-      trackQuestProgress('clip_saved');
-      progression.track('clips');
-      progression.track('replays');
-      openInPublisher({ path: libraryEntry.filePath, size: compressed.size, libraryId: libraryEntry.id }, libraryEntry.title);
-      setStatusMessage("READY TO PREVIEW & PUBLISH");
-      refreshLibrary();
-      setActiveView('capture');
-      void awardXp(25);
+      if (auto) {
+        // Non-intrusive: a small pill plus a quiet banner, and the clip waits in the review tray
+        // instead of opening the publisher.
+        setSuccessBanner('Auto-Clip saved — review it under Session Auto-Clips in your Library.');
+        setTimeout(() => setSuccessBanner(null), 4000);
+        refreshLibrary();
+      } else {
+        trackQuestProgress('clip_saved');
+        progression.track('clips');
+        progression.track('replays');
+        openInPublisher({ path: libraryEntry.filePath, size: compressed.size, libraryId: libraryEntry.id }, libraryEntry.title);
+        setStatusMessage("READY TO PREVIEW & PUBLISH");
+        refreshLibrary();
+        setActiveView('capture');
+        void awardXp(25);
+      }
     } catch (err: any) {
       setErrorBanner("Error saving replay: " + truncateError(err));
       setStatusMessage("");
@@ -2441,8 +2552,17 @@ export default function App() {
     }
   }
 
+  /** Account-only actions show a clean sign-in prompt; local clips are never touched. */
+  function requireAccount(action: string) {
+    if (session?.user) return true;
+    setErrorBanner(`${action} needs an account. Sign in or create one — your local clips stay right where they are.`);
+    openSignIn();
+    return false;
+  }
+
   async function handlePublish() {
     if (!compressedVideo || isPublishing) return;
+    if (!requireAccount('Publishing clips')) return;
     if (!formData.title.trim()) {
       setErrorBanner('Give the clip a title before publishing.');
       return;
@@ -2484,6 +2604,23 @@ export default function App() {
     }
   }
 
+  async function resolveAutoClip(id: string, keep: boolean) {
+    try {
+      await window.electronAPI.resolveAutoClip?.(id, keep);
+      await refreshLibrary();
+      if (keep) {
+        trackQuestProgress('clip_saved');
+        progression.track('clips');
+        setSuccessBanner('Auto-Clip kept in your library.');
+      } else {
+        setSuccessBanner('Auto-Clip discarded.');
+      }
+      setTimeout(() => setSuccessBanner(null), 3000);
+    } catch (err: any) {
+      setErrorBanner(truncateError(err));
+    }
+  }
+
   async function toggleFavorite(id: string) {
     const starred = libraryData.clips.find(clip => clip.id === id)?.favorite;
     await window.electronAPI.toggleFavorite(id);
@@ -2503,7 +2640,11 @@ export default function App() {
     }
   }
 
+  // Auto-Clips waiting for review stay out of the normal grids until kept.
+  const autoClips = libraryData.clips.filter((clip: any) => clip.source === 'auto' && clip.pendingReview);
+
   const filteredClips = libraryData.clips.filter(clip => {
+    if (clip.pendingReview) return false;
     if (libraryFilter === 'favorites') return clip.favorite;
     if (libraryFilter === 'published') return !!clip.publishedUrl;
     if (libraryFilter === 'drafts') return !clip.publishedUrl;
@@ -2515,6 +2656,7 @@ export default function App() {
 
   const libraryVisibleClips = libraryData.clips
     .filter(clip => {
+      if (clip.pendingReview) return false;
       if (libraryFilter === 'favorites' && !clip.favorite) return false;
       if (libraryFilter === 'published' && !clip.publishedUrl) return false;
       if (libraryFilter === 'drafts' && clip.publishedUrl) return false;
@@ -2574,6 +2716,27 @@ export default function App() {
     };
   }
 
+  /** Everything a moderator needs to reproduce a report, attached automatically. */
+  function bugDiagnostics() {
+    return {
+      ...diagnosticReport(),
+      os: `${navigator.platform} · ${navigator.userAgent}`,
+      gpu: detectedGpus,
+      encoder: qualitySettings.encoder || 'auto',
+      gpuEncoder: qualitySettings.gpu || 'auto',
+      fps: clipFps,
+      bitrateKbps: qualitySettings.bitrateKbps,
+      autoClips: autoClipsEnabled,
+      isGuest,
+      reportedAt: new Date().toISOString()
+    };
+  }
+
+  function openBugReport() {
+    if (!requireAccount('Bug reports')) return;
+    setShowBugReport(true);
+  }
+
   const updateProps = {
     state: updateState,
     version: updateVersion,
@@ -2592,18 +2755,21 @@ export default function App() {
     onDownloadInstaller: () => window.electronAPI?.openExternal?.('https://github.com/Hypedot/hypedrop-desktop/releases/latest')
   };
 
+  // Bug Triage is moderator-only: it never appears in the nav or in search for anyone else.
+  const accountSettingsItems = settingsItems.filter(item => item.id !== 'bugtriage' || isModerator);
   const normalizedSettingsSearch = settingsSearch.trim().toLowerCase();
   const filteredSettingsGroups = settingsGroups
     .map(group => ({
       ...group,
       items: group.items.filter(item =>
-        !normalizedSettingsSearch ||
-        `${group.category} ${item.label}`.toLowerCase().includes(normalizedSettingsSearch)
+        (item.id !== 'bugtriage' || isModerator) &&
+        (!normalizedSettingsSearch ||
+        `${group.category} ${item.label}`.toLowerCase().includes(normalizedSettingsSearch))
       )
     }))
     .filter(group => group.items.length > 0);
   const visibleSettingsTabs: SettingsTab[] = normalizedSettingsSearch
-    ? settingsItems
+    ? accountSettingsItems
         .filter(item => `${item.category} ${item.label}`.toLowerCase().includes(normalizedSettingsSearch))
         .map(item => item.id)
     : [settingsTab];
@@ -2612,7 +2778,7 @@ export default function App() {
     setSettingsSearch(value);
     const query = value.trim().toLowerCase();
     if (!query) return;
-    const match = settingsItems.find(item =>
+    const match = accountSettingsItems.find(item =>
       `${item.category} ${item.label}`.toLowerCase().includes(query)
     );
     if (match) setSettingsTab(match.id);
@@ -2680,6 +2846,7 @@ export default function App() {
               </button>
             )}
             {isModerator && <span className="px-2 py-1 rounded border border-amber-500/40 bg-amber-500/20 text-amber-400 text-2xs font-bold">MOD</span>}
+            {profileProgress.isBetaTester && <BetaBadge />}
             <button
               onClick={session ? handleSignOut : openSignIn}
               className="px-3 py-1.5 rounded-lg bg-raised hover:bg-lift text-xs font-semibold text-white"
@@ -2687,6 +2854,13 @@ export default function App() {
               {session ? 'Sign Out' : 'Sign In'}
             </button>
             {session?.user && <UsernameEditor userId={session.user.id} username={liveUsername} />}
+            <div className="w-full">
+              <BetaKeyRedeem
+                signedIn={!!session?.user}
+                onSignIn={openSignIn}
+                onRedeemed={() => { setSuccessBanner('Beta key redeemed — BETA TESTER unlocked!'); setTimeout(() => setSuccessBanner(null), 3000); void refreshAccountProgress(); }}
+              />
+            </div>
             <div className="w-full pt-3 border-t border-line grid grid-cols-2 gap-3">
               <div className="text-xs text-soft">
                 <span className="font-bold text-cyan-300">LVL {profileProgress.level}</span>
@@ -2739,6 +2913,10 @@ export default function App() {
             </div>
           </div>
         );
+      case 'bugtriage':
+        return isModerator
+          ? settingsCard('Bug Triage', 'Review reported bugs and award Hype Points for verified reports.', <BugTriage />)
+          : settingsCard('Bug Triage', 'Moderator only.', <p className="text-sm text-dim">This area is only visible to moderators.</p>);
       case 'integrations':
         return settingsCard(
           'Discord & Web Hub',
@@ -2912,6 +3090,46 @@ export default function App() {
                 </button>
               ))}
             </div>
+            {autoClipsEnabled && replayEnabled && (
+              <div className="space-y-3 pt-3 border-t border-line">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-xs font-semibold text-white">Auto-Clips (Audio Spike Detection)</p>
+                    <p className="text-2xs text-dim">Saves a replay when the audio spikes. 35s cooldown, review in the Library.</p>
+                  </div>
+                  <label className="relative inline-flex items-center cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={autoClipsEnabled}
+                      onChange={e => setAutoClipsEnabled(e.target.checked)}
+                      className="sr-only peer"
+                    />
+                    <div className="w-11 h-6 bg-raised rounded-full peer peer-checked:bg-iris after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full"></div>
+                  </label>
+                </div>
+                {autoClipsEnabled && (
+                  <div>
+                    <div className="flex items-center justify-between text-2xs">
+                      <span className="text-soft">Sensitivity</span>
+                      <span className="text-cyan-300 font-bold">{autoClipsSensitivity}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={autoClipsSensitivity}
+                      onChange={e => setAutoClipsSensitivity(Number(e.target.value))}
+                      className="mt-1 w-full accent-[#5C78F0] cursor-pointer"
+                      aria-label="Auto-Clip sensitivity"
+                    />
+                    <p className="mt-1 text-2xs text-dim">Higher catches quieter reactions; lower needs a bigger spike.</p>
+                  </div>
+                )}
+                {autoClips.length > 0 && (
+                  <p className="text-2xs text-amber-300">{autoClips.length} auto-{autoClips.length === 1 ? 'clip' : 'clips'} waiting for review in the Library.</p>
+                )}
+              </div>
+            )}
             <div className="flex items-center justify-between pt-3 border-t border-line">
               <div>
                 <p className="text-xs font-semibold text-white">Automatic Game Capture</p>
@@ -3178,6 +3396,7 @@ export default function App() {
                   setTimeout(() => setSuccessBanner(null), 2500);
                 }}
                 onClose={() => setCompressedVideo(null)}
+                betaTester={profileProgress.isBetaTester}
               />
             )}
             <HubViews ctx={{
@@ -3187,6 +3406,9 @@ export default function App() {
               openInPublisher, hotkeys, latestRelease: releaseNotes[0], statusMessage, errorBanner, setErrorBanner, successBanner, setSuccessBanner,
               setTrimmingClip, captureQuality, selectCaptureQuality, toggleRecording, toggleFavorite, deleteClip,
               saveReplayBuffer, replayEnabled, setReplayEnabled, replayDurationSec, setReplayDurationSec, replayBufferedSec,
+              autoClipsEnabled, setAutoClipsEnabled, autoClipsSensitivity, setAutoClipsSensitivity, autoClips,
+              keepAutoClip: (id: string) => void resolveAutoClip(id, true),
+              discardAutoClip: (id: string) => void resolveAutoClip(id, false),
               filteredClips, libraryVisibleClips, libraryData, libraryFilter, setLibraryFilter,
               librarySearch, setLibrarySearch, librarySort, setLibrarySort, handleImport,
               liveTab, setLiveTab, streamMode, setStreamMode,
@@ -3196,7 +3418,7 @@ export default function App() {
               profileProgress, liveUsername, formData, setSettingsTab,
               profileTab, setProfileTab, profileAccent, setProfileAccent, proPassTimeLeft, nameAuraStyle,
               appVersion, quickRepair, diagnosticReport, activitySnapshot, totalCaptureSeconds, formatDuration,
-              setShowProModal, openSignIn, career: progression.career
+              setShowProModal, openSignIn, career: progression.career, openBugReport
             }} />
             {activeView === 'creator' && creatorProfile && (
               <CreatorProfile
@@ -3253,6 +3475,14 @@ export default function App() {
             <button onClick={() => { setErrorBanner(null); setSuccessBanner(null); }} aria-label="Dismiss"><X size={14} /></button>
           </div>
         )}
+        {showBugReport && session?.user && (
+          <ReportBugModal
+            userId={session.user.id}
+            diagnostics={bugDiagnostics()}
+            onClose={() => setShowBugReport(false)}
+            onSignIn={openSignIn}
+          />
+        )}
         {trimmingClip && (
           <ClipTrimmer
             clip={trimmingClip}
@@ -3262,6 +3492,13 @@ export default function App() {
               progression.track('trims');
               refreshLibrary();
               setSuccessBanner('Clip trimmed successfully!');
+              setTimeout(() => setSuccessBanner(null), 3000);
+            }}
+            onExported={message => {
+              trackQuestProgress('clip_saved');
+              progression.track('clips');
+              refreshLibrary();
+              setSuccessBanner(message);
               setTimeout(() => setSuccessBanner(null), 3000);
             }}
           />
