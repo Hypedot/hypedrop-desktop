@@ -32,6 +32,29 @@ GRANT SELECT ON public.profiles, public.quests, public.rewards_catalog,
               public.user_quests, public.user_rewards
   TO anon, authenticated;
 
+-- Cosmetic columns stay user-writable even where table-level UPDATE was never
+-- granted. Privileged columns are still protected by the trigger below.
+DO $$
+DECLARE
+  col text;
+BEGIN
+  IF to_regclass('public.profiles') IS NULL THEN
+    RETURN;
+  END IF;
+  FOREACH col IN ARRAY ARRAY[
+    'name_color', 'name_glow', 'name_font',
+    'name_aura_enabled', 'name_aura_color',
+    'active_badge', 'chat_flair', 'active_icon'
+  ] LOOP
+    IF EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'profiles' AND column_name = col
+    ) THEN
+      EXECUTE format('GRANT UPDATE (%I) ON public.profiles TO authenticated', col);
+    END IF;
+  END LOOP;
+END $$;
+
 -- RLS backstop: even if these tables have RLS enabled without a read policy,
 -- catalogs stay publicly readable and per-user rows stay owner-readable so
 -- clients never 403. Policy DDL is wrapped in to_regclass checks because

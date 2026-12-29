@@ -752,7 +752,7 @@ function createWindow() {
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = true;
 
-  // Not silent, so Windows shows the installer's progress window; it relaunches HypeDrop when done.
+  // Silent NSIS install: no progress window, and Windows relaunches HypeDrop Studio when done.
   const installUpdate = () => {
     if (isQuittingForUpdate || isRecording || isLive || hasActiveLiveFfmpeg()) return;
     // Unpackaged builds have no app-update.yml, so there is nothing to install. Stay silent: a red
@@ -763,7 +763,7 @@ function createWindow() {
     app.releaseSingleInstanceLock();
     // The installer starts the new version itself. Starting the app here as well would open the old one
     // while its files are being replaced.
-    autoUpdater.quitAndInstall(false, true);
+    autoUpdater.quitAndInstall(true, true);
     setTimeout(() => app.exit(0), 3000);
   };
 

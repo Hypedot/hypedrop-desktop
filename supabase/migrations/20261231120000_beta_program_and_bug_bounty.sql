@@ -156,17 +156,19 @@ CREATE INDEX IF NOT EXISTS bug_reports_status ON public.bug_reports (status, cre
 
 ALTER TABLE public.bug_reports ENABLE ROW LEVEL SECURITY;
 
--- Users see only their own reports; moderators see everything.
+-- Users see only their own reports; moderators have a separate read policy.
 DROP POLICY IF EXISTS bug_reports_select_own ON public.bug_reports;
 CREATE POLICY bug_reports_select_own ON public.bug_reports
   FOR SELECT
-  USING (
-    auth.uid() = user_id
-    OR EXISTS (SELECT 1 FROM public.moderators m WHERE m.user_id = auth.uid())
-  );
+  USING (auth.uid() = user_id);
 
--- Users file reports as themselves, always 'pending', and never hold more
--- than 5 pending reports at once (the bounty would otherwise be farmable).
+DROP POLICY IF EXISTS bug_reports_select_moderators ON public.bug_reports;
+CREATE POLICY bug_reports_select_moderators ON public.bug_reports
+  FOR SELECT
+  USING (EXISTS (SELECT 1 FROM public.moderators m WHERE m.user_id = auth.uid()));
+
+-- Users file reports as themselves, always 'pending'. The pending-report cap is
+-- enforced by a trigger so the INSERT policy stays non-recursive.
 DROP POLICY IF EXISTS bug_reports_insert_own ON public.bug_reports;
 CREATE POLICY bug_reports_insert_own ON public.bug_reports
   FOR INSERT
@@ -175,9 +177,26 @@ CREATE POLICY bug_reports_insert_own ON public.bug_reports
     AND status = 'pending'
     AND points_awarded = 0
     AND reviewed_by IS NULL
-    AND (SELECT count(*) FROM public.bug_reports r
-         WHERE r.user_id = auth.uid() AND r.status = 'pending') < 5
   );
+
+CREATE OR REPLACE FUNCTION public.bug_reports_enforce_pending_limit()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+BEGIN
+  IF (SELECT count(*) FROM public.bug_reports r
+      WHERE r.user_id = NEW.user_id AND r.status = 'pending') >= 5 THEN
+    RAISE EXCEPTION 'Too many pending bug reports';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS bug_reports_pending_limit ON public.bug_reports;
+CREATE TRIGGER bug_reports_pending_limit
+  BEFORE INSERT ON public.bug_reports
+  FOR EACH ROW EXECUTE FUNCTION public.bug_reports_enforce_pending_limit();
 
 REVOKE UPDATE, DELETE ON public.bug_reports FROM anon, authenticated;
 GRANT SELECT, INSERT ON public.bug_reports TO authenticated;

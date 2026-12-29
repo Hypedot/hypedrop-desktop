@@ -4,20 +4,22 @@ import AnimatedIcon from './AnimatedIcon';
 import { fileUrl } from '../lib/fileUrl';
 
 interface ClipTrimmerProps {
-  clip: { id: string; title: string; filePath: string; durationSec?: number };
+  clip: { id: string; title: string; filePath: string; durationSec?: number; maxSec?: number; startSec?: number; hypeTrim?: boolean };
   onClose: () => void;
   onTrimmed: () => void;
-  onExported?: (message: string) => void;
+  onExported?: (message: string, entry?: any) => void;
 }
 
 export default function ClipTrimmer({ clip, onClose, onTrimmed, onExported }: ClipTrimmerProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const maxSec = clip.maxSec ?? Number.POSITIVE_INFINITY;
+  const initialEnd = Math.min(clip.durationSec || 10, maxSec);
   const [duration, setDuration] = useState<number>(clip.durationSec || 10);
-  const [startSec, setStartSec] = useState<number>(0);
-  const [endSec, setEndSec] = useState<number>(clip.durationSec || 10);
+  const [startSec, setStartSec] = useState<number>(Math.min(clip.startSec || 0, initialEnd));
+  const [endSec, setEndSec] = useState<number>(initialEnd);
   const [trimming, setTrimming] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // HypeReel (9:16) export state
+  // HypeTrim (9:16) export state
   const [hypeMode, setHypeMode] = useState<'center' | 'blur'>('center');
   const [hypeCaption, setHypeCaption] = useState('');
   const [exporting, setExporting] = useState(false);
@@ -25,9 +27,10 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed, onExported }: Cl
   useEffect(() => {
     if (videoRef.current) {
       const handleLoadedMetadata = () => {
-        const d = videoRef.current?.duration || clip.durationSec || 10;
+        const d = Math.min(videoRef.current?.duration || clip.durationSec || 10, maxSec);
         setDuration(d);
-        setEndSec(d);
+        setEndSec(prev => Math.min(prev, d));
+        setStartSec(prev => Math.min(prev, Math.max(0, d - 0.1)));
       };
       videoRef.current.addEventListener('loadedmetadata', handleLoadedMetadata);
       return () => {
@@ -43,7 +46,7 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed, onExported }: Cl
   };
 
   const handleEndChange = (val: number) => {
-    const e = Math.max(startSec + 0.1, Math.min(val, duration));
+    const e = Math.max(startSec + 0.1, Math.min(val, Math.min(duration, maxSec)));
     setEndSec(Number(e.toFixed(1)));
     if (videoRef.current) videoRef.current.currentTime = e;
   };
@@ -77,7 +80,7 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed, onExported }: Cl
     }
   };
 
-  const handleSaveHypeReel = async () => {
+  const handleSaveHypeTrim = async () => {
     setExporting(true);
     setError(null);
     try {
@@ -91,18 +94,18 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed, onExported }: Cl
       if (res?.ok && res?.outputPath) {
         const entry = await window.electronAPI?.saveClip?.({
           filePath: res.outputPath,
-          title: `${clip.title || 'Clip'} (HypeReel)`,
+          title: `${clip.title || 'Clip'} (HypeTrim)`,
           durationSec: Math.round(Number(selectedDuration)),
           source: 'hypereel'
         });
-        if (onExported) onExported('HypeReel exported to your clips!');
+        if (onExported) onExported('HypeTrim exported to your clips!', entry);
         else onTrimmed();
         onClose();
       } else {
-        throw new Error(res?.message || 'HypeReel export failed');
+        throw new Error(res?.message || 'HypeTrim export failed');
       }
     } catch (err: any) {
-      setError(err?.message || 'Failed to export HypeReel');
+      setError(err?.message || 'Failed to export HypeTrim');
       setExporting(false);
     }
   };
@@ -113,7 +116,7 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed, onExported }: Cl
         <div className="flex items-center justify-between px-6 py-4 border-b border-line">
           <div className="flex items-center gap-2">
             <AnimatedIcon icon="scissors" size={20} className="text-cyan-300" />
-            <h2 className="display text-xl">Trim clip</h2>
+            <h2 className="display text-xl">{clip.hypeTrim ? 'HypeTrim' : 'Trim clip'}</h2>
           </div>
           <button onClick={onClose} className="p-1.5 rounded-lg text-dim hover:text-white hover:bg-surface transition-all">
             <X size={20} />
@@ -135,7 +138,7 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed, onExported }: Cl
           <div className="space-y-4 bg-well p-4 rounded-xl border border-line">
             <div className="flex items-center gap-2">
               <Smartphone size={15} className="text-cyan-300" />
-              <h3 className="text-sm font-semibold">HypeReel (9:16)</h3>
+              <h3 className="text-sm font-semibold">HypeTrim (9:16)</h3>
               <span className="text-2xs text-dim">1080×1920 vertical export</span>
             </div>
 
@@ -173,11 +176,11 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed, onExported }: Cl
 
             <button
               type="button"
-              onClick={handleSaveHypeReel}
+              onClick={handleSaveHypeTrim}
               disabled={exporting || trimming}
               className="w-full rounded-xl bg-ice px-4 py-2.5 text-xs font-bold text-ink hover:bg-white transition-all flex items-center justify-center gap-2 disabled:opacity-50"
             >
-              {exporting ? 'Exporting HypeReel…' : <><AnimatedIcon icon="download" size={15} interaction="hover" /> Export HypeReel (9:16)</>}
+              {exporting ? 'Exporting HypeTrim…' : <><AnimatedIcon icon="download" size={15} interaction="hover" /> Export HypeTrim (9:16)</>}
             </button>
             <p className="text-2xs text-dim text-center">Exports the selected range to a new 9:16 clip in your library.</p>
           </div>
@@ -195,7 +198,7 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed, onExported }: Cl
                 <input
                   type="range"
                   min={0}
-                  max={duration}
+                  max={Math.min(duration, maxSec)}
                   step={0.1}
                   value={startSec}
                   onChange={e => handleStartChange(parseFloat(e.target.value))}
@@ -208,7 +211,7 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed, onExported }: Cl
                 <input
                   type="range"
                   min={0}
-                  max={duration}
+                  max={Math.min(duration, maxSec)}
                   step={0.1}
                   value={endSec}
                   onChange={e => handleEndChange(parseFloat(e.target.value))}

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Bug, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 
@@ -69,13 +70,14 @@ export default function ReportBugModal({ onClose, userId, diagnostics, onSignIn 
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/75 backdrop-blur-sm p-6" onClick={onClose}>
+  return createPortal(
+    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/75 backdrop-blur-sm p-6" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties} onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="bug-report-title"
         className="w-full max-w-lg rounded-2xl border border-line bg-sheet p-6 shadow-2xl"
+        style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
         onClick={e => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4">
@@ -146,6 +148,7 @@ export default function ReportBugModal({ onClose, userId, diagnostics, onSignIn 
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

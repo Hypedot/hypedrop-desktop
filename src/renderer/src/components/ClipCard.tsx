@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link2, Scissors, Trash2, UploadCloud } from 'lucide-react';
+import { Link2, Scissors, Smartphone, Trash2, UploadCloud } from 'lucide-react';
 import ClipThumbnail from './ClipThumbnail';
 import AnimatedIcon from './AnimatedIcon';
 
@@ -8,6 +8,7 @@ type Props = {
   onOpen: () => void;
   onFavorite: () => void;
   onTrim: () => void;
+  onHypeTrim?: () => void;
   onDelete: () => void;
   onCopyLink: () => void;
 };
@@ -16,7 +17,7 @@ export const clipLength = (seconds: number) => `${Math.floor((seconds || 0) / 60
 
 const action = 'rounded-lg p-2 text-soft transition-colors hover:bg-raised hover:text-chalk';
 
-export default function ClipCard({ clip, onOpen, onFavorite, onTrim, onDelete, onCopyLink }: Props) {
+export default function ClipCard({ clip, onOpen, onFavorite, onTrim, onHypeTrim, onDelete, onCopyLink }: Props) {
   const title = clip.title || 'Untitled clip';
   return (
     <article className="group min-w-0">
@@ -45,6 +46,7 @@ export default function ClipCard({ clip, onOpen, onFavorite, onTrim, onDelete, o
             ? <button onClick={onCopyLink} title="Copy link" aria-label="Copy link" className={action}><Link2 size={16} /></button>
             : <button onClick={onOpen} title="Preview and publish" aria-label="Preview and publish" className={action}><UploadCloud size={16} /></button>}
           <button onClick={onTrim} title="Trim" aria-label="Trim" className={action}><Scissors size={16} /></button>
+          {onHypeTrim && <button onClick={onHypeTrim} title="HypeTrim 9:16" aria-label="HypeTrim 9:16" className={action}><Smartphone size={16} /></button>}
           <button onClick={onDelete} title="Delete" aria-label="Delete" className={`${action} hover:text-red-300`}><Trash2 size={16} /></button>
         </div>
       </div>

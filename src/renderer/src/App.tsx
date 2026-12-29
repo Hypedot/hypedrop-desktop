@@ -95,6 +95,7 @@ import AudioSettingsPanel from "./components/AudioSettingsPanel";
 import RecordingQualityPanel from "./components/RecordingQualityPanel";
 import WatchPartyTheater from "./components/WatchPartyTheater";
 import ClipPublisher from "./components/ClipPublisher";
+import HypeReelFeed from "./components/HypeReelFeed";
 import UpdatePill from "./components/UpdatePill";
 import HotkeyField from "./components/HotkeyField";
 import BetaBadge from "./components/BetaBadge";
@@ -312,7 +313,7 @@ export default function App() {
   const [showLiveModal, setShowLiveModal] = useState(false);
   const [hasDismissedModal, setHasDismissedModal] = useState(false);
 
-  const [activeView, setActiveView] = useState<'capture' | 'live' | 'discover' | 'library' | 'quests' | 'games' | 'challenges' | 'profile' | 'help' | 'settings' | 'creator'>('discover');
+  const [activeView, setActiveView] = useState<'capture' | 'live' | 'discover' | 'library' | 'quests' | 'games' | 'challenges' | 'profile' | 'help' | 'settings' | 'creator' | 'hypereel'>('discover');
   const [session, setSession] = useState<any>(null);
   const [isModerator, setIsModerator] = useState(false);
   const [sources, setSources] = useState<any[]>([]);
@@ -2553,7 +2554,7 @@ export default function App() {
     }
   }
 
-  function openInPublisher(video: { path: string; size?: number; libraryId?: string; publishedUrl?: string | null }, title: string) {
+  function openInPublisher(video: { path: string; size?: number; libraryId?: string; publishedUrl?: string | null; durationSec?: number; source?: string }, title: string) {
     setCompressedVideo(video);
     setFormData(current => ({ ...current, title }));
   }
@@ -2569,12 +2570,18 @@ export default function App() {
   function clipActions(clip: any) {
     return {
       onOpen: () => {
-        openInPublisher({ path: clip.filePath, size: clip.size || 0, libraryId: clip.id, publishedUrl: clip.publishedUrl }, clip.title);
+        openInPublisher({ path: clip.filePath, size: clip.size || 0, libraryId: clip.id, publishedUrl: clip.publishedUrl, durationSec: clip.durationSec, source: clip.source }, clip.title);
         setActiveView('capture');
         scrollRef.current?.scrollTo(0, 0);
       },
       onFavorite: () => void toggleFavorite(clip.id),
       onTrim: () => setTrimmingClip(clip),
+      onHypeTrim: () => {
+        const maxSec = 60;
+        const duration = Number(clip.durationSec) || 0;
+        const endSec = duration > maxSec ? maxSec : duration;
+        setTrimmingClip({ ...clip, durationSec: endSec, maxSec, startSec: 0, hypeTrim: true });
+      },
       onDelete: () => void deleteClip(clip.id),
       onCopyLink: () => {
         void navigator.clipboard.writeText(clip.publishedUrl);
@@ -2636,7 +2643,7 @@ export default function App() {
     return false;
   }
 
-  async function handlePublish() {
+  async function handlePublish(postToHypeReel = false) {
     if (!compressedVideo || isPublishing) return;
     if (!requireAccount('Publishing clips')) return;
     if (!formData.title.trim()) {
@@ -2649,13 +2656,17 @@ export default function App() {
     setSuccessBanner(null);
     setIsPublishing(true);
     try {
+      const libraryClip = libraryData.clips.find(clip => clip.id === compressedVideo.libraryId);
       const result = await window.electronAPI!.publishClip({
         filePath: compressedVideo.path,
         clipId: compressedVideo.libraryId,
         userId: session?.user?.id,
         accessToken: session?.access_token,
         ...formData,
-        title: formData.title.trim()
+        title: formData.title.trim(),
+        durationSec: compressedVideo.durationSec ?? libraryClip?.durationSec,
+        isHypereel: postToHypeReel,
+        aspectRatio: compressedVideo.source === 'hypereel' ? '9:16' : '16:9'
       });
       setCompressedVideo((current: any) => current?.path === compressedVideo.path ? { ...current, publishedUrl: result.publicUrl } : current);
       setSuccessBanner(result.discord === 'sent' ? "Published to HypeDrop & Discord!" : "Published to HypeDrop!");
@@ -3024,7 +3035,7 @@ export default function App() {
                     const next = { ...profileProgress, nameFont: e.target.value };
                     setProfileProgress(next);
                     saveProfileProgress(next);
-                    void (supabase as any).from('profiles').upsert({ id: session?.user?.id, xp: next.xp, level: next.level, hype_points: next.hypePoints, name_color: next.nameColor, name_glow: next.nameGlow, name_font: next.nameFont }, { onConflict: 'id' });
+                    void (supabase as any).from('profiles').upsert({ id: session?.user?.id, name_font: next.nameFont }, { onConflict: 'id' });
                   }}
                   className="h-8 bg-well border border-line rounded-lg px-2 text-xs"
                 >
@@ -3523,6 +3534,25 @@ export default function App() {
         onReportBug={openBugReport}
       />
       <div className="relative z-10 flex-1 flex flex-col min-w-0">
+        {activeView === 'hypereel' && (
+          <HypeReelFeed
+            session={session}
+            onCreate={() => {
+              const latest = libraryData.clips[0];
+              if (latest?.filePath) {
+                const duration = Number(latest.durationSec) || 0;
+                setTrimmingClip({ ...latest, durationSec: duration > 60 ? 60 : duration, maxSec: 60, startSec: 0, hypeTrim: true });
+                setActiveView('capture');
+                scrollRef.current?.scrollTo(0, 0);
+              } else {
+                setActiveView('library');
+                setLibrarySearch('');
+                setLibraryFilter('all');
+              }
+            }}
+            onClose={() => setActiveView('discover')}
+          />
+        )}
         <div ref={scrollRef} className="scroll-fade flex-1 overflow-y-auto">
           <div ref={pageRef} className="w-full max-w-[1520px] mx-auto px-6 lg:px-8 py-6 min-h-[calc(100vh-56px)] flex flex-col">
             {activeView === 'capture' && compressedVideo && (
@@ -3533,6 +3563,23 @@ export default function App() {
                 onChange={patch => setFormData(current => ({ ...current, ...patch }))}
                 publishing={isPublishing}
                 onPublish={handlePublish}
+                libraryClips={libraryData.clips}
+                onHypeTrim={() => {
+                  const clip = libraryData.clips.find(item => item.id === compressedVideo.libraryId);
+                  if (clip) {
+                    const duration = Number(clip.durationSec) || 0;
+                    setTrimmingClip({ ...clip, durationSec: duration > 60 ? 60 : duration, maxSec: 60, startSec: 0, hypeTrim: true });
+                    setActiveView('capture');
+                  }
+                }}
+                onTrimToSixty={() => {
+                  const clip = libraryData.clips.find(item => item.id === compressedVideo.libraryId);
+                  if (clip) {
+                    const duration = Number(clip.durationSec) || 0;
+                    setTrimmingClip({ ...clip, durationSec: duration > 60 ? 60 : duration, maxSec: 60, startSec: 0, hypeTrim: true });
+                    setActiveView('capture');
+                  }
+                }}
                 onTrim={() => {
                   const clip = libraryData.clips.find(item => item.id === compressedVideo.libraryId);
                   if (clip) setTrimmingClip(clip);
@@ -3641,12 +3688,17 @@ export default function App() {
               setSuccessBanner('Clip trimmed successfully!');
               setTimeout(() => setSuccessBanner(null), 3000);
             }}
-            onExported={message => {
+            onExported={(message, entry) => {
               trackQuestProgress('clip_saved');
               progression.track('clips');
               refreshLibrary();
               setSuccessBanner(message);
               setTimeout(() => setSuccessBanner(null), 3000);
+              if (entry?.filePath) {
+                openInPublisher({ path: entry.filePath, libraryId: entry.id, publishedUrl: entry.publishedUrl, durationSec: entry.durationSec, source: entry.source }, entry.title);
+                setActiveView('capture');
+                scrollRef.current?.scrollTo(0, 0);
+              }
             }}
           />
         )}

@@ -3,13 +3,14 @@ import LevelBadge from './LevelBadge';
 import { motionAllowed } from '../lib/pulse';
 import UseAnimations from 'react-useanimations';
 import animatedSettings from 'react-useanimations/lib/settings';
-import { Bug, Compass, Gamepad2, Gift, HelpCircle, Library, PanelLeftClose, PanelLeftOpen, Radio, Settings, Trophy, UserRound, Video, Zap } from 'lucide-react';
+import { Bug, Clapperboard, Compass, Gamepad2, Gift, HelpCircle, Library, PanelLeftClose, PanelLeftOpen, Radio, Settings, Trophy, UserRound, Video, Zap } from 'lucide-react';
 
 const groups = [
   [
     { id: 'capture', icon: Video, label: 'Recorder' },
     { id: 'live', icon: Radio, label: 'Live' },
-    { id: 'library', icon: Library, label: 'Library' }
+    { id: 'library', icon: Library, label: 'Library' },
+    { id: 'hypereel', icon: Clapperboard, label: 'HypeReel' }
   ],
   [
     { id: 'discover', icon: Compass, label: 'Discover' },

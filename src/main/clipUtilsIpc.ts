@@ -267,7 +267,7 @@ $process=Get-Process -Id $ownerId -ErrorAction SilentlyContinue
   });
 
   /**
-   * One-tap HypeReel (9:16) export: reframes a clip to 1080x1920 either by zoom-cropping the
+   * One-tap HypeTrim (9:16) export: reframes a clip to 1080x1920 either by zoom-cropping the
    * center ("Action Center Zoom") or by filling the frame with a blurred copy of itself
    * ("Blurred Backdrop"), with an optional caption burned in via drawtext.
    */
@@ -346,7 +346,7 @@ $process=Get-Process -Id $ownerId -ErrorAction SilentlyContinue
           await encode(true);
         } catch (captionError) {
           // A missing font or unsupported drawtext must not lose the export: retry clean.
-          console.warn('[Main] HypeReel caption failed, exporting without it:', captionError);
+          console.warn('[Main] HypeTrim caption failed, exporting without it:', captionError);
           fs.rmSync(outputPath, { force: true });
           await encode(false);
         }
@@ -354,12 +354,12 @@ $process=Get-Process -Id $ownerId -ErrorAction SilentlyContinue
         await encode(true);
       }
       if (!fs.existsSync(outputPath) || fs.statSync(outputPath).size === 0) {
-        throw new Error('The HypeReel export produced an empty file.');
+        throw new Error('The HypeTrim export produced an empty file.');
       }
       return { ok: true, outputPath };
     } catch (err: any) {
       fs.rmSync(outputPath, { force: true });
-      throw new Error(err?.message || 'HypeReel export failed.');
+      throw new Error(err?.message || 'HypeTrim export failed.');
     }
   });
 }

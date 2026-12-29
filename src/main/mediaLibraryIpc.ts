@@ -273,7 +273,7 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
     return { path: outputPath, size: fs.statSync(outputPath).size };
   });
 
-  ipcMain.handle('publish-clip', async (_, { filePath, title, discordHandle, region, mode, category, webhookUrl, clipId, userId, accessToken }) => {
+  ipcMain.handle('publish-clip', async (_, { filePath, title, discordHandle, region, mode, category, webhookUrl, clipId, userId, accessToken, durationSec, isHypereel, aspectRatio }) => {
     const fileBuffer = fs.readFileSync(filePath);
     const fileName = `desktop/${Date.now()}.mp4`;
 
@@ -296,7 +296,10 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
       mode,
       category,
       video_url: publicUrl,
-      upvotes: 0
+      upvotes: 0,
+      duration_sec: Number.isFinite(Number(durationSec)) ? Number(durationSec) : null,
+      is_hypereel: !!isHypereel,
+      aspect_ratio: aspectRatio === '9:16' ? '9:16' : '16:9'
     };
     // The database only accepts a clip from its own author, so the row is written with the player's sign-in.
     let insertError: { message: string } | null = null;

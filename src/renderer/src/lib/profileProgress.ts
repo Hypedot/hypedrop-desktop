@@ -92,24 +92,29 @@ async function fetchProgress(userId?: string): Promise<ProfileProgress | null> {
     const xp = Number(data.xp ?? fallback.xp ?? 0);
     const level = Math.max(1, floorLevel(xp), Number(data.level ?? 1));
     const proExpiresAt = data.pro_expires_at || null;
+    const has = (key: string) => Object.prototype.hasOwnProperty.call(data, key);
     const progress: ProfileProgress = {
       xp,
       level,
       hypePoints: Number(data.hype_points ?? fallback.hypePoints ?? 0),
-      nameColor: data.name_color || fallback.nameColor || '#06B6D4',
-      nameGlow: !!data.name_glow,
-      nameFont: data.name_font || fallback.nameFont || 'Inter',
+      nameColor: has('name_color') ? data.name_color || fallback.nameColor || '#06B6D4' : fallback.nameColor || '#06B6D4',
+      nameGlow: has('name_glow') ? !!data.name_glow : fallback.nameGlow,
+      nameFont: has('name_font') ? data.name_font || fallback.nameFont || 'Inter' : fallback.nameFont || 'Inter',
       isPro: !!proExpiresAt && new Date(proExpiresAt).getTime() > Date.now(),
       proExpiresAt,
-      activeBadge: data.active_badge || null,
-      chatFlair: data.chat_flair || null,
-      nameAuraEnabled: data.name_aura_enabled ?? fallback.nameAuraEnabled ?? !!data.name_glow,
-      nameAuraColor: data.name_aura_color || fallback.nameAuraColor || data.name_color || '#06B6D4',
-      isBetaTester: !!data.is_beta_tester,
-      isHeadMod: !!data.is_head_mod,
-      isDeveloper: !!data.is_developer,
-      isModerator: !!data.is_moderator,
-      activeIcon: data.active_icon || null
+      activeBadge: has('active_badge') ? data.active_badge || null : fallback.activeBadge,
+      chatFlair: has('chat_flair') ? data.chat_flair || null : fallback.chatFlair,
+      nameAuraEnabled: has('name_aura_enabled')
+        ? data.name_aura_enabled ?? fallback.nameAuraEnabled ?? !!data.name_glow
+        : fallback.nameAuraEnabled ?? (has('name_glow') ? !!data.name_glow : false),
+      nameAuraColor: has('name_aura_color')
+        ? data.name_aura_color || fallback.nameAuraColor || data.name_color || '#06B6D4'
+        : fallback.nameAuraColor || '#06B6D4',
+      isBetaTester: has('is_beta_tester') ? !!data.is_beta_tester : fallback.isBetaTester,
+      isHeadMod: has('is_head_mod') ? !!data.is_head_mod : fallback.isHeadMod,
+      isDeveloper: has('is_developer') ? !!data.is_developer : fallback.isDeveloper,
+      isModerator: has('is_moderator') ? !!data.is_moderator : fallback.isModerator,
+      activeIcon: has('active_icon') ? data.active_icon || null : fallback.activeIcon
     };
     saveProfileProgress(progress);
     return progress;

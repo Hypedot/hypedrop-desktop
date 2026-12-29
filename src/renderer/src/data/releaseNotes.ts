@@ -9,6 +9,18 @@ export type ReleaseNote = {
 
 export const releaseNotes: ReleaseNote[] = [
   {
+    version: 'v1.7.2',
+    date: 'December 2026',
+    title: 'HypeReel Feed, HypeTrim & Reliability Polish',
+    highlights: [
+      'Creator Highlights: New HypeReel vertical highlight feed (<= 60s snap-scrolling theater player), HypeTrim (9:16) vertical clip converter & caption exporter with 1-click posting to HypeReel',
+      'Permanent user cosmetics across profile edits and reliable bug reporting from every view'
+    ],
+    staffHighlights: [
+      'Staff & Technical Updates (Mods & Devs): get_hypereel_feed() RPC + duration_sec <= 60 trigger/constraint on public.clips, non-recursive bug_reports RLS policies, dynamic cosmetic column UPDATE grants, createPortal modal drag-region isolation, and silent NSIS auto-updates (quitAndInstall(true, true)).'
+    ]
+  },
+  {
     version: 'v1.7.1',
     date: 'December 2026',
     title: 'Animated Name Icons, Chat Emotes & Bug Report Polish',
@@ -16,7 +28,7 @@ export const releaseNotes: ReleaseNote[] = [
       'Animated Name Icons: PRO members and staff can equip an animated icon beside their display name across Profile, HypeDrop LIVE chat, the Leaderboard, Live Directory and clip cards',
       'Chat Emotes: a compact animated icon picker in the HypeDrop LIVE chat input inserts :icon: tokens that render inline as animated icons',
       'Report a Bug is now one click away: a bug button in the NavRail utility cluster, the Profile & Plan header, and the Bug Triage header all open the bug report flow',
-      'Studio micro-interactions: animated icons on the settings gear, capture mic/cam controls, HypeReel scissors, downloads and clip favorite buttons',
+      'Studio micro-interactions: animated icons on the settings gear, capture mic/cam controls, HypeTrim scissors, downloads and clip favorite buttons',
       'Rewards Store polish: clearer reward descriptions and duration labels'
     ],
     staffHighlights: [
@@ -31,11 +43,11 @@ export const releaseNotes: ReleaseNote[] = [
   {
     version: 'v1.7.0',
     date: 'December 2026',
-    title: 'Auto-Clips, HypeReel, Early Access & Bug Bounty',
+    title: 'Auto-Clips, HypeTrim, Early Access & Bug Bounty',
     highlights: [
       'Auto-Clips: optional audio spike detection listens for loud reactions while your replay buffer is active and saves them automatically as Auto-Clips with a review tray to Keep or Discard after each session',
-      'One-Tap HypeReel (9:16): export any clip as a vertical 1080x1920 video with Action Center Zoom or Blurred Backdrop framing and an optional burned-in caption',
-      'Early Access guest mode: try HypeDrop Studio with no account — capture, instant replay, Auto-Clips, trimming, HypeReel exports and public HypeDrop LIVE streams all work instantly, and your clips stay on this PC',
+      'One-Tap HypeTrim (9:16): export any clip as a vertical 1080x1920 video with Action Center Zoom or Blurred Backdrop framing and an optional burned-in caption',
+      'Early Access guest mode: try HypeDrop Studio with no account — capture, instant replay, Auto-Clips, trimming, HypeTrim exports and public HypeDrop LIVE streams all work instantly, and your clips stay on this PC',
       'Invite-only BETA TESTER keys: redeem an HD-BETA code in Settings to unlock the BETA TESTER tag across your profile, clips, chat and the leaderboard',
       'Verified bug bounty: report bugs in-app with automatic version, OS, GPU and encoder diagnostics, and earn Hype Points when moderators verify your report',
       'New Rewards Shop items: Founding Bug Hunter badge, HypeDrop VIP name glow, 7-Day and 30-Day HypeDrop PRO Passes, and a Featured Clip Spotlight',
