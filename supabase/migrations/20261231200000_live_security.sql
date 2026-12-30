@@ -288,7 +288,7 @@ $$;
 
 -- ----------------------------------------------------------------------------
 -- F) send_live_chat - the ONLY way chat messages should be written.
---    Server-stamps username from profiles; clients send just the text.
+--    Server-stamps username from auth user metadata; clients send just the text.
 --    Returns the new message id. The client then relies on a
 --    postgres_changes subscription on live_chat_messages for delivery.
 -- ----------------------------------------------------------------------------
@@ -343,8 +343,18 @@ BEGIN
     RAISE EXCEPTION 'Password required';
   END IF;
 
-  SELECT username INTO v_username FROM public.profiles WHERE id = auth.uid();
-  IF v_username IS NULL OR btrim(v_username) = '' THEN
+  -- Canonical username is auth.users.raw_user_meta_data->>'username'
+  -- (what saveUsername writes); profiles.username is only a fallback in
+  -- case a dashboard trigger hasn't synced it.
+  SELECT coalesce(
+           nullif(btrim(u.raw_user_meta_data ->> 'username'), ''),
+           nullif(btrim(p.username), '')
+         )
+    INTO v_username
+    FROM auth.users u
+    LEFT JOIN public.profiles p ON p.id = u.id
+   WHERE u.id = auth.uid();
+  IF v_username IS NULL THEN
     RAISE EXCEPTION 'Set a username before chatting';
   END IF;
 
@@ -423,7 +433,7 @@ BEGIN
 
   ELSIF p_action = 'timeout' THEN
     INSERT INTO public.live_timeouts (broadcaster_id, user_id, expires_at, reason)
-    VALUES (p_streamer_id, p_target, now() + make_interval(mins => GREATEST(p_minutes, 1)), p_reason)
+    VALUES (p_streamer_id, p_target, now() + make_interval(mins => GREATEST(COALESCE(p_minutes, 10), 1)), p_reason)
     ON CONFLICT (broadcaster_id, user_id)
     DO UPDATE SET expires_at = EXCLUDED.expires_at,
                   reason     = EXCLUDED.reason,
@@ -502,7 +512,10 @@ BEGIN
                       THEN EXTRACT(EPOCH FROM (now() - v_stream.started_at))::int
                       ELSE NULL END,
     'viewers',      v_viewers,
-    'peak_viewers', COALESCE(v_stream.viewer_count, 0),
+    -- live_streams.viewer_count is the broadcaster's self-reported CURRENT
+    -- count (syncLiveViewerCount), not a peak - the real peak is only kept
+    -- in client memory (livePeakViewersRef) and is never persisted.
+    'reported_viewers', COALESCE(v_stream.viewer_count, 0),
     'is_private',   COALESCE(v_stream.is_private, false),
     'stream_mode',  v_stream.stream_mode
   );
