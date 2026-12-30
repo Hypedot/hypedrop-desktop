@@ -1,13 +1,16 @@
 {
   "name": "hypedrop-desktop",
-  "version": "1.7.2",
-  "description": "HypeDrop - Game screen-capture and Discord clip-sharing app",
+  "version": "1.7.3",
+  "description": "HypeDrop - Game screen-capture and clip-sharing studio",
   "main": "out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "preview": "electron-vite preview",
     "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test tests",
+    "test:media": "node tests/run-electron-media.mjs",
+    "test:app": "node tests/electron-app-smoke.cjs",
     "postinstall": "electron-builder install-app-deps",
     "dist:win": "electron-vite build && electron-builder --win --publish never",
     "release:win": "electron-vite build && electron-builder --win --publish always"
@@ -93,6 +96,7 @@
     "electron": "^33.4.11",
     "electron-builder": "^24.13.3",
     "electron-vite": "^1.0.27",
+    "esbuild": "0.18.20",
     "postcss": "^8.4.31",
     "tailwindcss": "^3.3.5",
     "typescript": "^5.2.2",

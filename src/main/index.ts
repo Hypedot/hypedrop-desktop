@@ -18,6 +18,9 @@ import { countdownPage } from './countdownPage';
 import { readyToastPage } from './readyToastPage';
 import { registerClipUtilsIpc } from './clipUtilsIpc';
 import { initDiscordRpc } from './discordRpc';
+import { registerLocalMediaScheme, handleLocalMedia } from './localMedia';
+
+registerLocalMediaScheme();
 
 const SUPABASE_URL = 'https://tleofeyinfkwdlcfwhtx.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_U66zt7rDIpTYrnWuFZN7LA_KIt1ZyO_';
@@ -137,7 +140,9 @@ let lastUpdateStatus: UpdaterStatus = { state: 'idle' };
 
 const sendUpdateStatus = (status: UpdaterStatus) => {
   lastUpdateStatus = status;
-  splashWindow?.webContents.send('update-status', status);
+  if (splashWindow && !splashWindow.webContents.isLoading()) {
+    void splashWindow.webContents.executeJavaScript(`window.dispatchEvent(new CustomEvent('update-status', { detail: ${JSON.stringify(status)} }))`).catch(() => {});
+  }
   mainWindow?.webContents.send('update:status', status);
 };
 
@@ -473,7 +478,10 @@ function createSplash() {
     resizable: false,
     skipTaskbar: true,
     backgroundColor: '#040A26',
-    webPreferences: { nodeIntegration: true, contextIsolation: false }
+    webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true }
+  });
+  splash.webContents.on('did-finish-load', () => {
+    if (lastUpdateStatus.state !== 'idle') sendUpdateStatus(lastUpdateStatus);
   });
   splash.on('closed', () => { if (splashWindow === splash) splashWindow = null; });
   splash.loadFile(path.join(app.getAppPath(), 'src/main/splash.html')).catch(() => splash.destroy());
@@ -499,7 +507,6 @@ function createWindow() {
       preload: join(__dirname, '../preload/index.js'), 
       contextIsolation: true, 
       nodeIntegration: false,
-      webSecurity: false,
       // Recording, the mic gate and streaming must keep full speed while a game covers the window.
       backgroundThrottling: false
     },
@@ -520,6 +527,8 @@ function createWindow() {
     openExternalSafely(target);
     return { action: 'deny' };
   });
+  // The app loads its own entry point. Block renderer-initiated navigation away from it.
+  mainWindow.webContents.on('will-navigate', event => event.preventDefault());
   mainWindow.webContents.on('render-process-gone', (_event, details) => {
     console.error('[Main] Renderer process gone:', details);
   });
@@ -692,6 +701,14 @@ function createWindow() {
       app.quit();
     });
 
+    ipcMain.handle('bug-report:mirror', async (_event, { url, payload }: { url: string; payload: unknown }) => {
+      const target = new URL(url);
+      if (target.protocol !== 'https:' || target.username || target.password) throw new Error('A secure webhook URL is required.');
+      const body = JSON.stringify(payload);
+      if (!body || body.length > 16000) throw new Error('Webhook report is too large.');
+      await axios.post(target.href, body, { headers: { 'Content-Type': 'application/json' }, timeout: 10000, maxRedirects: 0 });
+    });
+
     ipcMain.handle('app:uninstall', async () => {
       const installDir = path.dirname(process.execPath);
       let uninstallerPath: string | null = null;
@@ -856,6 +873,7 @@ function createWindow() {
   registerClipUtilsIpc();
 
   app.whenReady().then(async () => {
+    handleLocalMedia(getLibrary);
     // Run the update check first, before any window or renderer code: a heavy or broken startup must
     // never stop HypeDrop from discovering and installing a newer build.
     if (app.isPackaged) void autoUpdater.checkForUpdates().catch(() => {});

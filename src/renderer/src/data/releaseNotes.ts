@@ -9,6 +9,24 @@ export type ReleaseNote = {
 
 export const releaseNotes: ReleaseNote[] = [
   {
+    version: 'v1.7.3',
+    date: 'December 2026',
+    title: 'Clip Playback, Recording Reliability & Studio Maintenance',
+    highlights: [
+      'Permanent profile cosmetics: animated name icons, name auras, name fonts, badges and chat flairs now stay equipped through Edit Profile saves and app restarts',
+      'Improved local MP4 and WebM playback and seeking in the clip library',
+      'Live recordings warn you when a disk error may have left the saved recording incomplete',
+      'Bug report webhooks now use the desktop process for delivery'
+    ],
+    staffHighlights: [
+      'Renderer refactor: App.tsx now connects shared state and typed capture, live studio, clip library and account action modules. AGENTS.md documents ownership and coordination for coding agents',
+      'Electron web security is enabled. The hype-media protocol restricts local playback to library paths and supports byte-range requests. The splash window is isolated and renderer navigation is blocked',
+      'Live recording cleanup only accepts the active temporary recording. Stream write failures are handled and surfaced to the UI',
+      'Added regression tests, Windows CI checks and isolated Electron smoke tests for app navigation, local playback, seeking and both HypeTrim export modes',
+      'Cosmetic profile writes use the owner-row update path. The accompanying Supabase migration and signed-in persistence check should be verified before release'
+    ]
+  },
+  {
     version: 'v1.7.2',
     date: 'December 2026',
     title: 'HypeReel Feed, HypeTrim & Reliability Polish',
@@ -107,7 +125,7 @@ export const releaseNotes: ReleaseNote[] = [
     title: 'Capture Engine & Replay Reliability',
     highlights: [
       'Recordings now stream straight to disk, fixing long captures that failed above ~134 MB',
-      'GPU encoder now falls back NVIDIA to AMD to Intel to CPU, each with valid presets',
+      'GPU encoder now falls back across vendors to the CPU, each with valid presets',
       'Instant replays keep only the newest seconds, and HypeDrop LIVE clips save the last 30 seconds',
       'HypeDrop LIVE quit confirmation marks the stream as ended before closing'
     ]
@@ -128,7 +146,7 @@ export const releaseNotes: ReleaseNote[] = [
     title: 'Hotfix & Update Polish',
     highlights: [
       'Fixed clip card rendering and undefined Watch Together state',
-      'Silent post-update relaunch via hidden PowerShell',
+      'Silent post-update relaunch via a hidden helper script',
       'Reduced installer build output by excluding build/dist folders'
     ]
   },
@@ -148,7 +166,7 @@ export const releaseNotes: ReleaseNote[] = [
     date: 'December 2026',
     title: 'Watch Together & Player Progress',
     highlights: [
-      'Watch Together parties with synced YouTube and direct video playback',
+      'Watch Together parties with synced direct video playback',
       'XP, levels, HypePoints and milestone name cosmetics',
       'Private password-protected streams',
       'Instant Stream-to-Clips recording'

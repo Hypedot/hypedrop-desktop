@@ -1,0 +1,564 @@
+import { openCaptureFile } from "./lib/captureFile";
+import { countdownEnabled, startCountdown } from "./lib/countdown";
+import { captureDesktop } from "./lib/desktopCapture";
+import { createLiveMixer, requestMicrophone } from "./lib/liveAudio";
+import { persistQualitySettings, type RecordingQualitySettings } from "./lib/recordingSettings";
+import type { AppBindings } from './useAppState';
+import { playCaptureChime } from "./utils/sound";
+
+type CaptureBindings = Pick<AppBindings,
+  | 'audioSettings' | 'autoClipDetachRef' | 'autoClipLoudStreakRef' | 'autoClipTimerRef'
+  | 'autoClipsEnabledRef' | 'autoClipsSensitivityRef' | 'autoGameCapture' | 'awardXp'
+  | 'captureAudioMixerRef' | 'captureChimesEnabled' | 'clippingActive' | 'countdownRef'
+  | 'detectedGame' | 'headerChunkRef' | 'isPro' | 'isRecording'
+  | 'isRecordingRef' | 'isSavingReplayRef' | 'isStartingRecordingRef' | 'lastAutoClipAtRef'
+  | 'latestRef' | 'livePeersRef' | 'livePreviewRef' | 'liveQualitySpec'
+  | 'liveStreamRef' | 'markCurrentActivity' | 'mediaRecorderRef' | 'openInPublisher'
+  | 'progression' | 'qualitySettings' | 'refreshLibrary' | 'replayAudioMixerRef'
+  | 'replayDurationSecRef' | 'replayEnabledRef' | 'replayRecorderRef' | 'replayRunRef'
+  | 'replayStreamRef' | 'rollingChunksRef' | 'saveRecording' | 'selectedSourceRef'
+  | 'setActiveView' | 'setAutoClipsEnabledState' | 'setAutoClipsSensitivityState' | 'setCountdown'
+  | 'setErrorBanner' | 'setIsRecording' | 'setPreviewStream' | 'setQualitySettings'
+  | 'setReplayBufferedSec' | 'setReplayEnabled' | 'setSelectedSource' | 'setShowProModal'
+  | 'setSources' | 'setStatusMessage' | 'setStreamQuality' | 'setSuccessBanner'
+  | 'sources' | 'startTimeRef' | 'stopRequestedRef' | 'streamQuality'
+  | 'streamRef' | 'systemAudioEnabled' | 'trackQuestProgress'
+>;
+
+import { NO_GAME_AUDIO, REPLAY_SPARE_CHUNKS } from './liveStudioActions';
+
+/** Capture actions. Dependencies are listed in the binding type below. */
+export function createCaptureActions(getContext: () => CaptureBindings) {
+  function setAutoClipsEnabled(value: boolean) {
+    const { setAutoClipsEnabledState } = getContext();
+    setAutoClipsEnabledState(value);
+    localStorage.setItem('hd_auto_clips', String(value));
+  }
+
+  function setAutoClipsSensitivity(value: number) {
+    const { setAutoClipsSensitivityState } = getContext();
+    const clamped = Math.max(0, Math.min(100, Math.round(value)));
+    setAutoClipsSensitivityState(clamped);
+    localStorage.setItem('hd_auto_clips_sensitivity', String(clamped));
+  }
+
+  async function hotSwapCaptureSource(source: any) {
+    const { liveQualitySpec, streamQuality, livePeersRef, liveStreamRef, livePreviewRef, setErrorBanner } = getContext();
+    try {
+      const spec = liveQualitySpec(streamQuality);
+      // The live audio mix keeps running, so only a new picture is needed.
+      const { stream: capture } = await captureDesktop({ sourceId: source.id, width: spec.width, height: spec.height, fps: 60, audio: false });
+      const newVideoTrack = capture.getVideoTracks()[0];
+      for (const peer of livePeersRef.current.values()) {
+        for (const sender of peer.getSenders()) {
+          if (sender.track?.kind === 'video') await sender.replaceTrack(newVideoTrack);
+        }
+      }
+      const oldVideoTracks = liveStreamRef.current?.getVideoTracks() ?? [];
+      if (liveStreamRef.current) {
+        oldVideoTracks.forEach(track => liveStreamRef.current?.removeTrack(track));
+        liveStreamRef.current.addTrack(newVideoTrack);
+      }
+      oldVideoTracks.forEach(track => track.stop());
+      if (livePreviewRef.current) livePreviewRef.current.srcObject = liveStreamRef.current;
+    } catch (err: any) {
+      setErrorBanner(truncateError(err));
+    }
+  }
+
+  function selectStreamQuality(quality: '720p' | '1080p' | '1440p') {
+    const { isPro, setShowProModal, setStreamQuality } = getContext();
+    if (quality !== '720p' && !isPro) {
+      setShowProModal(true);
+      return;
+    }
+    setStreamQuality(quality);
+  }
+
+  async function resolveCaptureSource() {
+    const { setSources, selectedSourceRef, setSelectedSource, autoGameCapture, detectedGame } = getContext();
+    try {
+      const latestSources = await window.electronAPI.getSources();
+      setSources(latestSources);
+      const selectedWindow = selectedSourceRef.current?.id?.startsWith('window:')
+        ? latestSources.find(source => source.id === selectedSourceRef.current.id)
+        : null;
+      if (selectedWindow) {
+        selectedSourceRef.current = selectedWindow;
+        setSelectedSource(selectedWindow);
+        window.electronAPI.setCaptureSource(selectedWindow.id);
+        return selectedWindow;
+      }
+      if (autoGameCapture && detectedGame?.keywords?.length) {
+        const gameWindow = latestSources.find(source =>
+          source.id.startsWith('window:') &&
+          detectedGame.keywords.some((keyword: string) =>
+            source.name?.toLowerCase().includes(keyword.toLowerCase())
+          )
+        );
+        if (gameWindow) {
+          selectedSourceRef.current = gameWindow;
+          setSelectedSource(gameWindow);
+          window.electronAPI.setCaptureSource(gameWindow.id);
+          return gameWindow;
+        }
+
+      }
+
+      if (!autoGameCapture && selectedSourceRef.current) {
+        const current = latestSources.find(source => source.id === selectedSourceRef.current.id);
+        if (current) {
+          window.electronAPI.setCaptureSource(current.id);
+          return current;
+        }
+      }
+
+      const primaryScreen = latestSources.find(source => source.id.startsWith('screen:'));
+      const fallback = primaryScreen || latestSources[0] || null;
+      if (fallback) {
+        selectedSourceRef.current = fallback;
+        setSelectedSource(fallback);
+        window.electronAPI.setCaptureSource(fallback.id);
+      }
+      return fallback;
+    } catch (err) {
+      console.error('Failed to resolve capture source:', err);
+      return selectedSourceRef.current;
+    }
+  }
+
+  async function refreshCaptureSources() {
+    const { setSources } = getContext();
+    try {
+      const latestSources = await window.electronAPI.getSources();
+      setSources(latestSources);
+    } catch (err) {
+      console.error('Failed to refresh capture sources:', err);
+    }
+  }
+
+  function truncateError(err: any) {
+    const message = err?.message || String(err);
+    return message.length > 220 ? `${message.slice(0, 217)}...` : message;
+  }
+
+  function playConfiguredChime(type: 'start' | 'stop' | 'clip') {
+    const { captureChimesEnabled, audioSettings } = getContext();
+    if (captureChimesEnabled && audioSettings.enabledSources.clipSound !== false) {
+      playCaptureChime(type, (audioSettings.levels.clipSound ?? 100) / 100);
+    }
+  }
+
+  async function startReplayBuffer() {
+    const {
+    replayRunRef, qualitySettings, systemAudioEnabled, setErrorBanner,
+    replayStreamRef, setPreviewStream, audioSettings, replayAudioMixerRef,
+    headerChunkRef, rollingChunksRef, setReplayBufferedSec, replayRecorderRef,
+    replayEnabledRef, latestRef, replayDurationSecRef, setReplayEnabled,
+  } = getContext();
+    stopReplayBuffer();
+    // Settings can change while the capture is still opening; only the newest start may continue.
+    const run = ++replayRunRef.current;
+    const source = await resolveCaptureSource();
+    if (!source || run !== replayRunRef.current) return;
+
+    try {
+      const { stream, audioMissing } = await captureDesktop({
+        sourceId: source.id, width: qualitySettings.width, height: qualitySettings.height, fps: qualitySettings.fps, audio: systemAudioEnabled
+      });
+      if (run !== replayRunRef.current) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
+      if (audioMissing) setErrorBanner(NO_GAME_AUDIO);
+
+      replayStreamRef.current = stream;
+      setPreviewStream(stream);
+      const mic = await requestMicrophone(audioSettings);
+      if (run !== replayRunRef.current) {
+        [stream, mic].forEach(input => input?.getTracks().forEach(track => track.stop()));
+        return;
+      }
+      const mixer = createLiveMixer(stream, mic, audioSettings);
+      replayAudioMixerRef.current = mixer;
+      attachAutoClipMonitor(mixer);
+      headerChunkRef.current = null;
+      rollingChunksRef.current = [];
+      setReplayBufferedSec(0);
+
+      const recordingStream = mixer.recordingStream;
+      const hasAudio = recordingStream.getAudioTracks().length > 0;
+      const candidates = hasAudio
+        ? ['video/webm;codecs=vp8,opus', 'video/webm;codecs=h264,opus', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8', 'video/webm;codecs=h264', 'video/webm;codecs=vp9', 'video/webm']
+        : ['video/webm;codecs=vp8', 'video/webm;codecs=h264', 'video/webm;codecs=vp9', 'video/webm'];
+      const mimeType = candidates.find((t) => MediaRecorder.isTypeSupported(t)) || '';
+      const videoBitsPerSecond = qualitySettings.bitrateKbps * 1000;
+      const recorder = new MediaRecorder(recordingStream, {
+        ...(mimeType ? { mimeType } : {}),
+        videoBitsPerSecond,
+        // A keyframe every second lets a replay start cleanly at any point.
+        videoKeyFrameIntervalDuration: 1000
+      } as MediaRecorderOptions);
+      replayRecorderRef.current = recorder;
+      stream.getVideoTracks()[0].onended = () => {
+        // The captured window closed: pick a new source instead of buffering nothing.
+        if (run === replayRunRef.current && replayEnabledRef.current) void latestRef.current.startReplayBuffer();
+      };
+
+      recorder.ondataavailable = async (e) => {
+        if (!e.data || e.data.size === 0) return;
+        if (replayRecorderRef.current !== recorder) return; // last chunk of a buffer that was replaced
+        const bytes = new Uint8Array(await e.data.slice(0, 4).arrayBuffer());
+        if (replayRecorderRef.current !== recorder) return;
+        const hasHeader = bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3;
+        if (!headerChunkRef.current) {
+          if (!hasHeader) {
+            setErrorBanner('Replay buffer header not ready yet — keep recording for a moment.');
+            return;
+          }
+          headerChunkRef.current = e.data;
+        } else {
+          rollingChunksRef.current.push(e.data);
+          const maxChunks = replayDurationSecRef.current + REPLAY_SPARE_CHUNKS;
+          while (rollingChunksRef.current.length > maxChunks) rollingChunksRef.current.shift();
+        }
+        const buffered = Math.min(rollingChunksRef.current.length, replayDurationSecRef.current);
+        setReplayBufferedSec(buffered);
+      };
+
+      recorder.start(1000);
+    } catch (err: any) {
+      console.error("Failed to start replay buffer:", err);
+      if (run !== replayRunRef.current) return;
+      stopReplayBuffer();
+      setReplayEnabled(false);
+      setErrorBanner(`Replay buffer could not start: ${truncateError(err)}`);
+    }
+  }
+
+  function attachAutoClipMonitor(mixer: ReturnType<typeof createLiveMixer>) {
+    const { autoClipTimerRef, autoClipsEnabledRef, isRecordingRef, replayRecorderRef, autoClipLoudStreakRef, autoClipsSensitivityRef, lastAutoClipAtRef, rollingChunksRef, latestRef, autoClipDetachRef } = getContext();
+    detachAutoClipMonitor();
+    const audioTracks = mixer.stream.getAudioTracks();
+    if (!audioTracks.length) return;
+    try {
+      const source = mixer.context.createMediaStreamSource(new MediaStream(audioTracks));
+      const analyser = mixer.context.createAnalyser();
+      analyser.fftSize = 2048;
+      source.connect(analyser);
+      const samples = new Uint8Array(analyser.fftSize);
+      autoClipTimerRef.current = window.setInterval(() => {
+        if (!autoClipsEnabledRef.current || isRecordingRef.current || !replayRecorderRef.current) {
+          autoClipLoudStreakRef.current = 0;
+          return;
+        }
+        analyser.getByteTimeDomainData(samples);
+        let sum = 0;
+        for (let i = 0; i < samples.length; i++) {
+          const value = (samples[i] - 128) / 128;
+          sum += value * value;
+        }
+        const rms = Math.sqrt(sum / samples.length);
+        // Sensitivity 100 catches quiet reactions (~0.08 RMS); 0 needs a real shout (~0.5 RMS).
+        const threshold = 0.5 - (autoClipsSensitivityRef.current / 100) * 0.42;
+        autoClipLoudStreakRef.current = rms > threshold ? autoClipLoudStreakRef.current + 1 : 0;
+        const cooledDown = Date.now() - lastAutoClipAtRef.current > 35000;
+        const enoughBuffered = rollingChunksRef.current.length >= 5;
+        if (autoClipLoudStreakRef.current >= 2 && cooledDown && enoughBuffered) {
+          autoClipLoudStreakRef.current = 0;
+          lastAutoClipAtRef.current = Date.now();
+          void latestRef.current.saveReplayBuffer(true);
+        }
+      }, 120);
+      autoClipDetachRef.current = () => {
+        try { source.disconnect(); analyser.disconnect(); } catch {}
+      };
+    } catch (err) {
+      console.warn('[Auto-Clips] Audio monitor unavailable:', err);
+    }
+  }
+
+  function detachAutoClipMonitor() {
+    const { autoClipTimerRef, autoClipDetachRef, autoClipLoudStreakRef } = getContext();
+    if (autoClipTimerRef.current !== null) {
+      window.clearInterval(autoClipTimerRef.current);
+      autoClipTimerRef.current = null;
+    }
+    autoClipDetachRef.current?.();
+    autoClipDetachRef.current = null;
+    autoClipLoudStreakRef.current = 0;
+  }
+
+  function stopReplayBuffer() {
+    const { replayRunRef, replayRecorderRef, replayStreamRef, setPreviewStream, replayAudioMixerRef, setReplayBufferedSec } = getContext();
+    replayRunRef.current++;
+    detachAutoClipMonitor();
+    if (replayRecorderRef.current && replayRecorderRef.current.state !== "inactive") {
+      try {
+        replayRecorderRef.current.stop();
+      } catch {}
+    }
+    replayRecorderRef.current = null;
+    const ended = replayStreamRef.current;
+    if (replayStreamRef.current) {
+      replayStreamRef.current.getTracks().forEach(t => t.stop());
+      replayStreamRef.current = null;
+      // A recording that has just begun may already be in the frame.
+      setPreviewStream(current => (current === ended ? null : current));
+    }
+    replayAudioMixerRef.current?.close();
+    replayAudioMixerRef.current = null;
+    setReplayBufferedSec(0);
+  }
+
+  async function saveReplayBuffer(auto = false) {
+    const {
+    clippingActive, autoClipsEnabledRef, replayEnabledRef, isRecordingRef,
+    isSavingReplayRef, headerChunkRef, rollingChunksRef, setErrorBanner,
+    replayRecorderRef, replayDurationSecRef, setStatusMessage, markCurrentActivity,
+    qualitySettings, setSuccessBanner, refreshLibrary, trackQuestProgress,
+    progression, openInPublisher, setActiveView, awardXp,
+  } = getContext();
+    if (!clippingActive) return;
+    if (auto && !autoClipsEnabledRef.current) return;
+    if (!replayEnabledRef.current) return;
+    if (isRecordingRef.current || isSavingReplayRef.current) return;
+    if (!headerChunkRef.current || rollingChunksRef.current.length === 0) {
+      setErrorBanner("Replay buffer not ready yet (buffering...)");
+      return;
+    }
+
+    isSavingReplayRef.current = true;
+    try {
+      const headerBytes = new Uint8Array(await headerChunkRef.current.slice(0, 4).arrayBuffer());
+      if (!(headerBytes[0] === 0x1a && headerBytes[1] === 0x45 && headerBytes[2] === 0xdf && headerBytes[3] === 0xa3)) {
+        setErrorBanner('Replay buffer header not ready yet — keep recording for a moment.');
+        return;
+      }
+      playConfiguredChime('start');
+      const mimeType = replayRecorderRef.current?.mimeType || 'video/webm';
+      const blob = new Blob([headerChunkRef.current, ...rollingChunksRef.current], { type: mimeType });
+
+      if (blob.size < 1000) {
+        setErrorBanner("Replay buffer too small");
+        return;
+      }
+
+      const duration = Math.min(rollingChunksRef.current.length + 1, replayDurationSecRef.current);
+      setStatusMessage("SAVING REPLAY...");
+      const array = new Uint8Array(await blob.arrayBuffer());
+
+      const result = await window.electronAPI.saveVideo({
+        buffer: array,
+        fileName: "replay_" + Date.now() + ".webm",
+        duration
+      });
+
+      playConfiguredChime('clip');
+
+      window.electronAPI.notifyReplaySaved(duration);
+      markCurrentActivity();
+
+      setStatusMessage("COMPRESSING REPLAY...");
+      const compressed = await window.electronAPI.compressVideo({
+        inputPath: result.filePath,
+        outputPath: result.filePath.replace(".webm", ".mp4"),
+        duration: result.duration,
+        tailSec: duration,
+        quality: qualitySettings
+      });
+
+      const libraryEntry = await window.electronAPI.saveClip({
+        filePath: compressed.path,
+        title: `${auto ? 'Auto-Clip' : 'Replay'} ${new Date().toLocaleTimeString()}`,
+        durationSec: Math.round(duration),
+        source: auto ? 'auto' : 'replay',
+        temporary: true,
+        pendingReview: auto
+      });
+      if (auto) {
+        // Non-intrusive: a small pill plus a quiet banner, and the clip waits in the review tray
+        // instead of opening the publisher.
+        setSuccessBanner('Auto-Clip saved — review it under Session Auto-Clips in your Library.');
+        setTimeout(() => setSuccessBanner(null), 4000);
+        refreshLibrary();
+      } else {
+        trackQuestProgress('clip_saved');
+        progression.track('clips');
+        progression.track('replays');
+        openInPublisher({ path: libraryEntry.filePath, size: compressed.size, libraryId: libraryEntry.id }, libraryEntry.title);
+        setStatusMessage("READY TO PREVIEW & PUBLISH");
+        refreshLibrary();
+        setActiveView('capture');
+        void awardXp(25);
+      }
+    } catch (err: any) {
+      setErrorBanner("Error saving replay: " + truncateError(err));
+      setStatusMessage("");
+    } finally {
+      isSavingReplayRef.current = false;
+    }
+  }
+
+  async function startRecording() {
+    const {
+    isStartingRecordingRef, isRecordingRef, stopRequestedRef, countdownRef,
+    captureAudioMixerRef, streamRef, setPreviewStream, setIsRecording,
+    setStatusMessage, setErrorBanner, setCountdown, captureChimesEnabled,
+    audioSettings, markCurrentActivity, qualitySettings, systemAudioEnabled,
+    mediaRecorderRef, startTimeRef, saveRecording, latestRef,
+  } = getContext();
+    if (isStartingRecordingRef.current || isRecordingRef.current) return;
+    isStartingRecordingRef.current = true;
+    stopRequestedRef.current = false;
+    let file: Awaited<ReturnType<typeof openCaptureFile>> | null = null;
+    let stream: MediaStream | null = null;
+    const fail = (message: string) => {
+      countdownRef.current?.cancel();
+      stream?.getTracks().forEach(track => track.stop());
+      captureAudioMixerRef.current?.close();
+      captureAudioMixerRef.current = null;
+      streamRef.current = null;
+      setPreviewStream(null);
+      void file?.discard();
+      window.electronAPI?.sendRecordingStopped();
+      isRecordingRef.current = false;
+      setIsRecording(false);
+      setStatusMessage("");
+      if (message) setErrorBanner(message);
+    };
+
+    try {
+      setErrorBanner(null);
+      setStatusMessage("STARTING...");
+      // The capture opens during the countdown, so zero really is the first moment recorded.
+      let counted: Promise<boolean> = Promise.resolve(true);
+      if (countdownEnabled()) {
+        window.electronAPI?.sendRecordingCountdown?.();
+        countdownRef.current = startCountdown(
+          setCountdown,
+          captureChimesEnabled && audioSettings.enabledSources.clipSound !== false,
+          (audioSettings.levels.clipSound ?? 100) / 100
+        );
+        counted = countdownRef.current.done;
+      } else {
+        playConfiguredChime('start');
+      }
+      const source = await resolveCaptureSource();
+      if (!source) return fail("No capture source is available.");
+      markCurrentActivity();
+
+      const captured = await captureDesktop({
+        sourceId: source.id, width: qualitySettings.width, height: qualitySettings.height, fps: qualitySettings.fps, audio: systemAudioEnabled
+      });
+      stream = captured.stream;
+      streamRef.current = stream;
+      setPreviewStream(stream);
+      if (captured.audioMissing) setErrorBanner(NO_GAME_AUDIO);
+      const mic = await requestMicrophone(audioSettings);
+      const mixer = createLiveMixer(stream, mic, audioSettings);
+      captureAudioMixerRef.current = mixer;
+      file = await openCaptureFile();
+      // The record key was pressed again before zero.
+      if (!(await counted) || stopRequestedRef.current) return fail("");
+
+      const recordingStream = mixer.recordingStream;
+      const candidates = ['video/webm;codecs=vp8,opus', 'video/webm;codecs=h264,opus', 'video/webm;codecs=vp9,opus', 'video/webm'];
+      const mimeType = candidates.find(type => MediaRecorder.isTypeSupported(type));
+      const recorder = new MediaRecorder(recordingStream, {
+        ...(mimeType ? { mimeType } : {}),
+        videoBitsPerSecond: qualitySettings.bitrateKbps * 1000
+      });
+      mediaRecorderRef.current = recorder;
+      const output = file;
+      recorder.ondataavailable = event => { if (event.data.size > 0) output.write(event.data); };
+      recorder.onstop = () => {
+        const duration = (Date.now() - startTimeRef.current) / 1000;
+        mixer.close();
+        if (captureAudioMixerRef.current === mixer) captureAudioMixerRef.current = null;
+        streamRef.current = null;
+      setPreviewStream(null);
+        void saveRecording(output, duration);
+      };
+      // The game or window closed: finish the clip normally instead of recording a frozen picture.
+      stream.getVideoTracks()[0].onended = () => latestRef.current.stopRecording();
+
+      recorder.start(1000);
+      window.electronAPI?.sendRecordingStarted();
+      startTimeRef.current = Date.now();
+      isRecordingRef.current = true;
+      setIsRecording(true);
+      setStatusMessage("RECORDING...");
+    } catch (err: any) {
+      fail("Failed to start recording: " + truncateError(err));
+    } finally {
+      isStartingRecordingRef.current = false;
+      countdownRef.current = null;
+    }
+  }
+
+  function chooseSource(id: string) {
+    const { sources, setSelectedSource, selectedSourceRef } = getContext();
+    const source = sources.find(item => item.id === id);
+    if (!source) return;
+    setSelectedSource(source);
+    selectedSourceRef.current = source;
+    window.electronAPI.setCaptureSource(source.id);
+  }
+
+  function selectCaptureQuality(quality: '1080p' | '1440p' | '4k') {
+    const { isPro, setShowProModal, qualitySettings } = getContext();
+    if (quality !== '1080p' && !isPro) {
+      setShowProModal(true);
+      return;
+    }
+    const [width, height, bitrateKbps] = quality === '4k' ? [3840, 2160, 40000]
+      : quality === '1440p' ? [2560, 1440, 20000]
+      : [1920, 1080, 12000];
+    updateQualitySettings({ ...qualitySettings, preset: quality === '1080p' ? 'high' : 'custom', width, height, bitrateKbps, fps: 60 });
+  }
+
+  function updateQualitySettings(next: RecordingQualitySettings) {
+    const { setQualitySettings } = getContext();
+    setQualitySettings(next);
+    persistQualitySettings(next);
+  }
+
+  function toggleRecording() {
+    const { clippingActive, setErrorBanner, isRecording, isStartingRecordingRef } = getContext();
+    if (!clippingActive) {
+      setErrorBanner('Clipping is paused. Enable it in Clip Settings.');
+      return;
+    }
+    if (isRecording || isStartingRecordingRef.current) {
+      stopRecording();
+    } else {
+      startRecording();
+    }
+
+  }
+
+  function stopRecording() {
+    const { isStartingRecordingRef, stopRequestedRef, countdownRef, mediaRecorderRef, isRecordingRef, setIsRecording } = getContext();
+    if (isStartingRecordingRef.current) {
+      stopRequestedRef.current = true;
+      countdownRef.current?.cancel();
+      return;
+    }
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+      playConfiguredChime('stop');
+      window.electronAPI.sendRecordingStopped();
+      mediaRecorderRef.current.stop();
+      isRecordingRef.current = false;
+      setIsRecording(false);
+    }
+  }
+
+  return {
+    setAutoClipsEnabled, setAutoClipsSensitivity, hotSwapCaptureSource, selectStreamQuality,
+    resolveCaptureSource, refreshCaptureSources, truncateError, playConfiguredChime,
+    startReplayBuffer, attachAutoClipMonitor, detachAutoClipMonitor, stopReplayBuffer,
+    saveReplayBuffer, startRecording, chooseSource, selectCaptureQuality,
+    updateQualitySettings, toggleRecording, stopRecording,
+  };
+}

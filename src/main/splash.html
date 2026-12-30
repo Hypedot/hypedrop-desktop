@@ -37,13 +37,13 @@
   <div id="details"></div>
 
   <script>
-    const { ipcRenderer } = require('electron');
     const status = document.getElementById('status');
     const progress = document.getElementById('progress');
     const bar = document.getElementById('bar');
     const details = document.getElementById('details');
 
-    ipcRenderer.on('update-status', (event, data) => {
+    window.addEventListener('update-status', (event) => {
+      const data = event.detail;
       if (data.state === 'available') {
         status.innerText = 'Update available. Downloading...';
         progress.style.display = 'block';

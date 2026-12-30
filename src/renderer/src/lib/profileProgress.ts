@@ -54,6 +54,29 @@ export const saveProfileProgress = (progress: ProfileProgress) => {
   localStorage.setItem('hd_profile_progress', JSON.stringify(progress));
 };
 
+/**
+ * Writes cosmetic columns on the caller's own profile row.
+ *
+ * A plain UPDATE is used first: the database grants authenticated column-level
+ * UPDATE on the cosmetic columns but not necessarily INSERT, so an upsert can
+ * fail with "permission denied" even though the row exists. When no row exists
+ * yet, award_xp (a security-definer function) creates it server-side, and the
+ * same UPDATE is retried. Upsert remains the last resort for projects where
+ * INSERT is granted.
+ */
+export async function saveProfileColumns(userId: string, patch: Record<string, unknown>) {
+  const update = () => db.from('profiles').update(patch).eq('id', userId).select('id');
+  const first = await update();
+  if (first.error) return first;
+  if (first.data?.length) return first;
+  const ensured = await db.rpc('award_xp', { p_amount: 0 });
+  if (!ensured.error) {
+    const retry = await update();
+    if (!retry.error) return retry;
+  }
+  return db.from('profiles').upsert({ id: userId, ...patch }, { onConflict: 'id' });
+}
+
 export async function loadProfileProgress(userId?: string): Promise<ProfileProgress> {
   return (await fetchProgress(userId)) || getProfileProgress();
 }

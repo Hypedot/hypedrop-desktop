@@ -47,16 +47,12 @@ export default function ReportBugModal({ onClose, userId, diagnostics, onSignIn 
       const hook = webhookUrl.trim();
       if (hook) {
         try {
-          await fetch(hook, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
+          await window.electronAPI.mirrorBugReport(hook, {
               embeds: [{
                 title: `Bug report: ${payload.title} [${severity}]`,
                 description: `${payload.description.slice(0, 1500)}\n\nDiagnostics: \`${JSON.stringify(diagnostics).slice(0, 800)}\``,
                 color: severity === 'critical' ? 0xff4655 : severity === 'major' ? 0xf59e0b : 0x38bdf8
               }]
-            })
           });
         } catch (webhookError) {
           console.warn('[BugReport] Webhook mirror failed:', webhookError);

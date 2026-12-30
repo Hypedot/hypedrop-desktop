@@ -1,5 +1,5 @@
 import { ipcMain, dialog } from 'electron';
-import { join, basename, dirname, resolve } from 'path';
+import { join, basename, dirname, resolve, extname } from 'path';
 import fs from 'fs';
 import os from 'os';
 import ffmpeg from 'fluent-ffmpeg';
@@ -10,6 +10,7 @@ import { encodeWithFallback, lastVideoTimestamp } from './encoding';
 
 let liveRecordingTempPath: string | null = null;
 let liveRecordingWriteStream: fs.WriteStream | null = null;
+let liveRecordingWriteFailed = false;
 let activeLiveFfmpeg: any = null;
 let liveSaveCancelled = false;
 
@@ -33,6 +34,17 @@ export function hasActiveLiveFfmpeg() {
   return !!activeLiveFfmpeg;
 }
 
+async function finishLiveRecordingStream() {
+  const stream = liveRecordingWriteStream;
+  liveRecordingWriteStream = null;
+  if (!stream || stream.destroyed || stream.writableFinished) return;
+  await new Promise<void>(resolve => {
+    stream.once('close', resolve);
+    stream.once('error', () => resolve());
+    stream.end();
+  });
+}
+
 export interface MediaLibraryDeps {
   getClipsDir: () => string;
   getLibrary: () => any[];
@@ -51,7 +63,12 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
     if (liveRecordingTempPath && fs.existsSync(liveRecordingTempPath)) fs.unlinkSync(liveRecordingTempPath);
     const safeTitle = String(title || 'live').replace(/[^a-z0-9_-]+/gi, '-').replace(/^-+|-+$/g, '').slice(0, 80);
     liveRecordingTempPath = join(os.tmpdir(), `hypedrop-live-${Date.now()}-${safeTitle || 'stream'}.webm`);
+    liveRecordingWriteFailed = false;
     liveRecordingWriteStream = fs.createWriteStream(liveRecordingTempPath, { flags: 'w' });
+    liveRecordingWriteStream.on('error', err => {
+      liveRecordingWriteFailed = true;
+      console.error('[Main] Live recording file error:', err);
+    });
     return liveRecordingTempPath;
   });
 
@@ -67,19 +84,14 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
   ipcMain.handle('live-recording:stop', async () => {
     const tempPath = liveRecordingTempPath;
     if (!tempPath) return { tempPath: null, size: 0 };
-    if (liveRecordingWriteStream) {
-      const stream = liveRecordingWriteStream;
-      liveRecordingWriteStream = null;
-      await new Promise<void>(resolve => {
-        stream.end(() => resolve());
-      });
-    }
+    await finishLiveRecordingStream();
     if (!fs.existsSync(tempPath)) return { tempPath: null, size: 0 };
     const stat = fs.statSync(tempPath);
-    return { tempPath, size: stat.size };
+    return { tempPath, size: stat.size, incomplete: liveRecordingWriteFailed };
   });
 
   ipcMain.handle('live-recording:discard', async (_event, tempPath: string) => {
+    if (!liveRecordingTempPath || tempPath !== liveRecordingTempPath) return { success: false };
     if (liveRecordingWriteStream) {
       liveRecordingWriteStream.destroy();
       liveRecordingWriteStream = null;
@@ -90,6 +102,7 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
   });
 
   ipcMain.handle('live-recording:cancel-save', async (_event, tempPath: string) => {
+    if (!liveRecordingTempPath || tempPath !== liveRecordingTempPath) return { success: false };
     try {
       if (activeLiveFfmpeg) {
         liveSaveCancelled = true;
@@ -106,13 +119,10 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
 
   ipcMain.handle('live-recording:save', async (_event, { tempPath, title, durationSec, quality }: { tempPath: string; title: string; durationSec: number; quality?: any }) => {
     try {
-      if (typeof tempPath !== 'string' || !fs.existsSync(tempPath)) {
+      if (!liveRecordingTempPath || tempPath !== liveRecordingTempPath || !fs.existsSync(tempPath)) {
         throw new Error('The temporary stream recording is missing.');
       }
-      if (liveRecordingWriteStream) {
-        await new Promise<void>(resolve => liveRecordingWriteStream?.end(() => resolve()));
-        liveRecordingWriteStream = null;
-      }
+      await finishLiveRecordingStream();
 
       const id = `${Date.now()}-live`;
       const mp4Path = join(getClipsDir(), `${id}.mp4`);
@@ -187,7 +197,8 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
 
   ipcMain.handle('capture-file:write', async (_event, { id, bytes }: { id: string; bytes: Uint8Array }) => {
     const file = captureFiles.get(id);
-    if (!file || !bytes?.length) return;
+    if (!file) throw new Error('This recording is no longer open.');
+    if (!bytes?.length) return;
     await new Promise<void>((done, reject) => {
       file.stream.write(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength), err => (err ? reject(err) : done()));
     });
@@ -450,7 +461,7 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
     
     const inputPath = filePaths[0];
     const id = Date.now().toString();
-    const destPath = join(getClipsDir(), `${id}.mp4`);
+    const destPath = join(getClipsDir(), `${id}${extname(inputPath).toLowerCase()}`);
     fs.copyFileSync(inputPath, destPath);
     
     const entry = {

@@ -78,4 +78,5 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   openExternal: (url: string) => ipcRenderer.send('shell:open-external', url),
   getVideoGpus: () => ipcRenderer.invoke('video:get-gpus'),
+  mirrorBugReport: (url: string, payload: unknown) => ipcRenderer.invoke('bug-report:mirror', { url, payload }),
 });
