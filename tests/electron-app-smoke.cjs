@@ -46,6 +46,25 @@ if (!process.versions.electron) {
             for (const [width, height] of [[1280, 720], [960, 620]]) {
               window.setSize(width, height);
               await wait();
+              if (width === 960) {
+                const toolsVisible = await run(`(() => {
+                  const tools = document.querySelector('.studio-compact-tools');
+                  return !!tools && getComputedStyle(tools).display !== 'none';
+                })()`);
+                if (!toolsVisible) throw new Error('Compact Studio tools missing');
+                for (const key of ['scenes', 'audio', 'chat']) {
+                  await run(`document.querySelector('.studio-compact-tools button:nth-child(${['scenes', 'audio', 'chat'].indexOf(key) + 1})')?.click()`);
+                  await wait();
+                  const visible = await run(`(() => {
+                    const panel = document.querySelector('[data-studio-column="${key}"]');
+                    return !!panel && getComputedStyle(panel).display !== 'none';
+                  })()`);
+                  if (!visible) throw new Error('Compact Studio panel did not open: ' + key);
+                }
+                await run(`document.querySelector('.studio-compact-tools button[aria-pressed="true"]')?.click()`);
+                await wait();
+                console.log('PASS compact Studio panels');
+              }
               for (const mode of ['16:9 Landscape', '9:16 Vertical', 'Side-by-Side']) {
                 const selected = await run(`(() => { const b = Array.from(document.querySelectorAll('button')).find(b => b.textContent.trim() === '${mode}'); if (!b) return false; b.click(); return true; })()`);
                 if (!selected) throw new Error('Studio mode missing: ' + mode);

@@ -120,7 +120,8 @@ export default function LiveStudioView({ ctx }: { ctx: any }) {
                         chat={isBroadcasting ? renderLiveChat(hostChatMessages, () => sendLiveChat(liveHostChatChannelRef.current, setHostChatMessages), 'h-[360px]', session?.user?.id, liveUsername, true) : <div />}
                       />
                     ) : (
-                      <StudioControlRoom ctx={ctx} meters={audioMeters.levels} />
+                      <StudioControlRoom ctx={ctx} meters={audioMeters.levels}
+                        audioTesting={audioMeters.testing} audioError={audioMeters.error} onTestAudio={audioMeters.toggleTest} />
                     )}
                   </div>
 

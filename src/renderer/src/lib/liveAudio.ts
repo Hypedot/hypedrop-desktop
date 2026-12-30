@@ -20,6 +20,12 @@ export async function requestMicrophone(settings?: Partial<AudioSettings>): Prom
   }
 }
 
+/** Convert input RMS to the displayed level after the channel gain. */
+export function scaleAudioMeter(rms: number, gain: number): number {
+  if (!Number.isFinite(rms) || !Number.isFinite(gain) || rms <= 0 || gain <= 0) return 0;
+  return Math.min(1, rms * gain * 3.2);
+}
+
 /**
  * Mixes game audio and microphone into the single audio track sent to viewers.
  * Nothing connects to context.destination, so the streamer never hears the mix.
@@ -85,12 +91,14 @@ export function createLiveMixer(capture: MediaStream, mic: MediaStream | null, s
   let pttPressed = !settings?.pushToTalk;
   let micMuted = false;
   let noiseGateOpen = true;
+  const effectiveMicLevel = () => micEnabled && !micMuted && pttPressed && noiseGateOpen ? micLevel : 0;
+  const effectiveStreamLevel = () => gameEnabled && !streamMuted ? streamLevel : 0;
   const applyMicLevel = () => {
-    micGain.gain.setTargetAtTime(micEnabled && !micMuted && pttPressed && noiseGateOpen ? micLevel : 0, context.currentTime, 0.015);
+    micGain.gain.setTargetAtTime(effectiveMicLevel(), context.currentTime, 0.015);
   };
   applyMicLevel();
   const applyStreamLevel = () => {
-    streamGain.gain.setTargetAtTime(streamMuted ? 0 : streamLevel, context.currentTime, 0.015);
+    streamGain.gain.setTargetAtTime(effectiveStreamLevel(), context.currentTime, 0.015);
   };
   // A timer, not requestAnimationFrame: animation frames stop while the window is hidden behind a game,
   // which froze the gate and could leave the microphone silent for the whole recording.
@@ -138,7 +146,7 @@ export function createLiveMixer(capture: MediaStream, mic: MediaStream | null, s
       applyMonitorLevel();
     },
     getLevels() {
-      const read = (analyser: AnalyserNode) => {
+      const read = (analyser: AnalyserNode, gain: number) => {
         analyser.getByteTimeDomainData(meterSamples);
         let sum = 0;
         for (let i = 0; i < meterSamples.length; i += 1) {
@@ -146,9 +154,9 @@ export function createLiveMixer(capture: MediaStream, mic: MediaStream | null, s
           sum += n * n;
         }
         const rms = Math.sqrt(sum / meterSamples.length);
-        return Math.min(1, rms * 3.2);
+        return scaleAudioMeter(rms, gain);
       };
-      return { game: read(gameAnalyser), microphone: read(micAnalyser) };
+      return { game: read(gameAnalyser, effectiveStreamLevel()), microphone: read(micAnalyser, effectiveMicLevel()) };
     },
     setMicMuted(muted: boolean) {
       micMuted = muted;

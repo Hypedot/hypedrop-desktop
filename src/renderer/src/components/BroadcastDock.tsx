@@ -52,7 +52,7 @@ function AudioControl({ label, muted, level, signal, onMute, onLevel, microphone
   signal: number; onLevel: (level: number) => void; microphone?: boolean; live: boolean;
 }) {
   const Icon = microphone ? (muted ? MicOff : Mic) : (muted ? VolumeX : Headphones);
-  const percent = muted ? 0 : Math.round(Math.max(0, Math.min(1, signal)) * 100);
+  const percent = muted || level <= 0 ? 0 : Math.round(Math.max(0, Math.min(1, signal)) * 100);
   return (
     <div className="flex min-w-0 items-center gap-2">
       <button type="button" onClick={onMute} disabled={!live} aria-label={`${muted ? 'Unmute' : 'Mute'} ${label}`}
@@ -128,7 +128,7 @@ export default function BroadcastDock(props: Props) {
           </>}
         </div>
       )}
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <div role="status" className={`flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-black ${props.isBroadcasting ? 'bg-red-500/15 text-red-300' : 'bg-well text-soft'}`}>
             <Radio size={16} /> {props.isBroadcasting ? 'LIVE' : 'STANDBY'}
@@ -149,7 +149,7 @@ export default function BroadcastDock(props: Props) {
             className="rounded-lg bg-white/5 px-2 py-1.5 text-2xs font-bold text-cyan-200 hover:bg-white/10">{props.testingAudio ? 'Stop test' : 'Test audio'}</button>}
           {props.audioError && props.testingAudio && <span role="status" className="max-w-32 text-2xs text-amber-300">{props.audioError}</span>}
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1">
           <button type="button" onClick={props.onToggleChecklist} title="Pre-flight checklist" aria-label="Pre-flight checklist"
             className="grid h-9 w-9 place-items-center rounded-lg text-soft hover:bg-white/10"><ClipboardList size={17} /></button>
           <button type="button" onClick={props.onCopyLink} title="Copy watch link" aria-label="Copy watch link"
