@@ -1,0 +1,97 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Benchmark reference scene</title>
+<style>html, body { margin: 0; height: 100%; overflow: hidden; background: #000; cursor: none; } canvas { display: block; }</style>
+</head>
+<body>
+<canvas id="view" width="1920" height="1080"></canvas>
+<script>
+  // Filled in by run.mjs, so the scene and the analysis always use the same frame numbers.
+  const layout = __LAYOUT__;
+  const encodeFrameId = __ENCODE__;
+
+  const canvas = document.getElementById('view');
+  const gl = canvas.getContext('webgl2', { antialias: false, alpha: false });
+  if (!gl) throw new Error('The graphics driver does not support WebGL 2.');
+  // Without this the scene would keep counting frames that nobody can see.
+  let lost = false;
+  canvas.addEventListener('webglcontextlost', () => { lost = true; });
+  const compile = (type, text) => {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, text);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
+    return shader;
+  };
+  const program = gl.createProgram();
+  gl.attachShader(program, compile(gl.VERTEX_SHADER, `#version 300 es
+    void main() { vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(p * 2. - 1., 0., 1.); }`));
+  // A flight over moving terrain: detail everywhere and a full-screen change on every frame, like a fast game.
+  gl.attachShader(program, compile(gl.FRAGMENT_SHADER, `#version 300 es
+    precision highp float;
+    uniform float t; out vec4 color;
+    float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+    float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+      return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + 1.), f.x), f.y); }
+    float land(vec2 p, int detail) { float s = 0., a = .5; for (int i = 0; i < detail; i++) { s += a * noise(p); p = p * 2.03 + 7.1; a *= .5; } return s; }
+    void main() {
+      vec2 uv = (gl_FragCoord.xy - vec2(960., 540.)) / 1080.;
+      float roll = .25 * sin(t * .7); uv *= mat2(cos(roll), -sin(roll), sin(roll), cos(roll));
+      vec3 ray = normalize(vec3(uv.x, uv.y - .28, 1.)); vec3 eye = vec3(2. * sin(t * .4), 1.35, t * 5.);
+      float d = .1, h = 0.; bool hit = false;
+      for (int i = 0; i < 24; i++) { vec3 q = eye + ray * d; h = q.y - land(q.xz * .55, 2) * 1.5; if (h < .02 * d) { hit = true; break; } d += h * .9; if (d > 40.) break; }
+      vec3 sky = mix(vec3(.95, .55, .3), vec3(.12, .25, .6), clamp(ray.y * 2.2 + .5, 0., 1.));
+      vec3 c = sky;
+      if (hit) { vec3 q = eye + ray * d; float e = .03; float a = land(q.xz * .55, 5), b = land((q.xz + vec2(e, 0)) * .55, 5);
+        float light = clamp(.55 + (a - b) * 14., .1, 1.4); vec3 ground = mix(vec3(.12, .3, .1), vec3(.75, .66, .5), smoothstep(.35, .7, a));
+        ground *= .75 + .5 * hash(floor(q.xz * 24.)); c = mix(ground * light, sky, smoothstep(14., 40., d)); }
+      color = vec4(c, 1.);
+    }`));
+  gl.linkProgram(program);
+  gl.useProgram(program);
+  const time = gl.getUniformLocation(program, 't');
+
+  const audio = new AudioContext();
+  void audio.resume();
+  function beep() {
+    const tone = audio.createOscillator(), level = audio.createGain();
+    tone.frequency.value = layout.beepHz;
+    level.gain.value = 0.4;
+    tone.connect(level).connect(audio.destination);
+    tone.start();
+    tone.stop(audio.currentTime + 0.05);
+  }
+
+  let frame = 0, vsync = 1000 / 60, last = 0, next = 0;
+  const cellWidth = layout.width * 1920, cellHeight = layout.height * 1080;
+  function cell(index, on) {
+    gl.scissor(index * cellWidth, 0, cellWidth, cellHeight);
+    gl.clearColor(on, on, on, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+  }
+  function draw(now) {
+    requestAnimationFrame(draw);
+    if (last) vsync += (Math.min(50, now - last) - vsync) * 0.05;
+    last = now;
+    // Sixty frames a second, on whichever screen refresh is closest.
+    if (now + vsync / 2 < next) return;
+    next = next && now - next < 1000 / 60 ? next + 1000 / 60 : now + 1000 / 60;
+    frame++;
+    const flash = frame % layout.syncEvery < 6;
+    gl.disable(gl.SCISSOR_TEST);
+    gl.viewport(0, 0, 1920, 1080);
+    gl.uniform1f(time, (frame / 60) % 600);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.enable(gl.SCISSOR_TEST);
+    // Every frame carries its own number along the bottom edge.
+    encodeFrameId(frame).forEach((bit, index) => cell(index, bit));
+    cell(layout.cells, flash ? 1 : 0);
+    if (frame % layout.syncEvery === 0) beep();
+  }
+  requestAnimationFrame(draw);
+  window.sceneState = () => ({ frame, lost: lost || gl.isContextLost(), vsyncMs: vsync, soundDelayMs: ((audio.baseLatency || 0) + (audio.outputLatency || 0)) * 1000, sound: audio.state });
+</script>
+</body>
+</html>
