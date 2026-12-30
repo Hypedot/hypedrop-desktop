@@ -9,6 +9,22 @@ export type ReleaseNote = {
 
 export const releaseNotes: ReleaseNote[] = [
   {
+    version: 'v1.8.0',
+    date: 'December 2026',
+    title: 'Safer Streams and Chat Moderation',
+    highlights: [
+      'Kick, time out or ban viewers right from your chat or the new Viewers list, and delete single messages. It works at once',
+      'Make viewers you trust moderators, so they can help while you play',
+      'Private streams are private for real: only people with the password of this stream can connect',
+      'Nobody can chat under your name, and chat shows the latest messages when you open a stream',
+      'Everyone needs this update: older versions cannot watch or show streams together with this one'
+    ],
+    staffHighlights: [
+      'Live rooms use private channels, and every connection and chat message is checked by the server',
+      'Needs the database updates 20261231200000, 20261231210000 and 20261231220000'
+    ]
+  },
+  {
     version: 'v1.7.5',
     date: 'December 2026',
     title: 'Compact LIVE Studio and Audio Controls',
