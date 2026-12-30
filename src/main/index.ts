@@ -547,7 +547,7 @@ function createWindow() {
       mainWindow.webContents.send('update:status', lastUpdateStatus);
     }
   });
-  mainWindow.webContents.session.setDisplayMediaRequestHandler(async (_request, callback) => {
+  mainWindow.webContents.session.setDisplayMediaRequestHandler(async (request, callback) => {
     try {
       const sources = await desktopCapturer.getSources({
         types: ['window', 'screen'],
@@ -555,7 +555,7 @@ function createWindow() {
       });
       const source = sources.find(candidate => candidate.id === selectedCaptureSourceId)
         || sources.find(candidate => candidate.id.startsWith('screen:'));
-      callback(source ? { video: source, audio: 'loopback' } : {});
+      callback(source ? { video: source, ...(request.audioRequested ? { audio: 'loopback' } : {}) } : {});
     } catch (err) {
       console.error('[Main] Display media selection failed:', err);
       callback({});

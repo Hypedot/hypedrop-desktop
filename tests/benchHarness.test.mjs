@@ -17,7 +17,7 @@ async function loadRecorder() {
   rmSync(dir, { recursive: true, force: true });
 
   const log = { captures: [], recorders: [], api: [], order: [] };
-  const track = kind => ({ kind, stop() { this.stopped = true; } });
+  const track = kind => ({ kind, stop() { this.stopped = true; }, applyConstraints: async () => {} });
   class MediaStream {
     constructor(tracks = []) { this.tracks = [...tracks]; }
     getTracks() { return this.tracks; }
@@ -51,7 +51,10 @@ async function loadRecorder() {
   };
   const window = {
     localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
-    navigator: { mediaDevices: { async getUserMedia(constraints) { log.captures.push(constraints); return new MediaStream([track('video'), track('audio')]); } } },
+    navigator: { mediaDevices: {
+      async getDisplayMedia(constraints) { log.captures.push(constraints); return new MediaStream([track('video'), track('audio')]); },
+      async getUserMedia(constraints) { return new MediaStream([track('video')]); }
+    } },
     electronAPI: new Proxy({}, { get: (_target, name) => (...args) => { log.api.push([name, ...args]); return answers[name]?.(...args); } }),
     MediaStream, AudioContext, MediaRecorder, Blob, Uint8Array, performance, setTimeout, clearTimeout, setInterval, clearInterval, console: { ...console, warn() {} }
   };
@@ -66,8 +69,8 @@ const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 test('recording uses the app\'s capture, recorder and conversion settings', async () => {
   const { bench, log, storage } = await loadRecorder();
   await bench.startRecording();
-  const { mandatory } = log.captures[0].video;
-  assert.deepEqual(plain(mandatory), { chromeMediaSource: 'desktop', chromeMediaSourceId: 'window:7:0', maxWidth: 1920, maxHeight: 1080, maxFrameRate: 60, minWidth: 1920, minHeight: 1080, minFrameRate: 60 });
+  assert.deepEqual(plain(log.captures[0]), { video: true, audio: true });
+  assert.ok(log.api.some(([name, sourceId]) => name === 'setCaptureSource' && sourceId === 'window:7:0'), 'the chosen source is passed to the display media handler');
   assert.equal(log.captures.length, 1, 'no microphone is opened');
   assert.deepEqual(plain(log.recorders[0].options), { mimeType: 'video/webm;codecs=vp8,opus', videoBitsPerSecond: 12000000 });
   assert.equal(log.recorders[0].slice, 1000);
