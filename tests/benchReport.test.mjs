@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { known, unavailable } from '../bench/metrics.mjs';
 import { parseOptions } from '../bench/options.mjs';
-import { DIFFERENCES, findWarnings, renderHtml, runOrder, summarize } from '../bench/report.mjs';
+import { DIFFERENCES, findMissing, findWarnings, renderHtml, runOrder, sceneProblem, summarize } from '../bench/report.mjs';
 
 const options = { ...parseOptions([], 'D'), };
 const during = value => ({ systemCpu: known(value), systemGpu: unavailable('Driver <silent>'), gameFps: known(60) });
@@ -60,4 +60,41 @@ test('options', () => {
   assert.throws(() => parseOptions(['--presentmon', 'x'], 'D'), /--window/);
   assert.throws(() => parseOptions(['--what'], 'D'), /Unknown/);
   assert.match(findWarnings({ options: parseOptions(['--quick'], 'D'), environment: { displayHz: 60 }, cases: [], summary: {} })[0], /quick run/);
+});
+
+const full = () => Object.fromEntries(['systemCpu', 'systemMemory', 'recorderCpu', 'recorderMemory', 'gameFps', 'fps', 'dropped', 'rawMbPerMinute', 'exportSeconds', 'mp4MbPerMinute', 'syncOffset', 'syncDrift'].map(key => [key, known(0)]));
+
+test('a run is complete only when every essential number is there', () => {
+  const check = parseOptions(['--check'], 'D');
+  const run = change => ['A', 'B', 'C'].map(mode => ({ mode, round: 1, metrics: { ...full(), ...(mode === 'B' ? change : {}) } }));
+  assert.deepEqual(findMissing({ options: check, cases: run({}) }), [], '0 is a result');
+  // What the first Windows check returned with exit code 0.
+  const first = findMissing({ options: check, cases: run({ dropped: unavailable('No numbers'), syncOffset: unavailable('No picture'), syncDrift: unavailable('No picture') }) });
+  assert.equal(first.length, 3);
+  assert.equal(first[0], 'Recording: Dropped frames. No numbers');
+  assert.deepEqual(findMissing({ options: check, cases: run({ systemGpu: unavailable('Driver') }) }), [], 'some drivers never report GPU use');
+  assert.equal(findMissing({ options: check, cases: run({}).slice(0, 2) }).length, 1, 'a mode that never ran');
+  assert.match(findMissing({ options: check, cases: [...run({}).slice(0, 2), { mode: 'C', round: 1, failed: 'It broke' }] })[0], /It broke/);
+  assert.equal(findMissing({ options: { ...check, scene: false }, cases: run({ syncOffset: unavailable('Real game'), syncDrift: unavailable('Real game'), gameFps: unavailable('No PresentMon') }) }).length, 0);
+});
+
+test('one bad round makes a full run incomplete', () => {
+  const list = [1, 2, 3].flatMap(round => ['A', 'B', 'C'].map(mode => ({ mode, round, metrics: { ...full(), ...(mode === 'C' && round === 2 ? { dropped: unavailable('Hidden') } : {}) } })));
+  assert.deepEqual(findMissing({ options, cases: list }), ['Replay buffer: Dropped frames. Hidden (round 2)']);
+});
+
+test('an incomplete report cannot be mistaken for a good one', () => {
+  const html = missing => renderHtml({ options, environment, summary: summarize(cases, options.modes), warnings: [], differences: [], breakdown: {}, missing });
+  assert.match(html(['Recording: Dropped frames. <x>']), /<title>Incomplete: [\s\S]*do not use this result[\s\S]*Dropped frames\. &lt;x&gt;/);
+  assert.doesNotMatch(html([]), /Incomplete/);
+});
+
+test('the scene must be shown completely', () => {
+  const good = { page: [1920, 1080, 1], shown: true, lost: false };
+  assert.equal(sceneProblem(good), null);
+  assert.match(sceneProblem({ ...good, page: [1920, 1032, 1] }), /1920x1032 instead of 1920x1080/);
+  assert.match(sceneProblem({ ...good, page: [1536, 864, 1.25] }), /125% zoom/);
+  assert.match(sceneProblem({ ...good, shown: false }), /hidden/);
+  assert.match(sceneProblem({ ...good, lost: true }), /driver/);
+  assert.ok(sceneProblem(undefined));
 });

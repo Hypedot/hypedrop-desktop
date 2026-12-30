@@ -138,6 +138,11 @@ export function findBeeps(samples, rate = RATE, hz = LAYOUT.beepHz) {
 
 /** Offset of the sound from the picture. Positive means the sound is late. */
 export function syncStats(times, ids, beeps, { from = -Infinity, to = Infinity } = {}) {
+  if (ids.length !== times.length || !ids.some(id => id !== null)) {
+    // Without numbers there is no flash to compare with. That says nothing about the sound.
+    const why = unavailable('The frame numbers could not be read, so there is no picture to compare the sound with');
+    return { offsetMs: why, driftMs: why, jitterMs: why };
+  }
   const flashes = times.filter((time, index) => time >= from && time <= to && ids[index] !== null && ids[index] % LAYOUT.syncEvery === 0
     && ids[index] !== ids[index - 1]);
   const pairs = flashes.flatMap(flash => {
@@ -167,7 +172,7 @@ async function readAudio(tools, file) {
  * Everything the report says about one raw recording.
  * `scene` is false for a real game, which has no frame numbers and no beeps. `last` measures only the newest seconds.
  */
-export async function analyzeRecording(tools, file, { scene, from, to, last }) {
+export async function analyzeRecording(tools, file, { scene, from, to, last, pcSound = true }) {
   const info = await probe(tools, file);
   const times = await frameTimes(tools, file, info.startTime);
   const range = last ? { from: (times.at(-1) ?? 0) - last } : { from, to };
@@ -185,7 +190,11 @@ export async function analyzeRecording(tools, file, { scene, from, to, last }) {
   let sync;
   if (!scene) sync = no('A real game has no reference flash and beep');
   else if (!info.hasAudio) sync = no('The recording has no sound');
-  else if (ids.length !== times.length) sync = no('The frame numbers could not be read');
-  else sync = syncStats(times, ids, findBeeps(await readAudio(tools, file)), range);
+  else {
+    // The app's mixer always adds a sound track, so a silent track does not mean that Windows provided sound.
+    const beeps = findBeeps(await readAudio(tools, file));
+    picture.beeps = beeps.length;
+    sync = !beeps.length && !pcSound ? no('Windows did not provide the PC sound to the recorder') : syncStats(times, ids, beeps, range);
+  }
   return { info, frames, sync, picture };
 }

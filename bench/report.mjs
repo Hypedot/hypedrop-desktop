@@ -71,6 +71,46 @@ export function summarize(cases, modes) {
   return result;
 }
 
+/** Why the test scene cannot be measured right now, or null. It must show every pixel, because its numbers are at the edge. */
+export function sceneProblem(state) {
+  if (!state) return 'The test scene stopped reporting.';
+  if (state.lost) return 'The graphics driver stopped drawing the test scene. Restart the computer or update the driver.';
+  if (state.shown === false) return 'The test scene is hidden or minimized.';
+  if (state.page && (state.page[0] !== 1920 || state.page[1] !== 1080 || state.page[2] !== 1)) {
+    return `Windows shows the test scene at ${state.page[0]}x${state.page[1]}${state.page[2] === 1 ? '' : ` with ${Math.round(state.page[2] * 100)}% zoom`} instead of 1920x1080, so part of it is missing.`;
+  }
+  return null;
+}
+
+/** Without these a run does not answer what the benchmark is for. The other numbers depend on the PC and may be missing. */
+const ESSENTIAL_ALWAYS = ['systemCpu', 'systemMemory', 'recorderCpu', 'recorderMemory'];
+const ESSENTIAL_FILE = ['fps', 'dropped', 'rawMbPerMinute', 'exportSeconds', 'mp4MbPerMinute'];
+const ESSENTIAL_SCENE = ['syncOffset', 'syncDrift'];
+
+/** Every essential number that is missing in any round, in words. Empty when the run is complete. */
+export function findMissing({ options, cases }) {
+  const names = Object.fromEntries([...DURING, ...FILE, ...EXPORT].map(([key, label]) => [key, label]));
+  const reasons = new Map();
+  for (const mode of options.modes) {
+    const runs = cases.filter(item => item.mode === mode);
+    if (runs.length < options.rounds) reasons.set(`${mode}|run`, { text: `${MODES[mode].name}: only ${runs.length} of ${options.rounds} rounds ran`, rounds: [] });
+    for (const item of runs) {
+      const add = (key, text) => {
+        const id = `${mode}|${key}|${text}`;
+        if (!reasons.has(id)) reasons.set(id, { text: `${MODES[mode].name}: ${text}`, rounds: [] });
+        reasons.get(id).rounds.push(item.round);
+      };
+      if (item.failed) { add('failed', `the run failed. ${item.failed}`); continue; }
+      const keys = [...ESSENTIAL_ALWAYS, ...(options.scene ? ['gameFps'] : []), ...(mode === 'A' ? [] : [...ESSENTIAL_FILE, ...(options.scene ? ESSENTIAL_SCENE : [])])];
+      for (const key of keys) {
+        const metric = item.metrics?.[key];
+        if (!Number.isFinite(metric?.value)) add(key, `${names[key]}. ${metric?.unavailable || 'Not measured'}`);
+      }
+    }
+  }
+  return [...reasons.values()].map(({ text, rounds }) => (options.rounds > 1 && rounds.length ? `${text} (round ${rounds.join(', ')})` : text));
+}
+
 /** Things that make the numbers less trustworthy. */
 export function findWarnings({ options, environment, cases, summary }) {
   const list = [];
@@ -117,7 +157,7 @@ function table(rows, modes, summary) {
 const list = items => `<ul>${items.map(item => `<li>${escape(item)}</li>`).join('')}</ul>`;
 
 export function renderHtml(report) {
-  const { options, environment, summary, warnings, differences, breakdown } = report;
+  const { options, environment, summary, warnings, differences, breakdown, missing = [] } = report;
   const recorded = options.modes.filter(mode => mode !== 'A');
   const facts = [
     ['HypeDrop', `${environment.appVersion} (${environment.commit})`], ['Date', environment.date], ['Windows', environment.system],
@@ -132,7 +172,7 @@ export function renderHtml(report) {
 <div class="scroll"><table><thead><tr><th>Process</th><th>CPU</th><th>Memory</th></tr></thead><tbody>${breakdown[mode]
     .map(item => `<tr><th>${escape(item.label)}</th><td>${number(item.cpu, 1)} %</td><td>${number(item.memoryMb, 0)} MB</td></tr>`).join('')}</tbody></table></div>`).join('\n');
   return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>HypeDrop recording benchmark</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${missing.length ? 'Incomplete: ' : ''}HypeDrop recording benchmark</title>
 <style>
   :root { color-scheme: dark; }
   body { margin: 0 auto; max-width: 1180px; padding: 40px 24px 80px; background: #040A26; color: #F6F8FF; font: 15px/1.5 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; }
@@ -141,10 +181,12 @@ export function renderHtml(report) {
   table { border-collapse: collapse; width: 100%; } th, td { padding: 11px 16px 11px 0; text-align: left; vertical-align: top; border-bottom: 1px solid #1B2658; }
   tbody th { font-weight: 500; width: 30%; } td { font-variant-numeric: tabular-nums; font-size: 17px; } small { display: block; font-size: 12.5px; line-height: 1.4; font-weight: 400; color: #A0ACDC; }
   small b { font-weight: 600; color: #F6F8FF; } .none { font-size: 14px; color: #A0ACDC; } .warn { padding: 4px 20px; border-radius: 12px; background: #2A2140; } .warn li { color: #FFDDA0; }
+  .incomplete { margin-bottom: 14px; padding: 18px 20px 6px; background: #4A1230; } .incomplete h2 { margin: 0; }
   dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 24px; margin-top: 16px; } dt { color: #A0ACDC; } dd { margin: 0; }
 </style></head><body>
 <h1>Recording benchmark</h1>
 <p>Each number is the middle result of all rounds, with the lowest and highest below it. This file and the measurements stay on this computer.</p>
+${missing.length ? `<div class="warn incomplete"><h2>Incomplete: do not use this result</h2><p>These essential measurements are missing:</p>${list(missing)}</div>` : ''}
 ${warnings.length ? `<div class="warn">${list(warnings)}</div>` : ''}
 <h2>While playing</h2>
 <p>The cost during the game. Converting the video afterwards is not part of these numbers.</p>

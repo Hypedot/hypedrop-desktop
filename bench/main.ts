@@ -10,10 +10,12 @@ import ffprobeStatic from 'ffprobe-static';
 import { registerMediaLibraryIpc } from '../src/main/mediaLibraryIpc';
 import { analyzeRecording, probe, savePicture } from './analyze.mjs';
 import { gameFps, gpuUsage, known, parseSample, processTree, processUsage, samplerScript, systemUsage, unavailable } from './metrics.mjs';
-import { DIFFERENCES, findWarnings, MODES, renderHtml, runOrder, summarize } from './report.mjs';
+import { DIFFERENCES, findMissing, findWarnings, MODES, renderHtml, runOrder, sceneProblem, summarize } from './report.mjs';
 
 const job = JSON.parse(process.env.HYPE_BENCH_JOB!);
 const { dir, options } = job;
+/** 0: complete. 1: the benchmark stopped. 2: it finished, but essential measurements are missing. */
+const EXIT_INCOMPLETE = 2;
 const SCENE_TITLE = 'Benchmark reference scene';
 const sceneLog = path.join(dir, 'scene.jsonl');
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
@@ -34,6 +36,10 @@ function runScene() {
       webPreferences: { contextIsolation: true, nodeIntegration: false, backgroundThrottling: false }
     });
     window.setAlwaysOnTop(true, 'screen-saver');
+    // Windows creates a window no larger than the desktop without the taskbar, which cut 48 lines off the bottom
+    // of the scene on a 1080p screen. Asking again for an existing window is allowed to cover the taskbar.
+    window.setContentBounds({ x, y, width: 1920, height: 1080 });
+    if (window.getContentBounds().height !== 1080) window.setKiosk(true);
     window.webContents.on('before-input-event', (_event, input) => { if (input.key === 'Escape') app.quit(); });
     window.webContents.on('console-message', (_event, level, message) => { if (level >= 3) process.stderr.write(`${message}\n`); });
     await window.loadFile(path.join(dir, 'scene.html'));
@@ -138,6 +144,8 @@ async function runBenchmark() {
       if (tries > 60 || sceneClosed) throw new Error(`The test scene did not start. ${sceneError.trim()}`);
       await wait(500);
     }
+    const problem = sceneProblem(sceneStates().at(-1));
+    if (problem) throw new Error(problem);
   } else {
     say('Switch to your game now. Measuring starts in 10 seconds. Play the same scene in the same way every time.');
     await wait(10000);
@@ -228,7 +236,8 @@ async function runBenchmark() {
         item.from = Date.now();
         await wait(options.measure * 1000);
         item.to = Date.now();
-        if (options.scene && sceneStates().at(-1)?.lost) throw new Error('The graphics driver stopped drawing the test scene. Restart the computer or update the driver.');
+        const problem = options.scene && sceneProblem(sceneStates().at(-1));
+        if (problem) throw new Error(problem);
         item.game = readGame ? await readGame() : sceneFps(item.from, item.to);
         if (records) {
           item.files.push({ kind: 'recording', ...(await recorder.call('stopRecording()')),
@@ -279,7 +288,7 @@ async function runBenchmark() {
     const file = item.files[0], done = item.exports?.find((entry: Exported) => entry.kind === file?.kind);
     if (!file || !done) continue;
     try {
-      const raw = await analyzeRecording(tools, done.raw, { scene: options.scene, ...file.range });
+      const raw = await analyzeRecording(tools, done.raw, { scene: options.scene, pcSound: !file.problems?.some((text: string) => /game audio/i.test(text)), ...file.range });
       const minutes = (kindSeconds(item, file) || 1) / 60;
       const mp4 = await probe(tools, file.path);
       const after = usage(done.from, done.to);
@@ -314,6 +323,8 @@ async function runBenchmark() {
   // Folders hold the Windows user name, and a window title can hold a player name.
   const { output: _output, window: _window, presentmon: _presentmon, ...shown } = options;
   const report: any = { options: shown, environment, summary, differences: DIFFERENCES, breakdown };
+  report.missing = findMissing({ options, cases });
+  report.complete = !report.missing.length;
   report.warnings = findWarnings({ options, environment, cases, summary });
   report.cases = cases.map(({ files, exports: _exports, ...item }) => ({ ...item, files: files.map(({ path: _path, ...file }: any) => file) }));
   const folder = path.join(options.output, `${environment.date.replace(/[: ]/g, '-')} ${options.profile}`);
@@ -322,8 +333,12 @@ async function runBenchmark() {
   for (const name of fs.readdirSync(dir)) if (/^picture-.*\.png$/.test(name)) fs.copyFileSync(path.join(dir, name), path.join(folder, name));
   fs.writeFileSync(path.join(folder, 'report.json'), JSON.stringify(report, null, 2));
   fs.writeFileSync(path.join(folder, 'report.html'), renderHtml(report));
-  say(`Done. Open this file: ${path.join(folder, 'report.html')}`);
-  return cases.some(item => item.failed) ? 1 : 0;
+  if (!report.complete) {
+    say('INCOMPLETE. These essential measurements are missing:');
+    for (const text of report.missing) say(`  - ${text}`);
+  }
+  say(`${report.complete ? 'Complete' : 'The report is incomplete'}. Open this file: ${path.join(folder, 'report.html')}`);
+  return report.complete ? 0 : EXIT_INCOMPLETE;
 }
 
 /** Seconds of video in the raw file. A replay also holds the first second of the buffer, which is the file header. */

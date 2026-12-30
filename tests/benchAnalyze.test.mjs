@@ -14,7 +14,7 @@ const tools = { ffmpeg: require('ffmpeg-static'), ffprobe: require('ffprobe-stat
 const WIDTH = 640, HEIGHT = 360, SECONDS = 14, FIRST_ID = 1000;
 
 /** Makes a recording like the app's (VP8 and Opus in WebM) with exactly known faults. */
-async function makeRecording(dir, name, { drop = [], soundDelay = 0, drift = 0, sound = true, numbers = true }) {
+async function makeRecording(dir, name, { drop = [], soundDelay = 0, drift = 0, sound = true, numbers = true, cutBottom = 0 }) {
   const rate = 48000, audio = new Float32Array(rate * SECONDS);
   for (let frame = 0; frame < SECONDS * 60; frame++) {
     if ((FIRST_ID + frame) % LAYOUT.syncEvery) continue;
@@ -26,7 +26,7 @@ async function makeRecording(dir, name, { drop = [], soundDelay = 0, drift = 0, 
   const select = drop.length ? `select='not(${drop.map(([from, to]) => `between(n,${from},${to})`).join('+')})'` : 'null';
   const child = spawn(tools.ffmpeg, ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'gray', '-s', `${WIDTH}x${HEIGHT}`, '-r', '60', '-i', '-',
     ...(sound ? ['-f', 'f32le', '-ar', String(rate), '-ac', '1', '-i', wav] : []),
-    '-vf', `${select},format=yuv420p`, '-fps_mode', 'vfr', '-c:v', 'libvpx', '-deadline', 'realtime', '-cpu-used', '8', '-b:v', '3M', ...(sound ? ['-c:a', 'libopus'] : []), file],
+    '-vf', `${select}${cutBottom ? `,crop=iw:ih-${cutBottom}:0:0,scale=${WIDTH}:${HEIGHT}` : ''},format=yuv420p`, '-fps_mode', 'vfr', '-c:v', 'libvpx', '-deadline', 'realtime', '-cpu-used', '8', '-b:v', '3M', ...(sound ? ['-c:a', 'libopus'] : []), file],
   { stdio: ['pipe', 'ignore', 'inherit'] });
   const closed = once(child, 'close');
   const cellWidth = WIDTH * LAYOUT.width, top = HEIGHT - Math.round(HEIGHT * LAYOUT.height);
@@ -79,6 +79,20 @@ test('recordings with known faults', { timeout: 180000 }, async context => {
       const file = await makeRecording(dir, 'replay', { drop: [[60, 359]] }); // the gap between header and buffer
       const { frames } = await analyzeRecording(tools, file, { scene: true, last: 7 });
       assert.equal(frames.dropped.value, 0);
+    });
+    await context.test('a scene cut off by the taskbar is not blamed on the sound', async () => {
+      // On a 1080p Windows 11 screen the window became 1920x1032, without the row of numbers at the bottom.
+      const { frames, sync, picture } = await analyzeRecording(tools, await makeRecording(dir, 'taskbar', { cutBottom: 16 }), { scene: true, from: 1, to: 13 });
+      assert.equal(picture.readable, 0);
+      assert.ok(picture.beeps > 5, 'the sound itself was recorded');
+      assert.match(frames.dropped.unavailable, /could not be read/);
+      assert.match(sync.offsetMs.unavailable, /frame numbers/);
+      assert.ok(frames.fps.value > 59);
+    });
+    await context.test('missing PC sound is named as the reason', async () => {
+      const file = await makeRecording(dir, 'nosound', { soundDelay: 99 }); // a silent track, as the app's mixer makes
+      const { sync } = await analyzeRecording(tools, file, { scene: true, from: 1, to: 13, pcSound: false });
+      assert.match(sync.offsetMs.unavailable, /did not provide the PC sound/);
     });
     await context.test('what cannot be measured says why', async () => {
       const file = await makeRecording(dir, 'silent', { sound: false, numbers: false, drop: [[300, 309]] });

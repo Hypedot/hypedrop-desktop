@@ -28,7 +28,23 @@ Before you start:
 - Turn PC sound on. Beeps are played, and the report uses them to check sound sync.
 - Do not use the computer until it is done. Press **Esc** on the test scene to stop.
 
-The report is saved in `Documents\HypeDrop Benchmark` as `report.html` and `report.json`. Temporary recordings are deleted.
+The report is saved in `Documents\HypeDrop Benchmark` as `report.html` and `report.json`. Temporary recordings are deleted. A picture of what was recorded from the test scene is saved next to the report, never of a real game.
+
+### Complete or incomplete
+
+A run is only useful when the essential numbers are there: CPU and memory, recording FPS, dropped frames, file sizes, conversion time and, with the test scene, sound sync. If one is missing in any round, the console and the report say **INCOMPLETE** and list what and why.
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | Complete |
+| 1 | The benchmark stopped before the end |
+| 2 | It finished, but essential numbers are missing |
+
+GPU numbers are not essential, because some drivers do not report them.
+
+### `ProcessFrame failed, using existing frame: -2147467259`
+
+Chromium prints this when it asks Windows for a new picture before there is one. It then uses the previous picture again. It is not a failed capture. Whether pictures were really lost is shown by "Dropped frames".
 
 ## Modes
 
