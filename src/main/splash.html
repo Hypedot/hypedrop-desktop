@@ -46,9 +46,32 @@
     #fill { height: 100%; width: 0; background: #7d8bff; }
     #notes { display: none; position: absolute; left: 40px; right: 40px; top: 84px; height: 186px; }
     #notes h2 { margin: 0; font-size: 15px; line-height: 22px; font-weight: 700; }
-    #highlights { margin: 8px 0 0; padding: 0 12px 0 18px; max-height: 152px; overflow-y: auto; color: #bbc5ee; font-size: 13px; line-height: 20px; scrollbar-color: #2b3a7c transparent; scrollbar-width: thin; }
+    #highlights { margin: 8px 0 0; padding: 0 12px 0 18px; max-height: 152px; overflow-y: auto; outline: none; color: #bbc5ee; font-size: 13px; line-height: 20px; scrollbar-width: none; }
+    #highlights::-webkit-scrollbar { display: none; }
     #highlights li + li { margin-top: 5px; }
     #highlights li::marker { color: #7d8bff; }
+    #scroll-hint {
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px 5px 8px;
+      border-radius: 10px;
+      background: #18224f;
+      color: #eaeeff;
+      font-size: 12px;
+      line-height: 16px;
+      opacity: 0;
+      transition: opacity .2s;
+      pointer-events: none;
+    }
+    .more #scroll-hint { opacity: 1; }
+    .more #highlights { -webkit-mask-image: linear-gradient(#000 calc(100% - 40px), transparent); }
+    #scroll-hint svg { width: 14px; height: 18px; }
+    #wheel { animation: wheel 1.5s ease-in-out infinite; }
+    @keyframes wheel { from { transform: translateY(-1px); } 60%, to { transform: translateY(4px); opacity: 0; } }
     .downloading #notes { display: block; }
     .downloading .art { opacity: 0; }
     .downloading #fill { transition: width .2s linear; }
@@ -57,7 +80,8 @@
     @keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(385%); } }
     @media (prefers-reduced-motion: reduce) {
       .starting #fill { animation: none; width: 100%; opacity: .5; }
-      .downloading #fill { transition: none; }
+      .downloading #fill, #scroll-hint { transition: none; }
+      #wheel { animation: none; }
     }
   </style>
 </head>
@@ -76,7 +100,11 @@
   </div>
   <section id="notes" aria-label="What is new">
     <h2 id="release-title"></h2>
-    <ul id="highlights"></ul>
+    <ul id="highlights" tabindex="0" aria-labelledby="release-title"></ul>
+    <div id="scroll-hint" aria-hidden="true">
+      <svg viewBox="0 0 14 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="1" y="1" width="12" height="16" rx="6"/><path id="wheel" d="M7 5v2.5"/></svg>
+      Scroll for more
+    </div>
   </section>
   <div class="text">
     <h1 id="title" role="status">Starting HypeDrop Studio</h1>
@@ -87,6 +115,13 @@
     const el = id => document.getElementById(id);
     const mb = bytes => (bytes / 1048576).toFixed(0);
     const painted = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))));
+
+    // The scrollbar is hidden, so say when there is more below.
+    function hint() {
+      const list = el('highlights');
+      el('notes').classList.toggle('more', list.scrollHeight - list.scrollTop - list.clientHeight > 6);
+    }
+    el('highlights').addEventListener('scroll', hint, { passive: true });
 
     function look(name, title, detail) {
       if (document.body.className !== name) document.body.className = name;
@@ -111,12 +146,14 @@
         release(data);
         look('downloading', 'Downloading the update', 'Preparing the download');
         progress(0);
+        hint();
       } else if (data.state === 'downloading') {
         if (document.body.className !== 'downloading') release(data);
         const percent = Math.max(0, Math.min(100, Number(data.percent) || 0));
         look('downloading', 'Downloading the update', data.total > 0
           ? `${mb(data.transferred || 0)} of ${mb(data.total)} MB` : `${Math.round(percent)}%`);
         progress(percent);
+        hint();
       } else if (data.state === 'installing') {
         look('installing', 'Installing the update', 'HypeDrop opens by itself when it is ready');
         progress(0);

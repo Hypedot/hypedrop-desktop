@@ -3,44 +3,64 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { handOverToInstaller, INSTALLER_READY_FILE } from '../src/main/updateHandover.ts';
+import { handOverToInstaller, HANDOVER_FILE } from '../src/main/updateHandover.ts';
 
-async function handOver(options = {}) {
+async function handOver(make = () => ({})) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hd-update-'));
-  const signal = path.join(dir, INSTALLER_READY_FILE);
+  const file = path.join(dir, HANDOVER_FILE);
+  // What the installer does: create the file, or learn that it exists.
+  const claim = () => { try { fs.writeFileSync(file, '', { flag: 'wx' }); return true; } catch { return false; } };
   try {
     const result = await handOverToInstaller({
       installerPath: path.join(dir, 'HypeDrop-Setup.exe'), startInstaller: () => true, failed: () => false,
-      timeoutMs: 300, pollMs: 5, ...options.make?.(signal)
+      timeoutMs: 200, pollMs: 5, ...make(claim)
     });
-    return { result, left: fs.existsSync(signal) };
+    return { result, lateInstallerContinues: claim() };
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
-test('waits for the installer window before the app may close', async () => {
+test('the app closes only after the installer window is there', async () => {
   let waited = 0;
-  const done = await handOver({ make: signal => ({ startInstaller() {
+  const { result } = await handOver(claim => ({ startInstaller() {
     const started = Date.now();
-    setTimeout(() => { waited = Date.now() - started; fs.writeFileSync(signal, ''); }, 60);
+    setTimeout(() => { waited = Date.now() - started; claim(); }, 60);
     return true;
-  } }) });
-  assert.deepEqual(done, { result: 'ready', left: false });
+  } }));
+  assert.equal(result, 'ready');
   assert.ok(waited >= 50);
 });
 
-test('a signal left by an earlier update does not count', async () => {
-  assert.equal((await handOver({ make: signal => { fs.writeFileSync(signal, ''); return {}; } })).result, 'timeout');
+test('a silent installer never closes the app, and quits if it turns up later', async () => {
+  assert.deepEqual(await handOver(), { result: 'cancelled', lateInstallerContinues: false });
 });
 
-test('an installer that cannot start is reported', async () => {
-  assert.equal((await handOver({ make: () => ({ startInstaller: () => false }) })).result, 'failed');
-  assert.equal((await handOver({ make: () => ({ failed: () => true }) })).result, 'failed');
+test('an installer that fails to start is called off too', async () => {
+  assert.equal((await handOver(() => ({ startInstaller: () => false }))).result, 'cancelled');
+  assert.deepEqual(await handOver(() => ({ failed: () => true })), { result: 'cancelled', lateInstallerContinues: false });
+});
+
+test('an installer that is ready at the very last moment wins', async () => {
+  // Claims between the last look and the app calling it off.
+  const { result } = await handOver(claim => ({ failed: () => { claim(); return true; } }));
+  assert.equal(result, 'ready');
+});
+
+test('a file left by an earlier update decides nothing', async () => {
+  const late = await handOver(claim => { claim(); return {}; });
+  assert.deepEqual(late, { result: 'cancelled', lateInstallerContinues: false });
+});
+
+test('the app closes for an update on ready alone', () => {
+  const main = fs.readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8');
+  const body = main.slice(main.indexOf('const replaceApp'), main.indexOf("autoUpdater.on('checking-for-update'"));
+  assert.equal(body.match(/app\.exit\(/g).length, 1);
+  assert.match(body, /if \(result === 'ready'\) \{\s*prepareForQuit\(\);\s*return app\.exit\(0\);/);
 });
 
 test('the installer script and the app agree', () => {
   const script = fs.readFileSync(new URL('../build/installer.nsh', import.meta.url), 'utf8');
   const page = fs.readFileSync(new URL('../src/main/splash.html', import.meta.url), 'utf8');
-  assert.ok(script.includes(INSTALLER_READY_FILE));
+  assert.ok(script.includes(HANDOVER_FILE));
   assert.doesNotMatch(script, /powershell|onInstSuccess/i, 'the installer must not start the app a second time');
   const [, left, top, width, height] = page.match(/#bar \{[^}]*left: (\d+)px; top: (\d+)px; width: (\d+)px; height: (\d+)px/);
   const used = [...script.matchAll(/updatePixels \$\d (\d+)/g)].map(match => match[1]);

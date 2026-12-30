@@ -786,19 +786,24 @@ function createWindow() {
     // The new version must be able to start as soon as the installer opens it.
     app.releaseSingleInstanceLock();
     const updater = autoUpdater as unknown as { installerPath: string | null; install(isSilent: boolean, isForceRunAfter: boolean): boolean };
-    const result = !updater.installerPath ? 'failed' as const : await handOverToInstaller({
-      installerPath: updater.installerPath,
-      startInstaller: () => updater.install(false, true),
-      failed: () => lastUpdateStatus.state === 'error'
-    });
-    if (result !== 'failed') {
+    let result: Awaited<ReturnType<typeof handOverToInstaller>> = 'cancelled';
+    try {
+      if (updater.installerPath) result = await handOverToInstaller({
+        installerPath: updater.installerPath,
+        startInstaller: () => updater.install(false, true),
+        failed: () => lastUpdateStatus.state === 'error'
+      });
+    } catch (err) {
+      console.error('[Main] Handing over to the installer failed:', err);
+    }
+    if (result === 'ready') {
       prepareForQuit();
       return app.exit(0);
     }
     // The current version is untouched, so carry on with it.
     isQuittingForUpdate = false;
     app.requestSingleInstanceLock();
-    if (lastUpdateStatus.state !== 'error') sendUpdateStatus({ state: 'error', message: 'The installer could not be started' });
+    if (lastUpdateStatus.state !== 'error') sendUpdateStatus({ state: 'error', message: 'The installer did not start' });
     if (userSessionStarted) restoreMainWindow();
     else openWithoutWaiting();
   };

@@ -1,14 +1,22 @@
 // Windows only. Builds two versions, installs the older one and lets it update itself for real, while
 // tests/windows-update-watch.ps1 records the screen. Fails if the screen was ever empty, if a console
 // window appeared or if the app was started more than once.
-// It installs and removes HypeDrop, so only run it on a machine without HypeDrop. Needs `npm run build` first.
+// It closes HypeDrop, clears its update cache and uninstalls it. That is why it refuses to run anywhere but on
+// a GitHub-hosted runner or in Windows Sandbox, and there is no switch to override that. Needs `npm run build` first.
 // Usage: node tests/windows-update.mjs [--old <project folder>] [--new <project folder>] [--out <folder>]
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 
 if (process.platform !== 'win32') { console.log('Skipped: this test needs Windows.'); process.exit(0); }
+const disposable = (process.env.GITHUB_ACTIONS === 'true' && process.env.RUNNER_ENVIRONMENT === 'github-hosted')
+  || os.userInfo().username === 'WDAGUtilityAccount';
+if (!disposable) {
+  console.error('Refused: this test uninstalls HypeDrop. It only runs on a GitHub-hosted runner or in Windows Sandbox.');
+  process.exit(2);
+}
 const option = (name, fallback) => { const at = process.argv.indexOf(`--${name}`); return path.resolve(at < 0 ? fallback : process.argv[at + 1]); };
 const oldApp = option('old', '.'), newApp = option('new', '.'), out = option('out', 'dist/update-test');
 const PORT = 8123, OLD = '9.0.0', NEW = '9.0.1';
@@ -35,9 +43,13 @@ function build(project, version) {
   return target;
 }
 
+const HANDOVER_FILE = 'update-handover';
 const powershell = (...args) => execFileSync('powershell.exe', ['-NoProfile', ...args], { encoding: 'utf8' }).trim();
 const installedVersion = () => powershell('-Command',
   "(Get-ItemProperty -ErrorAction SilentlyContinue 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' | Where-Object DisplayName -like 'HypeDrop*').DisplayVersion");
+
+const alreadyThere = installedVersion();
+if (alreadyThere) { console.error(`Refused: HypeDrop ${alreadyThere} is installed here.`); process.exit(2); }
 
 const oldFiles = build(oldApp, OLD), newFiles = build(newApp, NEW);
 fs.rmSync(out, { recursive: true, force: true });
@@ -60,7 +72,23 @@ for (let attempt = 1; !installedVersion(); attempt++) {
 }
 const appDir = fs.readdirSync(programs).map(name => path.join(programs, name)).find(dir => fs.existsSync(path.join(dir, 'HypeDrop.exe')));
 console.log('Installed', installedVersion(), 'in', path.basename(appDir));
-await wait(12000);
+await wait(5000);
+
+// An installer that turns up after the app called the update off must leave the running app alone.
+const lateProblems = [];
+if (oldApp === newApp) {
+  const late = path.join(out, 'late');
+  fs.mkdirSync(late);
+  fs.copyFileSync(path.join(newFiles, 'HypeDrop-Setup.exe'), path.join(late, 'HypeDrop-Setup.exe'));
+  fs.writeFileSync(path.join(late, HANDOVER_FILE), 'cancelled');
+  const running = spawn(path.join(appDir, 'HypeDrop.exe'), [], { detached: true, stdio: 'ignore' });
+  await wait(6000);
+  const result = spawnSync(path.join(late, 'HypeDrop-Setup.exe'), ['--updated', '--force-run'], { timeout: 60000 });
+  if (result.status !== 0) lateProblems.push(`A late installer ended with ${result.status}`);
+  if (running.exitCode !== null || running.signalCode !== null) lateProblems.push('A late installer closed the running app');
+  if (installedVersion() !== OLD) lateProblems.push('A late installer replaced the app');
+  console.log('Late installer:', lateProblems.length ? 'FAILED' : 'left the running app alone');
+}
 try { execFileSync('taskkill', ['/f', '/im', 'HypeDrop.exe'], { stdio: 'ignore' }); } catch { /* it was not started */ }
 await wait(1500);
 // Only now, or the first start would already update itself.
@@ -87,7 +115,7 @@ fs.writeFileSync(stop, '');
 await new Promise(resolve => watcher.on('exit', resolve));
 server.close();
 
-const lines = read(), problems = [];
+const lines = read(), problems = [...lateProblems];
 console.log(lines.map(line => line.join('  ')).join('\n'));
 const version = installedVersion();
 if (!finished) problems.push('The new version never showed its main window');

@@ -37,16 +37,20 @@ ManifestDPIAware true
   Var pid
 
   !ifndef BUILD_UNINSTALLER
-    ; Tells the running app that it can close now. See src/main/updateHandover.ts.
-    Function signalApp
-      Push $0
-      ClearErrors
-      FileOpen $0 "$EXEDIR\installer-ready" w
-      ${ifNot} ${errors}
-        FileClose $0
+    ; Tells the running app that it can close now, or quits when the app has called the update off.
+    ; Whoever creates the file first decides. See src/main/updateHandover.ts.
+    Function claimHandover
+      System::Store S
+      System::Call 'kernel32::CreateFile(t"$EXEDIR\update-handover", i0x40000000, i0, p0, i1, i0x80, p0)p.r0 ?e'
+      Pop $1
+      ${if} $0 P<> -1
+        System::Call 'kernel32::CloseHandle(pr0)'
+      ${elseIf} $1 = 80 ; the file exists
+        System::Store L
+        SetErrorLevel 0
+        Quit
       ${endIf}
-      ClearErrors
-      Pop $0
+      System::Store L
     FunctionEnd
 
     Function updateWindowInit
@@ -163,7 +167,10 @@ ManifestDPIAware true
     ${if} $hasPerMachineInstallation == "1"
       ; Needs administrator rights, and Windows asks for those in a window of its own.
       SetSilent silent
-      Call signalApp
+      ; Windows starts a second copy with those rights. Only the first one talks to the app.
+      ${ifNot} ${UAC_IsInnerInstance}
+        Call claimHandover
+      ${endIf}
     ${else}
       StrCpy $updateWindow "1"
     ${endIf}
@@ -188,7 +195,7 @@ ManifestDPIAware true
     ${if} $updateWindow == "1"
       ; The window has been shown. Give it a moment to paint before the app closes.
       Sleep 250
-      Call signalApp
+      Call claimHandover
       ; Closing by itself is cleaner than being stopped, so allow a few seconds for it.
       StrCpy $R1 0
       ${do}

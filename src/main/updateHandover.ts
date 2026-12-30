@@ -1,8 +1,11 @@
 import fs from 'fs';
 import path from 'path';
 
-/** The installer writes this file next to itself once its own window is on screen. */
-export const INSTALLER_READY_FILE = 'installer-ready';
+/**
+ * Decides who goes on: the installer creates this file next to itself once its window is on screen, the app
+ * creates it to call the update off. Only the first can, so they never both stay or both leave.
+ */
+export const HANDOVER_FILE = 'update-handover';
 
 type Options = {
   installerPath: string;
@@ -14,21 +17,23 @@ type Options = {
 };
 
 /**
- * Starts the installer and waits until its window has taken over, so the screen is never empty.
- * 'timeout' still means it is running: a virus scanner can hold a new installer back for a while.
+ * Starts the installer and waits until its window has taken over. The app may only close on 'ready'.
+ * After 'cancelled' an installer that still turns up, held back by a virus scanner for example, quits by itself.
  */
-export async function handOverToInstaller({ installerPath, startInstaller, failed, timeoutMs = 20000, pollMs = 40 }: Options): Promise<'ready' | 'timeout' | 'failed'> {
-  const signal = path.join(path.dirname(installerPath), INSTALLER_READY_FILE);
-  // One left behind by an earlier update would end the wait too soon.
-  fs.rmSync(signal, { force: true });
-  if (!startInstaller()) return 'failed';
-  for (const end = Date.now() + timeoutMs; Date.now() < end;) {
-    if (failed()) return 'failed';
-    if (fs.existsSync(signal)) {
-      fs.rmSync(signal, { force: true });
-      return 'ready';
-    }
+export async function handOverToInstaller({ installerPath, startInstaller, failed, timeoutMs = 45000, pollMs = 40 }: Options): Promise<'ready' | 'cancelled'> {
+  const file = path.join(path.dirname(installerPath), HANDOVER_FILE);
+  // One left behind by an earlier update would decide this one.
+  fs.rmSync(file, { force: true });
+  if (!startInstaller()) return 'cancelled';
+  for (const end = Date.now() + timeoutMs; Date.now() < end && !failed();) {
+    if (fs.existsSync(file)) return 'ready';
     await new Promise(resolve => setTimeout(resolve, pollMs));
   }
-  return 'timeout';
+  try {
+    fs.writeFileSync(file, 'cancelled', { flag: 'wx' });
+    return 'cancelled';
+  } catch (error) {
+    // The installer was first after all. Any other problem means the folder is gone, and the installer with it.
+    return (error as NodeJS.ErrnoException).code === 'EEXIST' ? 'ready' : 'cancelled';
+  }
 }
