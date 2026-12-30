@@ -34,7 +34,7 @@ export default function UpdatePill({ state, version, percent, blocked, error, on
       <button
         onClick={onInstall}
         disabled={blocked}
-        title={blocked ? 'Finish recording or streaming first' : undefined}
+        title={blocked ? 'Finish recording, streaming, watching or saving first' : undefined}
         className={`${base} border-emerald-500/50 bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 disabled:opacity-50`}
       >
         <RefreshCw size={12} /> Restart to update

@@ -1,5 +1,5 @@
 import { Minus, Square, X } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import AppModals from "./components/AppModals";
 import { nameAuraStyle } from './lib/chatPresentation';
 import { settingsGroups, settingsItems, type SettingsTab } from './lib/settingsNavigation';
@@ -55,6 +55,7 @@ declare global {
       writeCaptureFile: (id: string, bytes: Uint8Array) => Promise<void>;
       closeCaptureFile: (id: string, discard?: boolean) => Promise<{ filePath: string; size: number } | null>;
       setLiveActive: (active: boolean) => void;
+      setUpdateActivity: (busy: boolean) => void;
       getHotkeys: () => Promise<Hotkeys>;
       setHotkey: (action: 'record' | 'replay', accelerator: string) => Promise<Hotkeys & { ok: boolean }>;
       onBeforeQuit: (callback: () => Promise<void>) => () => void;
@@ -88,7 +89,7 @@ declare global {
       detectGame?: () => Promise<any>;
       showReadyToClip?: (data: { game?: string; thumbnail?: string; icon?: string; bufferSeconds?: number }) => void;
       trimClip?: (data: { inputPath: string; startSec: number; endSec: number }) => Promise<any>;
-      exportHypereel?: (data: { inputPath: string; startSec?: number; endSec?: number; mode?: 'center' | 'blur'; caption?: string }) => Promise<any>;
+      exportHypereel?: (data: { inputPath: string; startSec?: number; endSec?: number; mode?: 'center' | 'blur'; caption?: string; focusX?: number; focusY?: number }) => Promise<any>;
       resolveAutoClip?: (id: string, keep: boolean) => Promise<any>;
       onAuthCallback?: (callback: (url: string) => void) => () => void;
       startOAuth?: (url: string) => Promise<any>;
@@ -112,6 +113,8 @@ import { createClipLibraryActions } from './clipLibraryActions';
 import { createLiveStudioActions } from './liveStudioActions';
 
 export default function App() {
+  const [updateNotes, setUpdateNotes] = useState<{ version?: string; title: string; highlights: string[] } | null>(null);
+  const [showUpdateNotes, setShowUpdateNotes] = useState(false);
   const state = useAppState();
   const {
     showLiveModal, setShowLiveModal, hasDismissedModal, setHasDismissedModal,
@@ -178,7 +181,7 @@ export default function App() {
     replayEnabledRef, replayDurationSecRef, autoClipsEnabledRef, autoClipsSensitivityRef,
     autoClipTimerRef, autoClipDetachRef, autoClipLoudStreakRef, lastAutoClipAtRef,
     prevDetectedRef, isRecordingRef, isStartingRecordingRef, liveStreamRef,
-    liveMixerRef, streamMutedRef, liveRecorderRef, liveRecordingStartedAtRef,
+    liveMixerRef, liveCompositorRef, streamMutedRef, liveRecorderRef, liveRecordingStartedAtRef,
     liveClipBufferRef, isSavingLiveClipRef, liveChunkQueueRef, chatSoundMutedRef,
     healthCheckRef, livePreviewRef, liveWatchVideoRef, liveBroadcastChannelRef,
     liveViewerChannelRef, liveChatChannelRef, liveHostChatChannelRef, livePeerRef,
@@ -226,12 +229,20 @@ export default function App() {
     openSignIn, handleProUpgrade, settingsCard, renderSettingsCard,
   } = actions;
   latestRef.current = { startRecording, stopRecording, saveReplayBuffer, startReplayBuffer, saveLiveClipSnapshot, endBroadcast, session };
+  const updateActivityBusy = isRecording || countdown !== null || isBroadcasting || isStartingStream ||
+    !!watchingStream || isSavingLiveRecording || !!postStreamRecording;
+  useLayoutEffect(() => {
+    window.electronAPI?.setUpdateActivity?.(updateActivityBusy);
+  }, [updateActivityBusy]);
 
   
   useEffect(() => {
     window.electronAPI?.getAppVersion()
       .then(version => {
         setAppVersion(version);
+        const previousVersion = localStorage.getItem('hypedrop_last_seen_version');
+        const hasNotes = releaseNotes.some(note => note.version.replace(/^v/i, '') === version.replace(/^v/i, ''));
+        if (previousVersion !== version && hasNotes) setShowWhatsNew(true);
         localStorage.setItem('hypedrop_last_seen_version', version);
       })
       .catch(() => setAppVersion('unknown'));
@@ -350,7 +361,12 @@ export default function App() {
       await (supabase as any).from('live_streams').update({ is_live: false, viewer_count: 0, stream_password: null }).eq('user_id', userId);
     });
 
-    const handleUpdaterStatus = (status: { state: 'idle' | 'available' | 'downloading' | 'downloaded' | 'error'; version?: string; percent?: number; message?: string }) => {
+    const handleUpdaterStatus = (status: { state: 'idle' | 'available' | 'downloading' | 'downloaded' | 'error'; version?: string; percent?: number; message?: string; notes?: { title: string; highlights: string[] } }) => {
+      if (status.state === 'available' || (status.state === 'downloading' && status.notes)) {
+        setUpdateNotes({ version: status.version, title: status.notes?.title || 'HypeDrop Studio update', highlights: status.notes?.highlights || [] });
+        if (status.state === 'available') setShowUpdateNotes(true);
+      }
+      if (status.state === 'idle' || status.state === 'error') setShowUpdateNotes(false);
       setUpdateStatusKnown(true);
       // An idle status that carries a message is the "checking for updates" ping: it resets stale
       // states but must not count as a confirmed "Up to date".
@@ -751,8 +767,8 @@ export default function App() {
     version: updateVersion,
     percent: downloadPercent,
     error: updateError,
-    // Installing restarts the app, so it waits until nothing is being recorded or streamed.
-    blocked: isRecording || isBroadcasting || isSavingLiveRecording,
+    // An explicit restart is available only after active sessions and saves finish.
+    blocked: updateActivityBusy,
     onDownload: () => {
       setDownloadPercent(0);
       setUpdateError(null);
@@ -812,6 +828,9 @@ export default function App() {
       <div className="absolute top-0 left-0 right-0 h-8 z-50 flex items-center justify-between px-3" style={{ WebkitAppRegion: 'drag' } as any}>
         <div className="pl-2 text-xs font-medium text-soft">HypeDrop Studio</div>
         <div className="flex items-center gap-2 pl-2" style={{ WebkitAppRegion: 'no-drag' } as any}>
+          {updateNotes && updateState !== 'idle' && updateState !== 'error' && (
+            <button onClick={() => setShowUpdateNotes(value => !value)} className="rounded-md px-2 py-1 text-xs text-cyan-300 hover:bg-surface" aria-expanded={showUpdateNotes}>Update notes</button>
+          )}
           <UpdatePill {...updateProps} />
           <button onClick={() => window.electronAPI?.minimizeWindow?.()} className="w-7 h-7 flex items-center justify-center text-dim hover:text-white hover:bg-surface rounded-md" title="Minimize">
             <Minus size={14} />
@@ -824,6 +843,21 @@ export default function App() {
           </button>
         </div>
       </div>
+      {showUpdateNotes && updateNotes && updateState !== 'idle' && updateState !== 'error' && (
+        <aside className="absolute right-4 top-9 z-[70] w-80 rounded-xl border border-cyan-500/30 bg-sheet p-4 shadow-2xl" aria-label="Update notes">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="text-2xs font-bold uppercase text-cyan-300">Release notes {updateNotes.version}</p>
+              <h2 className="mt-1 text-sm font-bold">{updateNotes.title}</h2>
+            </div>
+            <button onClick={() => setShowUpdateNotes(false)} aria-label="Close update notes" className="rounded p-1 text-soft hover:text-white"><X size={15} /></button>
+          </div>
+          <ul className="mt-3 max-h-48 list-disc space-y-1 overflow-y-auto pl-4 text-xs text-soft">
+            {updateNotes.highlights.map(item => <li key={item}>{item}</li>)}
+            {!updateNotes.highlights.length && <li>See Updates &amp; About for available release notes.</li>}
+          </ul>
+        </aside>
+      )}
       <NavRail
         isPro={isPro}
         activeView={activeView}
@@ -856,8 +890,11 @@ export default function App() {
             onClose={() => setActiveView('discover')}
           />
         )}
-        <div ref={scrollRef} className="scroll-fade flex-1 overflow-y-auto">
-          <div ref={pageRef} className="w-full max-w-[1520px] mx-auto px-6 lg:px-8 py-6 min-h-[calc(100vh-56px)] flex flex-col">
+        <div ref={scrollRef} data-page-viewport className={activeView === 'live' && liveTab === 'broadcast' && streamMode !== 'watch_together'
+          ? 'flex min-h-0 flex-1 flex-col overflow-hidden' : 'scroll-fade flex-1 overflow-y-auto'}>
+          <div ref={pageRef} className={activeView === 'live' && liveTab === 'broadcast' && streamMode !== 'watch_together'
+            ? 'mx-auto flex min-h-0 w-full max-w-[1800px] flex-1 flex-col px-3 py-2 lg:px-4'
+            : 'w-full max-w-[1520px] mx-auto px-6 lg:px-8 py-6 min-h-[calc(100vh-56px)] flex flex-col'}>
             {activeView === 'capture' && compressedVideo && (
               <ClipPublisher
                 key={compressedVideo.path}
@@ -931,7 +968,9 @@ export default function App() {
             <LiveStudioView ctx={{ 
               micAvailable: hasMic, hotkeys, chooseSource,
               streamMuted, micMuted, toggleStreamMute, toggleMicMute, saveLiveClipSnapshot, setActiveView,
+              liveElapsed,
               audioLevels: audioSettings.levels, setLiveLevel,
+              liveQualitySpec, audioSettings, setAudioSettings, liveMixerRef, liveCompositorRef, setErrorBanner, systemAudioEnabled,
               activeView, watchingStream, activeLiveStreams, liveTab, setLiveTab,
               isBroadcasting, streamMode, setStreamMode, startBroadcast, endBroadcast,
               isStartingStream, session, liveTitle, setLiveTitle, selectedSource,

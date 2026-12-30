@@ -1,7 +1,9 @@
 import { openCaptureFile } from "./lib/captureFile";
+import { resolveCaptureSource as resolveCaptureSourceWithConsent } from "./lib/captureSource";
 import { countdownEnabled, startCountdown } from "./lib/countdown";
 import { captureDesktop } from "./lib/desktopCapture";
 import { createLiveMixer, requestMicrophone } from "./lib/liveAudio";
+import { swapLiveCaptureSource } from "./lib/liveSourceSwap";
 import { persistQualitySettings, type RecordingQualitySettings } from "./lib/recordingSettings";
 import type { AppBindings } from './useAppState';
 import { playCaptureChime } from "./utils/sound";
@@ -12,8 +14,10 @@ type CaptureBindings = Pick<AppBindings,
   | 'captureAudioMixerRef' | 'captureChimesEnabled' | 'clippingActive' | 'countdownRef'
   | 'detectedGame' | 'headerChunkRef' | 'isPro' | 'isRecording'
   | 'isRecordingRef' | 'isSavingReplayRef' | 'isStartingRecordingRef' | 'lastAutoClipAtRef'
-  | 'latestRef' | 'livePeersRef' | 'livePreviewRef' | 'liveQualitySpec'
-  | 'liveStreamRef' | 'markCurrentActivity' | 'mediaRecorderRef' | 'openInPublisher'
+  | 'latestRef' | 'liveCaptureRef' | 'liveCompositorRef' | 'liveMixerRef' | 'livePassthroughRef'
+  | 'livePeersRef' | 'livePreviewRef' | 'liveQualitySpec' | 'liveRecorderRef' | 'liveStreamRef'
+  | 'liveSwapQueueRef' | 'isBroadcastingRef' | 'markCurrentActivity'
+  | 'mediaRecorderRef' | 'openInPublisher'
   | 'progression' | 'qualitySettings' | 'refreshLibrary' | 'replayAudioMixerRef'
   | 'replayDurationSecRef' | 'replayEnabledRef' | 'replayRecorderRef' | 'replayRunRef'
   | 'replayStreamRef' | 'rollingChunksRef' | 'saveRecording' | 'selectedSourceRef'
@@ -43,27 +47,74 @@ export function createCaptureActions(getContext: () => CaptureBindings) {
   }
 
   async function hotSwapCaptureSource(source: any) {
-    const { liveQualitySpec, streamQuality, livePeersRef, liveStreamRef, livePreviewRef, setErrorBanner } = getContext();
-    try {
-      const spec = liveQualitySpec(streamQuality);
-      // The live audio mix keeps running, so only a new picture is needed.
-      const { stream: capture } = await captureDesktop({ sourceId: source.id, width: spec.width, height: spec.height, fps: 60, audio: false });
-      const newVideoTrack = capture.getVideoTracks()[0];
-      for (const peer of livePeersRef.current.values()) {
-        for (const sender of peer.getSenders()) {
-          if (sender.track?.kind === 'video') await sender.replaceTrack(newVideoTrack);
+    const {
+      liveQualitySpec, streamQuality, livePeersRef, liveStreamRef, livePreviewRef,
+      liveCaptureRef, liveCompositorRef, livePassthroughRef, liveMixerRef, liveRecorderRef,
+      liveSwapQueueRef, isBroadcastingRef,
+      systemAudioEnabled, selectedSourceRef, setSelectedSource, setErrorBanner
+    } = getContext();
+    // Swaps run one at a time through the queue: a slower, older capture can
+    // never resolve after a newer pick and steal the program feed back. Only
+    // the newest enqueued swap may apply; invalidate() on broadcast end aborts
+    // whatever is queued or mid-capture.
+    return liveSwapQueueRef.current.enqueue(async isCurrent => {
+      if (!isBroadcastingRef.current) return null;
+      try {
+        const spec = liveQualitySpec(streamQuality);
+        const capture = await swapLiveCaptureSource({
+          sourceId: source.id,
+          width: spec.width,
+          height: spec.height,
+          fps: 60,
+          audio: systemAudioEnabled,
+          // The scene compositor and the raw-fallback passthrough both expose a
+          // stable canvas track, so recording and future viewers keep working.
+          compositor: liveCompositorRef.current ?? livePassthroughRef.current,
+          mixer: liveMixerRef.current,
+          peers: livePeersRef.current.values(),
+          previousCapture: liveCaptureRef.current,
+          capture: captureDesktop,
+          shouldApply: () => isCurrent() && isBroadcastingRef.current,
+          onAudioMissing: () => { if (isCurrent()) setErrorBanner(NO_GAME_AUDIO); },
+          onProgramVideoTrack: (track: any) => {
+            // Degraded raw mode only: the recorded stream's track set is frozen,
+            // so rebuild the program stream (a new object - the recorder keeps
+            // the old one) for viewers joining after this swap.
+            if (!isCurrent()) return;
+            const current = liveStreamRef.current;
+            if (!current) return;
+            liveStreamRef.current = new MediaStream([track, ...current.getAudioTracks()]);
+          },
+          onRecordingLimited: () => {
+            // Degraded raw mode only: MediaRecorder still holds the previous
+            // (now stopped) video track, so warn instead of freezing silently.
+            if (isCurrent() && liveRecorderRef.current && liveRecorderRef.current.state !== 'inactive') {
+              setErrorBanner('Source switched, but the local recording cannot follow it without the studio compositor - the recording will freeze on the previous source.');
+            }
+          }
+        });
+        if (!capture) return null; // aborted: superseded or broadcast ended
+        if (!isCurrent() || !isBroadcastingRef.current) {
+          // The swap applied but was invalidated before it could commit
+          // (raw-fallback path can finish a few replaceTrack awaits late).
+          // Release the capture and leave the confirmed source untouched.
+          capture.getTracks?.().forEach((track: any) => track.stop());
+          return null;
         }
+        // Only a fully applied swap updates the confirmed source - a failed
+        // or aborted switch keeps showing (and keeps streaming) the previous
+        // working source.
+        liveCaptureRef.current = capture;
+        selectedSourceRef.current = source;
+        setSelectedSource(source);
+        window.electronAPI?.setCaptureSource?.(source.id);
+        if (livePreviewRef.current) livePreviewRef.current.srcObject = liveStreamRef.current;
+        return capture;
+      } catch (err: any) {
+        if (isCurrent()) setErrorBanner(truncateError(err));
+        return null;
       }
-      const oldVideoTracks = liveStreamRef.current?.getVideoTracks() ?? [];
-      if (liveStreamRef.current) {
-        oldVideoTracks.forEach(track => liveStreamRef.current?.removeTrack(track));
-        liveStreamRef.current.addTrack(newVideoTrack);
-      }
-      oldVideoTracks.forEach(track => track.stop());
-      if (livePreviewRef.current) livePreviewRef.current.srcObject = liveStreamRef.current;
-    } catch (err: any) {
-      setErrorBanner(truncateError(err));
-    }
+    });
   }
 
   function selectStreamQuality(quality: '720p' | '1080p' | '1440p') {
@@ -76,51 +127,33 @@ export function createCaptureActions(getContext: () => CaptureBindings) {
   }
 
   async function resolveCaptureSource() {
-    const { setSources, selectedSourceRef, setSelectedSource, autoGameCapture, detectedGame } = getContext();
+    const { setSources, selectedSourceRef, setSelectedSource, autoGameCapture, detectedGame, setErrorBanner } = getContext();
     try {
-      const latestSources = await window.electronAPI.getSources();
-      setSources(latestSources);
-      const selectedWindow = selectedSourceRef.current?.id?.startsWith('window:')
-        ? latestSources.find(source => source.id === selectedSourceRef.current.id)
-        : null;
-      if (selectedWindow) {
-        selectedSourceRef.current = selectedWindow;
-        setSelectedSource(selectedWindow);
-        window.electronAPI.setCaptureSource(selectedWindow.id);
-        return selectedWindow;
-      }
-      if (autoGameCapture && detectedGame?.keywords?.length) {
-        const gameWindow = latestSources.find(source =>
-          source.id.startsWith('window:') &&
-          detectedGame.keywords.some((keyword: string) =>
-            source.name?.toLowerCase().includes(keyword.toLowerCase())
-          )
-        );
-        if (gameWindow) {
-          selectedSourceRef.current = gameWindow;
-          setSelectedSource(gameWindow);
-          window.electronAPI.setCaptureSource(gameWindow.id);
-          return gameWindow;
+      return await resolveCaptureSourceWithConsent(
+        {
+          getSources: () => window.electronAPI.getSources(),
+          onSources: setSources,
+          onSelect: (source: any) => {
+            selectedSourceRef.current = source;
+            setSelectedSource(source);
+            window.electronAPI.setCaptureSource(source.id);
+          }
+        },
+        {
+          selectedSource: selectedSourceRef.current,
+          autoGameCapture,
+          detectedGameKeywords: detectedGame?.keywords,
+          confirmScreenFallback: ({ selected, fallback }) => {
+            // Privacy first: without a real confirmation channel, do not widen capture.
+            if (typeof window === 'undefined' || typeof window.confirm !== 'function') return false;
+            return window.confirm(
+              `“${selected}” is no longer available.\n\n` +
+              `HypeDrop Studio wants to capture “${fallback}” instead - that can include the entire screen and windows you did not mean to share.\n\nContinue with the new source?`
+            );
+          },
+          onFallbackDeclined: () => setErrorBanner('The selected source is no longer available. Choose a source to keep capturing.')
         }
-
-      }
-
-      if (!autoGameCapture && selectedSourceRef.current) {
-        const current = latestSources.find(source => source.id === selectedSourceRef.current.id);
-        if (current) {
-          window.electronAPI.setCaptureSource(current.id);
-          return current;
-        }
-      }
-
-      const primaryScreen = latestSources.find(source => source.id.startsWith('screen:'));
-      const fallback = primaryScreen || latestSources[0] || null;
-      if (fallback) {
-        selectedSourceRef.current = fallback;
-        setSelectedSource(fallback);
-        window.electronAPI.setCaptureSource(fallback.id);
-      }
-      return fallback;
+      );
     } catch (err) {
       console.error('Failed to resolve capture source:', err);
       return selectedSourceRef.current;

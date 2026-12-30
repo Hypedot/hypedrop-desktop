@@ -10,6 +10,9 @@ import BetaBadge from "./components/BetaBadge";
 import { chatFlairStyle, isChatMessage } from './lib/chatPresentation';
 import { captureDesktop } from "./lib/desktopCapture";
 import { createLiveMixer, requestMicrophone } from "./lib/liveAudio";
+import { createLivePassthrough } from "./lib/livePassthrough";
+import { releaseBroadcastWebcams, StudioCompositor, syncBroadcastWebcams } from "./lib/studioCompositor";
+import { getActiveScene, getStudioLayoutSnapshot, verticalComposition } from "./lib/studioScenes";
 import { persistAudioSettings } from "./lib/recordingSettings";
 import { supabase } from "./lib/supabase";
 import { ensureUsername } from "./lib/username";
@@ -22,7 +25,8 @@ type LiveStudioBindings = Pick<AppBindings,
   | 'healthCheckRef' | 'hotSwapCaptureSource' | 'isBroadcasting' | 'isGuest'
   | 'isPro' | 'isSavingLiveClipRef' | 'isSavingLiveRecording' | 'isStartingStream'
   | 'liveBroadcastChannelRef' | 'liveChatChannelRef' | 'liveChatInput' | 'liveChunkQueueRef'
-  | 'liveClipBufferRef' | 'liveGame' | 'liveHostChatChannelRef' | 'liveMixerRef'
+  | 'liveClipBufferRef' | 'liveCompositorRef' | 'livePassthroughRef' | 'liveCaptureRef' | 'liveGame' | 'liveHostChatChannelRef' | 'liveMixerRef'
+  | 'liveRecordingSessionRef' | 'liveSwapQueueRef'
   | 'livePassword' | 'livePeakViewersRef' | 'livePeerRef' | 'livePeersRef'
   | 'livePreviewRef' | 'livePrivacy' | 'liveRecorderRef' | 'liveRecordingStartedAtRef'
   | 'liveStartedAtRef' | 'liveStreamRef' | 'liveTitle' | 'liveViewerChannelRef'
@@ -180,7 +184,7 @@ export function createLiveStudioActions(getContext: () => LiveStudioBindings) {
     });
   }
 
-  async function saveLiveClipSnapshot() {
+  async function saveLiveClipSnapshot(requestedSeconds = LIVE_CLIP_SECONDS) {
     const { clippingActive, setErrorBanner, isSavingLiveClipRef, liveClipBufferRef, qualitySettings, trackQuestProgress, progression, refreshLibrary, playConfiguredChime, setSuccessBanner } = getContext();
     if (!clippingActive) {
       setErrorBanner('Clipping is paused. Enable it in Clip Settings.');
@@ -194,7 +198,8 @@ export function createLiveStudioActions(getContext: () => LiveStudioBindings) {
     }
     isSavingLiveClipRef.current = true;
     try {
-      const duration = Math.min(chunks.length + 1, LIVE_CLIP_SECONDS);
+      const targetSeconds = [10, 15, 30].includes(requestedSeconds) ? requestedSeconds : LIVE_CLIP_SECONDS;
+      const duration = Math.min(chunks.length + 1, targetSeconds);
       const blob = new Blob([header, ...chunks]);
       const raw = await window.electronAPI.saveVideo({ buffer: new Uint8Array(await blob.arrayBuffer()), duration });
       const compressed = await window.electronAPI.compressVideo({
@@ -209,7 +214,8 @@ export function createLiveStudioActions(getContext: () => LiveStudioBindings) {
         title: `Live Clip ${new Date().toLocaleTimeString()}`,
         durationSec: duration,
         source: 'live',
-        temporary: true
+        temporary: true,
+        studioLayout: verticalComposition(getActiveScene(getStudioLayoutSnapshot()))
       });
       trackQuestProgress('clip_saved');
       progression.track('clips');
@@ -273,10 +279,21 @@ export function createLiveStudioActions(getContext: () => LiveStudioBindings) {
   }
 
   async function startLiveRecording(stream: MediaStream, title: string) {
-    const { qualitySettings, liveClipBufferRef, liveChunkQueueRef, liveRecorderRef, liveRecordingStartedAtRef } = getContext();
-    if (!window.electronAPI?.startLiveRecording) return;
+    const { qualitySettings, liveClipBufferRef, liveChunkQueueRef, liveRecorderRef, liveRecordingStartedAtRef, liveRecordingSessionRef } = getContext();
+    const api = window.electronAPI;
+    if (!api?.startLiveRecording) return;
     try {
-      await window.electronAPI.startLiveRecording(title);
+      // The file open is async: if endBroadcast/releaseLiveMedia invalidated
+      // the session while it was in flight, open() returns null (and has
+      // already discarded the temp file) - never start a recorder then.
+      const tempPath = await liveRecordingSessionRef.current.open(
+        {
+          start: recordingTitle => api.startLiveRecording!(recordingTitle),
+          discard: path => api.discardLiveRecording?.(path)
+        },
+        title
+      );
+      if (!tempPath) return;
       const candidates = stream.getAudioTracks().length
         ? ['video/webm;codecs=h264,opus', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9', 'video/webm']
         : ['video/webm;codecs=h264', 'video/webm;codecs=vp9', 'video/webm'];
@@ -336,7 +353,7 @@ export function createLiveStudioActions(getContext: () => LiveStudioBindings) {
     isBroadcasting, isStartingStream, livePrivacy, livePassword,
     setErrorBanner, setIsStartingStream, streamQuality, streamMode,
     watchSourceMode, resolveCaptureSource, systemAudioEnabled, liveStreamRef,
-    audioSettings, liveMixerRef, streamMutedRef, setStreamMuted,
+    audioSettings, liveMixerRef, liveCompositorRef, livePassthroughRef, liveCaptureRef, streamMutedRef, setStreamMuted,
     setMicMuted, setHasMic, livePreviewRef, liveTitle,
     liveGame, isPro, watchQueue, allowViewerLinks,
     truncateError, liveStartedAtRef, livePeakViewersRef, liveViewersWatchedRef,
@@ -384,16 +401,63 @@ export function createLiveStudioActions(getContext: () => LiveStudioBindings) {
       }
 
       liveStreamRef.current = stream;
+      liveCaptureRef.current = source ? stream : null;
       const mic = await requestMicrophone(audioSettings);
       const mixer = createLiveMixer(stream, mic, audioSettings);
       liveMixerRef.current = mixer;
-      liveStreamRef.current = mixer.stream;
+      // HypeDrop LIVE Studio compositor: the outgoing program is the canvas
+      // render of the active scene (screen + webcam + image + text layers), so
+      // WebRTC viewers, the recorder and the clip buffer all see the same
+      // composited picture the creator sees in the preview.
+      let programStream = mixer.stream;
+      if (source) {
+        try {
+          const compositor = new StudioCompositor({
+            width: dimensions.width,
+            height: dimensions.height,
+            fps: 60
+          });
+          compositor.attachScreen(stream);
+          compositor.start();
+          liveCompositorRef.current = compositor;
+          // Scene switches are instant while live: every saved scene's cameras
+          // must stay acquired for the whole broadcast, even if the studio
+          // view unmounts (Settings, Library, ...). Released in releaseLiveMedia.
+          syncBroadcastWebcams(getStudioLayoutSnapshot().scenes);
+          programStream = new MediaStream([
+            ...compositor.stream.getVideoTracks(),
+            ...mixer.stream.getAudioTracks()
+          ]);
+        } catch (compositorError) {
+          console.warn('[Live Studio] Compositor unavailable, trying raw passthrough:', compositorError);
+          liveCompositorRef.current = null;
+          try {
+            // No scene compositing, but the program still gets a stable canvas
+            // track so recording and viewers survive mid-broadcast source swaps.
+            const passthrough = createLivePassthrough({
+              width: dimensions.width,
+              height: dimensions.height,
+              fps: 60
+            });
+            passthrough.attachScreen(stream);
+            passthrough.start();
+            livePassthroughRef.current = passthrough;
+            programStream = new MediaStream([
+              ...passthrough.stream.getVideoTracks(),
+              ...mixer.stream.getAudioTracks()
+            ]);
+          } catch (passthroughError) {
+            console.warn('[Live Studio] Passthrough unavailable, streaming raw capture:', passthroughError);
+          }
+        }
+      }
+      liveStreamRef.current = programStream;
       streamMutedRef.current = false;
       setStreamMuted(false);
       setMicMuted(false);
       setHasMic(!!mic);
-      if (livePreviewRef.current) livePreviewRef.current.srcObject = mixer.stream;
-      void startLiveRecording(mixer.recordingStream, liveTitle);
+      if (livePreviewRef.current) livePreviewRef.current.srcObject = programStream;
+      void startLiveRecording(programStream, liveTitle);
       const startedAt = new Date().toISOString();
       try {
         const liveRow = {
@@ -542,7 +606,18 @@ export function createLiveStudioActions(getContext: () => LiveStudioBindings) {
   }
 
   function releaseLiveMedia() {
-    const { liveStreamRef, liveMixerRef } = getContext();
+    const { liveStreamRef, liveMixerRef, liveCompositorRef, livePassthroughRef, liveCaptureRef, liveSwapQueueRef, liveRecordingSessionRef } = getContext();
+    // Abort queued/in-flight source swaps and any still-opening recording
+    // file BEFORE the tracks and temp files are released.
+    liveSwapQueueRef.current.invalidate();
+    liveRecordingSessionRef.current.invalidate();
+    liveCompositorRef.current?.stop();
+    liveCompositorRef.current = null;
+    livePassthroughRef.current?.stop();
+    livePassthroughRef.current = null;
+    releaseBroadcastWebcams();
+    liveCaptureRef.current?.getTracks().forEach(track => track.stop());
+    liveCaptureRef.current = null;
     liveStreamRef.current?.getTracks().forEach(track => track.stop());
     liveStreamRef.current = null;
     liveMixerRef.current?.close();
@@ -622,7 +697,12 @@ export function createLiveStudioActions(getContext: () => LiveStudioBindings) {
   }
 
   async function endBroadcast() {
-    const { liveStartedAtRef, livePeersRef, liveBroadcastChannelRef, liveHostChatChannelRef, setIsBroadcasting, setLiveElapsed, setPostStreamRecording, liveTitle, livePeakViewersRef, liveViewersWatchedRef, session } = getContext();
+    const { liveStartedAtRef, livePeersRef, liveBroadcastChannelRef, liveHostChatChannelRef, setIsBroadcasting, setLiveElapsed, setPostStreamRecording, liveTitle, livePeakViewersRef, liveViewersWatchedRef, session, liveSwapQueueRef, liveRecordingSessionRef } = getContext();
+    // Invalidate FIRST: a startLiveRecording still awaiting the main-process
+    // file open must abort (and discard its temp file) instead of creating a
+    // recorder after stopLiveRecording has already looked for one.
+    liveSwapQueueRef.current.invalidate();
+    liveRecordingSessionRef.current.invalidate();
     const durationSec = liveStartedAtRef.current
       ? Math.max(1, Math.round((Date.now() - liveStartedAtRef.current) / 1000))
       : 1;

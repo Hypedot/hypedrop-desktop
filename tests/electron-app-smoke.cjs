@@ -37,6 +37,40 @@ if (!process.versions.electron) {
           const active = await run(`!!document.querySelector('nav[aria-label="Main"] button[title="${label}"][aria-current="page"]')`);
           if (!active) throw new Error('Navigation failed: ' + label);
           console.log('PASS app navigation', label);
+          if (label === 'Live') {
+            await run(`Array.from(document.querySelectorAll('button')).find(b => b.textContent.trim() === 'Go live')?.click()`);
+            await wait();
+            const originalSize = window.getSize();
+            const wasMaximized = window.isMaximized();
+            if (wasMaximized) window.unmaximize();
+            for (const [width, height] of [[1280, 720], [960, 620]]) {
+              window.setSize(width, height);
+              await wait();
+              for (const mode of ['16:9 Landscape', '9:16 Vertical', 'Side-by-Side']) {
+                const selected = await run(`(() => { const b = Array.from(document.querySelectorAll('button')).find(b => b.textContent.trim() === '${mode}'); if (!b) return false; b.click(); return true; })()`);
+                if (!selected) throw new Error('Studio mode missing: ' + mode);
+                await wait();
+                const fits = await run(`(() => {
+                  const viewport = document.querySelector('[data-page-viewport]');
+                  const studio = document.querySelector('[data-studio-workspace]');
+                  const dock = document.querySelector('[data-studio-dock]');
+                  const canvases = [...document.querySelectorAll('[data-canvas]')];
+                  if (!viewport || !studio || !dock || !canvases.length) return false;
+                  const rect = dock.getBoundingClientRect();
+                  return viewport.scrollHeight <= viewport.clientHeight + 1 &&
+                    rect.bottom <= innerHeight + 1 && rect.right <= innerWidth + 1 &&
+                    canvases.every(c => { const r = c.getBoundingClientRect(); return r.width > 20 && r.height > 20; }) &&
+                    dock.querySelectorAll('[role="meter"]').length === 2;
+                })()`);
+                if (!fits) throw new Error('Studio does not fit ' + width + 'x' + height + ' in ' + mode);
+                console.log('PASS Studio fit', width, height, mode);
+              }
+            }
+            await run(`Array.from(document.querySelectorAll('button')).find(b => b.textContent.trim() === '16:9 Landscape')?.click()`);
+            window.setSize(...originalSize);
+            if (wasMaximized) window.maximize();
+            await wait();
+          }
         }
         clearTimeout(timeout);
         app.exit(0);

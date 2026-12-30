@@ -9,6 +9,28 @@ export type ReleaseNote = {
 
 export const releaseNotes: ReleaseNote[] = [
   {
+    version: 'v1.7.4',
+    date: 'December 2026',
+    title: 'LIVE Studio Control Room & Startup Updates',
+    highlights: [
+      'LIVE Studio brings scenes, sources, audio controls, stream health and quick clip saving into one control room',
+      'Switch capture sources during a broadcast and confirm changes that could expose a different screen',
+      'HypeTrim 9:16 framing follows the saved studio composition more closely',
+      'The Studio fits the available window, with microphone and desktop sound meters and an off-air audio test',
+      'A new animated HypeDrop startup screen shows download progress and release notes when an update is available',
+      'Profile cosmetics now save with clearer error feedback, and VIP members can customize their name aura at any level'
+    ],
+    staffHighlights: [
+      'Source swaps use a stable compositor or passthrough canvas feed where available. Degraded recording paths show a warning',
+      'Broadcast camera holds survive navigation and release when no longer needed. Capture fallback changes require consent',
+      'Studio audio meters read Web Audio analyser levels. Test capture is released when stopped, when leaving Studio or when going live',
+      'Packaged builds check for updates on startup and can download automatically. Automatic installation is limited to before the main window is shown; explicit restarts are blocked during recording, streaming, watching and saving',
+      'Startup notes use public release highlights or updater release metadata. Staff technical notes remain in the authenticated app interface',
+      'Cosmetic entitlement validation protects reward ownership and prevents duplicate permanent purchases. Apply the updated Supabase migration before rollout',
+      'Source-switch cancellation releases abandoned captures, and audio routing prepares replacement nodes before disconnecting the current source'
+    ]
+  },
+  {
     version: 'v1.7.3',
     date: 'December 2026',
     title: 'Clip Playback, Recording Reliability & Studio Maintenance',

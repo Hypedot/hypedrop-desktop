@@ -40,7 +40,7 @@ type AccountBindings = Pick<AppBindings,
   | 'detectedGpus' | 'diskSpace' | 'downloadPercent' | 'endBroadcast'
   | 'formData' | 'formatBytes' | 'formatLiveElapsed' | 'hotkeys'
   | 'isBroadcasting' | 'isGuest' | 'isModerator' | 'isPro'
-  | 'isRecording' | 'libraryData' | 'liveUsername' | 'proPassTimeLeft'
+  | 'isRecording' | 'latestRef' | 'libraryData' | 'liveUsername' | 'proPassTimeLeft'
   | 'profileProgress' | 'progression' | 'qualitySettings' | 'readyCardEnabled'
   | 'refreshDiskSpace' | 'refreshLibrary' | 'replayDurationSec' | 'replayEnabled'
   | 'requireAccount' | 'session' | 'setActivitySnapshot' | 'setAudioSettings'
@@ -56,6 +56,9 @@ type AccountBindings = Pick<AppBindings,
   | 'updateError' | 'updateProps' | 'updateQualitySettings' | 'updateState'
   | 'updateStatusKnown'
 >;
+
+// Keep writes ordered even when the action factory is recreated on render.
+let cosmeticSaveQueue: Promise<void> = Promise.resolve();
 
 /** Account actions. Dependencies are listed in the binding type below. */
 export function createAccountActions(getContext: () => AccountBindings) {
@@ -112,35 +115,47 @@ export function createAccountActions(getContext: () => AccountBindings) {
     setIsPro(isEffectivePro(progress));
   }
 
-  async function updateNameAura(patch: Pick<Partial<ProfileProgress>, 'nameAuraEnabled' | 'nameAuraColor'>) {
-    const { profileProgress, setProfileProgress, session } = getContext();
-    const next = { ...profileProgress, ...patch };
-    setProfileProgress(next);
-    saveProfileProgress(next);
-    localStorage.setItem('hd_name_aura_enabled', String(next.nameAuraEnabled));
-    localStorage.setItem('hd_name_aura_color', next.nameAuraColor);
-    if (!session?.user?.id) return;
-    const { error } = await saveProfileColumns(session.user.id, {
-      name_aura_enabled: next.nameAuraEnabled,
-      name_aura_color: next.nameAuraColor
-    });
-    if (error) {
-      const fallback = await saveProfileColumns(session.user.id, {
-        name_glow: next.nameAuraEnabled,
-        name_color: next.nameAuraColor
-      });
-      if (fallback.error) console.warn('[Profile] Name aura persisted locally only:', fallback.error);
-    }
+  function persistCosmeticChange(patch: Partial<ProfileProgress>, columns: Record<string, unknown>): Promise<void> {
+    const userId = getContext().session?.user?.id;
+    const save = async () => {
+      try {
+        if (getContext().latestRef.current?.session?.user?.id !== userId) return;
+        if (userId) {
+          const { error } = await saveProfileColumns(userId, columns);
+          if (error) throw error;
+        }
+        const current = getContext();
+        if (current.latestRef.current?.session?.user?.id !== userId) return;
+        current.setProfileProgress(previous => {
+          const next = { ...previous, ...patch };
+          saveProfileProgress(next);
+          return next;
+        });
+      } catch (error) {
+        const current = getContext();
+        if (current.latestRef.current?.session?.user?.id === userId) {
+          current.setErrorBanner(`Could not save cosmetics: ${current.truncateError(error)}`);
+        }
+      }
+    };
+    cosmeticSaveQueue = cosmeticSaveQueue.then(save, save);
+    return cosmeticSaveQueue;
   }
 
-  async function updateActiveIcon(icon: string | null) {
-    const { profileProgress, setProfileProgress, session } = getContext();
-    const next = { ...profileProgress, activeIcon: icon };
-    setProfileProgress(next);
-    saveProfileProgress(next);
-    if (!session?.user?.id) return;
-    const { error } = await saveProfileColumns(session.user.id, { active_icon: icon });
-    if (error) console.warn('[Profile] Animated icon saved locally only:', error);
+  function updateNameAura(patch: Pick<Partial<ProfileProgress>, 'nameAuraEnabled' | 'nameAuraColor'>) {
+    const columns: Record<string, unknown> = {};
+    const changes: Partial<ProfileProgress> = { ...patch };
+    if (patch.nameAuraEnabled !== undefined) {
+      columns.name_aura_enabled = patch.nameAuraEnabled;
+      columns.name_glow = patch.nameAuraEnabled;
+      changes.nameGlow = patch.nameAuraEnabled;
+    }
+    if (patch.nameAuraColor !== undefined) columns.name_aura_color = patch.nameAuraColor;
+    return persistCosmeticChange(changes, columns);
+  }
+
+  function updateActiveIcon(icon: string | null) {
+    return persistCosmeticChange({ activeIcon: icon }, { active_icon: icon });
   }
 
   async function refreshQuests(showErrors = false) {
@@ -442,7 +457,7 @@ export function createAccountActions(getContext: () => AccountBindings) {
                   <div className="h-full bg-beam" style={{ width: `${((profileProgress.xp % 250) / 250) * 100}%` }} />
                 </div>
               </div>
-              {profileProgress.level >= 3 && (
+              {(profileProgress.level >= 3 || profileProgress.nameGlowEntitled) && (
                 <div className="flex items-center gap-2">
                   <input
                     type="color"
@@ -457,7 +472,7 @@ export function createAccountActions(getContext: () => AccountBindings) {
                   </span>
                 </div>
               )}
-              {profileProgress.level >= 5 && (
+              {(profileProgress.level >= 5 || profileProgress.nameGlowEntitled) && (
                 <button
                   onClick={() => {
                     void updateNameAura({ nameAuraEnabled: !profileProgress.nameAuraEnabled });
@@ -471,10 +486,8 @@ export function createAccountActions(getContext: () => AccountBindings) {
                 <select
                   value={profileProgress.nameFont}
                   onChange={e => {
-                    const next = { ...profileProgress, nameFont: e.target.value };
-                    setProfileProgress(next);
-                    saveProfileProgress(next);
-                    if (session?.user?.id) void saveProfileColumns(session.user.id, { name_font: next.nameFont });
+                    const nameFont = e.target.value;
+                    void persistCosmeticChange({ nameFont }, { name_font: nameFont });
                   }}
                   className="h-8 bg-well border border-line rounded-lg px-2 text-xs"
                 >
@@ -903,7 +916,7 @@ export function createAccountActions(getContext: () => AccountBindings) {
               Quit HypeDrop
             </button>
             <button onClick={() => setShowReleaseNotes(true)} className="ml-2 rounded-lg bg-raised px-4 py-2 text-xs font-semibold">
-              Release notes
+              Latest news &amp; technical updates
             </button>
             <div className="pt-3 mt-3 border-t border-red-500/20">
               <p className="mb-2 text-2xs font-bold text-red-400">Remove the app</p>

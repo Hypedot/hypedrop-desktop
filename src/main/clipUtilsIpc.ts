@@ -6,6 +6,7 @@ import { createHash } from 'crypto';
 import ffmpeg from 'fluent-ffmpeg';
 import ffmpegPath from 'ffmpeg-static';
 import { encodeWithFallback } from './encoding';
+import { hypereelFrameExpressions } from './hypereelFrame';
 
 const IGNORED_WINDOW_TITLES = [
   'rzmonitorforegroundwindow',
@@ -271,12 +272,14 @@ $process=Get-Process -Id $ownerId -ErrorAction SilentlyContinue
    * center ("Action Center Zoom") or by filling the frame with a blurred copy of itself
    * ("Blurred Backdrop"), with an optional caption burned in via drawtext.
    */
-  ipcMain.handle('clip:hypereel', async (_e, { inputPath, startSec, endSec, mode, caption }: {
+  ipcMain.handle('clip:hypereel', async (_e, { inputPath, startSec, endSec, mode, caption, focusX, focusY }: {
     inputPath: string;
     startSec?: number;
     endSec?: number;
     mode?: 'center' | 'blur';
     caption?: string;
+    focusX?: number;
+    focusY?: number;
   }) => {
     if (typeof inputPath !== 'string' || !fs.existsSync(inputPath)) {
       throw new Error('The source clip is missing.');
@@ -313,15 +316,20 @@ $process=Get-Process -Id $ownerId -ErrorAction SilentlyContinue
       : '';
 
     const useBlur = mode === 'blur';
+    // HypeDrop LIVE Studio handoff: when the clip carries a saved 9:16 scene
+    // composition, bias the crop/overlay toward where the creator placed their
+    // content on BOTH axes instead of always centering. Vertical focus matters:
+    // horizontal focusX alone cannot reproduce every vertical composition.
+    const frame = hypereelFrameExpressions(focusX, focusY);
     const encode = (withCaption: boolean) => {
       const drawtext = drawtextFor(withCaption);
       const blurFilter =
         '[0:v]split=2[bg][fg];' +
-        '[bg]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=20:2[bgb];' +
+        `[bg]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920:${frame.cropX}:${frame.cropY},boxblur=20:2[bgb];` +
         '[fg]scale=1080:1920:force_original_aspect_ratio=decrease[fgs];' +
-        `[bgb][fgs]overlay=(W-w)/2:(H-h)/2${drawtext ? ',' + drawtext : ''}[v]`;
+        `[bgb][fgs]overlay=x=${frame.overlayX}:y=${frame.overlayY}${drawtext ? ',' + drawtext : ''}[v]`;
       const centerFilter =
-        `scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920${drawtext ? ',' + drawtext : ''}`;
+        `scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920:${frame.cropX}:${frame.cropY}${drawtext ? ',' + drawtext : ''}`;
       return encodeWithFallback({
         inputPath,
         outputPath,

@@ -1,58 +1,232 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>HypeDrop Splash</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HypeDrop Studio</title>
   <style>
+    * { box-sizing: border-box; }
     body {
       margin: 0;
-      background: #040A26;
-      color: #F6F8FF;
-      font-family: system-ui, sans-serif;
+      height: 100vh;
+      overflow: hidden;
+      display: grid;
+      place-items: center;
+      background: #040a26;
+      color: #f6f8ff;
+      font-family: "Segoe UI", system-ui, sans-serif;
+    }
+    .splash {
+      position: relative;
+      isolation: isolate;
+      width: 100%;
+      height: 100%;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      height: 100vh;
       overflow: hidden;
-      transition: opacity 0.5s ease;
+      background: radial-gradient(ellipse at 48% 40%, #122751 0%, #080f29 46%, #040a1c 85%);
     }
-    .logo { width: 80px; height: 80px; margin-bottom: 20px; }
-    #status { font-size: 14px; color: #BBC5EE; margin-top: 10px; }
-    #progress { width: 80%; height: 6px; background: #111A44; margin-top: 20px; border-radius: 3px; display: none; }
-    #bar { height: 100%; width: 0%; background: #EAEEFF; border-radius: 3px; }
-    #details { margin-top: 20px; font-size: 12px; color: #97A3D4; max-width: 80%; text-align: center; display: none; }
+    .glow {
+      position: absolute;
+      z-index: -1;
+      width: 65%;
+      height: 70%;
+      border-radius: 50%;
+      background: linear-gradient(105deg, #0dc8dc55, #6e60ff33 55%, #fc437c55);
+      filter: blur(28px);
+      animation: glow 2.8s ease-in-out infinite alternate;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      animation: reveal .65s cubic-bezier(.2,.8,.2,1) both;
+    }
+    .mark {
+      width: 40px;
+      height: 40px;
+      color: #f6f8ff;
+      filter: drop-shadow(-2px 0 0 #22d3ee) drop-shadow(2px 1px 0 #ff477f);
+      animation: spark .8s ease-out both;
+    }
+    .word {
+      font-size: 35px;
+      font-weight: 750;
+      letter-spacing: -2px;
+      line-height: 1;
+    }
+    .tag {
+      margin-left: 2px;
+      align-self: center;
+      padding: 5px 7px;
+      border: 1px solid #ff719b66;
+      border-radius: 5px;
+      background: linear-gradient(125deg, #f43f72, #d92f65);
+      color: white;
+      font-size: 10px;
+      font-weight: 750;
+      letter-spacing: 1px;
+      animation: tag-in .7s .12s ease-out both;
+    }
+    .loader {
+      width: 154px;
+      height: 3px;
+      margin-top: 19px;
+      border-radius: 4px;
+      overflow: hidden;
+      background: #ffffff17;
+      animation: reveal .6s .15s both;
+    }
+    .loader::after {
+      content: "";
+      display: block;
+      width: 44%;
+      height: 100%;
+      border-radius: inherit;
+      background: linear-gradient(90deg, #22d3ee, #8b8aff, #ff477f);
+      animation: sweep 1.5s ease-in-out infinite;
+    }
+    #status {
+      margin-top: 9px;
+      color: #bac8eb;
+      font-size: 11px;
+      letter-spacing: .25px;
+    }
+    #progress {
+      display: none;
+      position: absolute;
+      bottom: 0;
+      width: 100%;
+      height: 4px;
+      background: #ffffff17;
+    }
+    #bar {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #22d3ee, #8b8aff, #ff477f);
+      transition: width .2s ease;
+    }
+    .release {
+      display: none;
+      width: min(90%, 540px);
+      min-height: 0;
+      border: 1px solid #ffffff24;
+      border-radius: 12px;
+      background: #080e20cc;
+      padding: 16px 20px;
+      text-align: left;
+    }
+    .release-header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+    .release h2 { margin: 0; font-size: 16px; }
+    #version { color: #a9b9df; font-size: 12px; }
+    #release-title { margin: 9px 0 0; color: #e5edff; font-size: 13px; font-weight: 600; }
+    #highlights { margin: 8px 0 0; padding-left: 18px; max-height: 140px; overflow-y: auto; color: #bac8eb; font-size: 12px; line-height: 1.5; }
+    #highlights li + li { margin-top: 5px; }
+    #bytes { display: none; margin-top: 5px; color: #a9b9df; font-size: 11px; }
+    .splash.updating { justify-content: flex-start; padding: 24px 20px 18px; }
+    .updating .mark { width: 29px; height: 29px; }
+    .updating .word { font-size: 27px; }
+    .updating .loader { width: min(85%, 390px); height: 5px; margin-top: 14px; }
+    .updating .loader::after { width: var(--download-progress, 0%); animation: none; transform: none; }
+    .updating #status { font-size: 14px; font-weight: 600; }
+    .updating #bytes { display: block; }
+    .updating .release { display: block; margin-top: 17px; }
+    .updating #progress { display: none !important; }
+    @keyframes reveal {
+      from { opacity: 0; transform: translateY(7px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes spark {
+      0% { transform: scale(.8); filter: drop-shadow(-5px 0 0 #22d3ee) drop-shadow(5px 1px 0 #ff477f); }
+      65% { transform: scale(1.06); }
+      100% { transform: scale(1); }
+    }
+    @keyframes tag-in {
+      from { opacity: 0; transform: scale(.85); }
+      to { opacity: 1; transform: scale(1); }
+    }
+    @keyframes glow {
+      from { opacity: .55; transform: scale(.92); }
+      to { opacity: 1; transform: scale(1.12); }
+    }
+    @keyframes sweep {
+      from { transform: translateX(-105%); }
+      to { transform: translateX(240%); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::after { animation: none !important; transition: none !important; }
+    }
   </style>
 </head>
 <body>
-  <div class="logo">
-    <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <rect rx="14" width="64" height="64" fill="#06121b"/>
-      <circle cx="32" cy="32" r="20" stroke="#06b6d4" stroke-width="7"/>
-      <circle cx="32" cy="32" r="7" fill="#10b981"/>
-    </svg>
-  </div>
-  <div id="status">Starting HypeDrop Studio…</div>
-  <div id="progress"><div id="bar"></div></div>
-  <div id="details"></div>
-
+  <main class="splash" id="splash">
+    <div class="glow" aria-hidden="true"></div>
+    <div class="brand" aria-label="HypeDrop Studio">
+      <svg class="mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
+      </svg>
+      <span class="word">HypeDrop</span>
+      <span class="tag">STUDIO</span>
+    </div>
+    <div class="loader" aria-hidden="true"></div>
+    <div id="status" role="status">Starting HypeDrop Studio…</div>
+    <div id="bytes"></div>
+    <section class="release" aria-label="Release notes">
+      <div class="release-header"><h2>Release notes</h2><span id="version"></span></div>
+      <p id="release-title"></p>
+      <ul id="highlights"></ul>
+    </section>
+    <div id="progress" role="progressbar" aria-label="Update download" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="bar"></div></div>
+  </main>
   <script>
     const status = document.getElementById('status');
     const progress = document.getElementById('progress');
     const bar = document.getElementById('bar');
-    const details = document.getElementById('details');
-
+    const splash = document.getElementById('splash');
+    const bytes = document.getElementById('bytes');
+    const version = document.getElementById('version');
+    const releaseTitle = document.getElementById('release-title');
+    const highlights = document.getElementById('highlights');
+    const formatMb = value => (value / (1024 * 1024)).toFixed(1) + ' MB';
+    function showRelease(data) {
+      splash.classList.add('updating');
+      version.textContent = data.version ? 'Version ' + data.version : '';
+      releaseTitle.textContent = data.notes?.title || 'HypeDrop Studio update';
+      highlights.replaceChildren();
+      const items = data.notes?.highlights || ['Release details are available in Settings → Updates & About when included in HypeDrop’s release notes.'];
+      for (const item of items) {
+        const li = document.createElement('li');
+        li.textContent = item;
+        highlights.appendChild(li);
+      }
+    }
     window.addEventListener('update-status', (event) => {
       const data = event.detail;
+      if (!data) return;
       if (data.state === 'available') {
-        status.innerText = 'Update available. Downloading...';
+        showRelease(data);
+        status.textContent = 'Update available';
+        bytes.textContent = 'Preparing download…';
+        splash.style.setProperty('--download-progress', '0%');
         progress.style.display = 'block';
-        window.resizeTo(760, 480);
       } else if (data.state === 'downloading') {
-        bar.style.width = data.percent + '%';
-        status.innerText = 'Downloading update...';
+        if (!splash.classList.contains('updating')) showRelease(data);
+        const percent = Math.max(0, Math.min(100, Number(data.percent) || 0));
+        splash.style.setProperty('--download-progress', percent + '%');
+        bytes.textContent = data.total > 0 ? formatMb(data.transferred || 0) + ' / ' + formatMb(data.total) : Math.round(percent) + '%';
+        bar.style.width = percent + '%';
+        progress.style.display = 'block';
+        progress.setAttribute('aria-valuenow', String(Math.round(percent)));
+        status.textContent = 'Downloading update… ' + Math.round(percent) + '%';
       } else if (data.state === 'downloaded') {
-        status.innerText = 'Update ready. Installing...';
+        splash.style.setProperty('--download-progress', '100%');
+        bytes.textContent = '100%';
+        bar.style.width = '100%';
+        progress.style.display = 'block';
+        progress.setAttribute('aria-valuenow', '100');
+        status.textContent = 'Update ready. Installing…';
       }
     });
   </script>

@@ -9,7 +9,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getClipThumbnail: (filePath: string) => ipcRenderer.invoke('clip:thumbnail', filePath),
   detectGame: () => ipcRenderer.invoke('game:detect'),
   trimClip: (data: { inputPath: string; startSec: number; endSec: number }) => ipcRenderer.invoke('clip:trim', data),
-  exportHypereel: (data: { inputPath: string; startSec?: number; endSec?: number; mode?: 'center' | 'blur'; caption?: string }) => ipcRenderer.invoke('clip:hypereel', data),
+  exportHypereel: (data: { inputPath: string; startSec?: number; endSec?: number; mode?: 'center' | 'blur'; caption?: string; focusX?: number; focusY?: number }) => ipcRenderer.invoke('clip:hypereel', data),
   resolveAutoClip: (id: string, keep: boolean) => ipcRenderer.invoke('library:resolve-auto', { id, keep }),
   getSources: () => ipcRenderer.invoke('get-sources'),
   setCaptureSource: (sourceId: string) => ipcRenderer.send('capture:set-source', sourceId),
@@ -45,6 +45,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   checkForUpdates: () => ipcRenderer.invoke('updater:check'),
   downloadUpdate: () => ipcRenderer.invoke('updater:download'),
   installUpdate: () => ipcRenderer.send('updater:install'),
+  setUpdateActivity: (busy: boolean) => ipcRenderer.send('updater:activity', busy),
   getUpdateStatus: () => ipcRenderer.invoke('updater:status'),
   onUpdaterStatus: (callback: (status: { state: 'idle' | 'available' | 'downloading' | 'downloaded' | 'error'; version?: string; percent?: number; message?: string }) => void) => {
     const handler = (_: any, status: any) => callback(status);

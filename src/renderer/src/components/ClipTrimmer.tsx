@@ -1,10 +1,11 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { X, Scissors, Smartphone, ZoomIn, Type } from 'lucide-react';
+import { X, Scissors, Smartphone, ZoomIn, Type, LayoutTemplate } from 'lucide-react';
 import AnimatedIcon from './AnimatedIcon';
 import { fileUrl } from '../lib/fileUrl';
+import { horizontalFocusX, verticalFocusY } from '../lib/studioScenes';
 
 interface ClipTrimmerProps {
-  clip: { id: string; title: string; filePath: string; durationSec?: number; maxSec?: number; startSec?: number; hypeTrim?: boolean };
+  clip: { id: string; title: string; filePath: string; durationSec?: number; maxSec?: number; startSec?: number; hypeTrim?: boolean; studioLayout?: { rect: { x: number; y: number; w: number; h: number }; visible: boolean; kind: string }[] };
   onClose: () => void;
   onTrimmed: () => void;
   onExported?: (message: string, entry?: any) => void;
@@ -80,6 +81,11 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed, onExported }: Cl
     }
   };
 
+  // Saved HypeDrop LIVE Studio 9:16 composition -> guides the vertical crop on
+  // both axes; horizontal focus alone cannot reproduce every vertical layout.
+  const studioFocusX = clip.studioLayout?.length ? horizontalFocusX(clip.studioLayout as any) : undefined;
+  const studioFocusY = clip.studioLayout?.length ? verticalFocusY(clip.studioLayout as any) : undefined;
+
   const handleSaveHypeTrim = async () => {
     setExporting(true);
     setError(null);
@@ -89,7 +95,9 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed, onExported }: Cl
         startSec,
         endSec,
         mode: hypeMode,
-        caption: hypeCaption.trim() || undefined
+        caption: hypeCaption.trim() || undefined,
+        focusX: studioFocusX,
+        focusY: studioFocusY
       });
       if (res?.ok && res?.outputPath) {
         const entry = await window.electronAPI?.saveClip?.({
@@ -140,6 +148,11 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed, onExported }: Cl
               <Smartphone size={15} className="text-cyan-300" />
               <h3 className="text-sm font-semibold">HypeTrim (9:16)</h3>
               <span className="text-2xs text-dim">1080×1920 vertical export</span>
+              {clip.studioLayout?.length ? (
+                <span className="ml-auto flex items-center gap-1 rounded-full bg-violet-500/15 px-2 py-0.5 text-2xs font-bold text-violet-200 ring-1 ring-violet-400/40" title="This clip carries your saved HypeDrop LIVE Studio 9:16 scene composition">
+                  <LayoutTemplate size={11} /> Studio layout
+                </span>
+              ) : null}
             </div>
 
             <div>

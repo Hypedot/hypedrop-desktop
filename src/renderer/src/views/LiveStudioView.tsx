@@ -1,5 +1,5 @@
-import React from 'react';
-import { PreLiveLawsModal, PreFlightChecklist } from '../components/StudioModals';
+import React, { useEffect, useState } from 'react';
+import { PreLiveLawsModal } from '../components/StudioModals';
 import BroadcastDock from '../components/BroadcastDock';
 import LiveDirectory from '../components/LiveDirectory';
 import LiveSetup from '../components/LiveSetup';
@@ -9,24 +9,31 @@ import VolumeControl from '../components/VolumeControl';
 import FollowControl from '../components/FollowControl';
 import ViewerContextMenu from '../components/ViewerContextMenu';
 import { UserAnimatedBadge } from '../components/AnimatedIcon';
+import StudioControlRoom from '../components/StudioControlRoom';
+import { useStudioAudioMeters } from '../lib/useStudioAudioMeters';
 
 export default function LiveStudioView({ ctx }: { ctx: any }) {
+  const [showSetup, setShowSetup] = useState(false);
   const {
-    chooseSource, micAvailable, hotkeys, streamMuted, micMuted, toggleStreamMute, toggleMicMute, saveLiveClipSnapshot, setActiveView, audioLevels, setLiveLevel,
+    chooseSource, micAvailable, hotkeys, streamMuted, micMuted, toggleStreamMute, toggleMicMute, saveLiveClipSnapshot, setActiveView, audioLevels, setLiveLevel, liveElapsed, setErrorBanner,
     activeView, watchingStream, activeLiveStreams, liveTab, setLiveTab, isBroadcasting, streamMode, setStreamMode, startBroadcast, endBroadcast, isStartingStream, session, liveTitle, setLiveTitle, selectedSource, setSelectedSource, selectedSourceRef, refreshCaptureSources, sources, hotSwapCaptureSource, liveGame, setLiveGame, livePrivacy, setLivePrivacy, livePassword, setLivePassword, streamQuality, setStreamQuality, liveUsername, setSuccessBanner, showLawsModal, setShowLawsModal, showChecklist, setShowChecklist, livePreviewRef, watchUrlInput, setWatchUrlInput, watchQueue, playWatchUrlNow, addWatchQueueItem, advanceWatchQueue, watchSourceMode, changeWatchSourceMode, allowViewerLinks, setAllowViewerLinks, broadcastPlayback, emitWatchReaction, renderLiveChat, hostChatMessages, liveHostChatChannelRef, setHostChatMessages, sendLiveChat, liveWatchVideoRef, watchedStreamMuted, toggleWatchedStreamMute, watchedStreamVolume, changewatchedStreamVolume, leaveWatchingStream, liveChatMessages, liveViewerChannelRef, setLiveChatMessages, follow, openSignIn, openCreatorProfile, joinWatchingStream, unlockedPrivateStream, privateWatchPassword, setPrivateWatchPassword, privateWatchError, unlockPrivateStream, errorBanner, successBanner, broadcastHealth, supabase, isGuest, stopWatching, livePeerRef, liveChatChannelRef, setWatchReaction, watchReaction, submitViewerWatchUrl, watchStream, creatorProfile, setPendingPrivateStream, pendingPrivateStream, postStreamRecording, formatLiveElapsed, isPro, isModerator, formData, setSettingsTab, nameAuraStyle, profileProgress, proPassTimeLeft, profileTab, setProfileTab, profileAccent, setProfileAccent, detectedGame, featuredGame, setFeaturedGame, featuredGames, libraryData, totalCaptureSeconds, setLibrarySearch
   } = ctx;
 
   const watchLink = `https://hyped-rob-run-tracker.pages.dev/live/?user=${encodeURIComponent(liveUsername || '')}`;
+  const workspace = activeView === 'live' && liveTab === 'broadcast' && streamMode !== 'watch_together';
+  const audioMeters = useStudioAudioMeters(workspace && !isStartingStream, isBroadcasting, selectedSource?.id,
+    ctx.audioSettings, ctx.systemAudioEnabled, ctx.liveMixerRef);
+  useEffect(() => { if (isBroadcasting || !workspace) setShowSetup(false); }, [isBroadcasting, workspace]);
 
   return (
     <>
           {(activeView === 'live' || (activeView === 'creator' && watchingStream)) && (
             // Kept mounted behind the Creator Profile so the stream keeps playing.
-            <div className={activeView === 'live' ? 'w-full space-y-5' : 'hidden'}>
-              <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className={activeView === 'live' ? (workspace ? 'flex min-h-0 w-full flex-1 flex-col gap-2' : 'w-full space-y-5') : 'hidden'}>
+              <div className={workspace ? 'flex shrink-0 items-center justify-between gap-3' : 'flex flex-wrap items-center justify-between gap-3'}>
                 <div>
-                  <h1 className="display text-4xl">HypeDrop LIVE</h1>
-                  <p className="mt-2 text-sm text-soft">
+                  <h1 className={workspace ? 'display text-2xl' : 'display text-4xl'}>HypeDrop LIVE</h1>
+                  <p className={workspace ? 'text-2xs text-soft' : 'mt-2 text-sm text-soft'}>
                     {activeLiveStreams.length === 1 ? '1 stream' : `${activeLiveStreams.length} streams`} right now
                   </p>
                 </div>
@@ -73,37 +80,23 @@ export default function LiveStudioView({ ctx }: { ctx: any }) {
                 )}
               </div>
 
-              {liveTab === 'broadcast' ? (
-                <div className="space-y-6 pb-24">
-                  {!isBroadcasting && streamMode === 'watch_together' && <LiveSetup ctx={ctx} watchLink={watchLink} wide />}
-                  {isBroadcasting && (
-                    <div className="flex flex-wrap items-center gap-3">
-                      <select
-                        aria-label="Source"
-                        value={selectedSource?.id || ''}
-                        onMouseDown={() => void refreshCaptureSources()}
-                        onChange={e => {
-                          chooseSource(e.target.value);
-                          const source = sources.find((s: any) => s.id === e.target.value);
-                          if (source) void hotSwapCaptureSource(source);
-                        }}
-                        className="h-11 min-w-[220px] rounded-xl bg-well px-3 text-sm"
-                      >
-                        {sources.map((source: any) => <option key={source.id} value={source.id}>{source.name}</option>)}
-                      </select>
-                      <button
-                        onClick={() => {
-                          void navigator.clipboard.writeText(watchLink);
-                          setSuccessBanner('Watch link copied!');
-                          setTimeout(() => setSuccessBanner(null), 2500);
-                        }}
-                        className="btn-glass"
-                      >
-                        Copy watch link
-                      </button>
+              {workspace && showSetup && (
+                <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/75 p-4" onMouseDown={() => setShowSetup(false)}>
+                  <section role="dialog" aria-modal="true" aria-label="Stream setup" onMouseDown={e => e.stopPropagation()}
+                    className="max-h-[85vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-line bg-sheet p-4">
+                    <div className="mb-3 flex items-center justify-between">
+                      <h2 className="text-lg font-bold">Stream setup</h2>
+                      <button onClick={() => setShowSetup(false)} className="btn-glass !px-3 !py-1 text-xs">Close</button>
                     </div>
-                  )}
-                  <div className={streamMode === 'watch_together' ? '' : 'grid items-start gap-8 md:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_340px] 2xl:gap-12'}>
+                    <LiveSetup ctx={ctx} watchLink={watchLink} wide />
+                  </section>
+                </div>
+              )}
+
+              {liveTab === 'broadcast' ? (
+                <div className={workspace ? 'flex min-h-0 flex-1 flex-col gap-2' : 'space-y-6 pb-24'}>
+                  {!isBroadcasting && streamMode === 'watch_together' && <LiveSetup ctx={ctx} watchLink={watchLink} wide />}
+                  <div className={workspace ? 'flex min-h-0 flex-1 flex-col' : undefined}>
                     {streamMode === 'watch_together' ? (
                       <WatchPartyTheater
                         queue={watchQueue}
@@ -127,37 +120,25 @@ export default function LiveStudioView({ ctx }: { ctx: any }) {
                         chat={isBroadcasting ? renderLiveChat(hostChatMessages, () => sendLiveChat(liveHostChatChannelRef.current, setHostChatMessages), 'h-[360px]', session?.user?.id, liveUsername, true) : <div />}
                       />
                     ) : (
-                      <div className="relative aspect-video w-full overflow-hidden rounded-3xl bg-well">
-                        {!isBroadcasting && selectedSource?.thumbnail && <img src={selectedSource.thumbnail} alt="" className="absolute inset-0 h-full w-full object-cover opacity-40" />}
-                        <video ref={livePreviewRef} autoPlay muted playsInline className="relative h-full w-full object-cover" />
-                        {!isBroadcasting && (
-                          <div className="absolute inset-0 grid place-content-center px-8 text-center">
-                            <p className="display text-2xl">{selectedSource?.name || 'Choose what to stream'}</p>
-                            <p className="mt-2 text-sm text-soft">Your picture appears here when you go live.</p>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                    {streamMode !== 'watch_together' && (
-                      <div className="space-y-5">
-                        {isBroadcasting
-                          ? renderLiveChat(hostChatMessages, () => sendLiveChat(liveHostChatChannelRef.current, setHostChatMessages), 'h-[460px]', session?.user?.id, liveUsername, true)
-                          : <LiveSetup ctx={ctx} watchLink={watchLink} wide={false} />}
-                        {showChecklist && (
-                          <PreFlightChecklist hasSource={!!selectedSource} isLive={isBroadcasting} micLive={micAvailable} onClose={() => setShowChecklist(false)} />
-                        )}
-                      </div>
+                      <StudioControlRoom ctx={ctx} meters={audioMeters.levels} />
                     )}
                   </div>
 
-                  {isBroadcasting && (
-                    <div className="sticky bottom-4 z-40 mt-6 h-16">
+                  {(
+                    <div className={workspace ? 'relative z-40 shrink-0' : 'sticky bottom-3 z-40 mt-4'}>
                       <BroadcastDock
                         isBroadcasting={isBroadcasting}
+                        isStarting={isStartingStream}
+                        elapsed={liveElapsed ?? 0}
+                        health={broadcastHealth}
                         streamMuted={streamMuted}
                         micMuted={micMuted}
                         streamLevel={audioLevels.game}
                         micLevel={audioLevels.microphone}
+                        meters={audioMeters.levels}
+                        testingAudio={audioMeters.testing}
+                        audioError={audioMeters.error}
+                        onTestAudio={audioMeters.toggleTest}
                         onStreamLevel={level => setLiveLevel('game', level)}
                         onMicLevel={level => setLiveLevel('microphone', level)}
                         clipKey={hotkeys.record}
@@ -167,7 +148,13 @@ export default function LiveStudioView({ ctx }: { ctx: any }) {
                         onToggleMicMute={toggleMicMute}
                         onToggleChecklist={() => setShowChecklist((shown: boolean) => !shown)}
                         onSaveClip={saveLiveClipSnapshot}
-                        onOpenSettings={() => setActiveView('settings')}
+                        onOpenSettings={tab => { setSettingsTab(tab); setActiveView('settings'); }}
+                        onCopyLink={() => {
+                          void navigator.clipboard.writeText(watchLink).then(() => {
+                            setSuccessBanner('Watch link copied!');
+                            setTimeout(() => setSuccessBanner(null), 2500);
+                          }).catch(() => setErrorBanner?.('Could not copy the watch link.'));
+                        }}
                       />
                     </div>
                   )}

@@ -379,7 +379,7 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
     };
   });
 
-  ipcMain.handle('library:save-clip', async (_, { filePath, title, durationSec, source, temporary, pendingReview }) => {
+  ipcMain.handle('library:save-clip', async (_, { filePath, title, durationSec, source, temporary, pendingReview, studioLayout }) => {
     const id = Date.now().toString();
     const destPath = join(getClipsDir(), `${id}.mp4`);
     await fs.promises.copyFile(filePath, destPath);
@@ -393,7 +393,9 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
       publishedUrl: null,
       favorite: false,
       source, // 'capture' | 'replay' | 'auto' | 'import' | 'live' | 'hypereel'
-      ...(pendingReview ? { pendingReview: true } : {})
+      ...(pendingReview ? { pendingReview: true } : {}),
+      // Saved HypeDrop LIVE Studio 9:16 composition, used by HypeTrim exports.
+      ...(Array.isArray(studioLayout) && studioLayout.length ? { studioLayout } : {})
     };
     const library = getLibrary();
     library.push(entry);

@@ -19,6 +19,8 @@ import { readyToastPage } from './readyToastPage';
 import { registerClipUtilsIpc } from './clipUtilsIpc';
 import { initDiscordRpc } from './discordRpc';
 import { registerLocalMediaScheme, handleLocalMedia } from './localMedia';
+import { getUpdateReleaseSummary, type UpdateReleaseSummary } from './updateReleaseNotes';
+import { canInstallUpdate } from './updateInstallPolicy';
 
 registerLocalMediaScheme();
 
@@ -135,8 +137,35 @@ type UpdaterStatus = {
   version?: string;
   percent?: number;
   message?: string;
+  notes?: UpdateReleaseSummary;
+  transferred?: number;
+  total?: number;
 };
 let lastUpdateStatus: UpdaterStatus = { state: 'idle' };
+let startupCheckRequested = false;
+let startupGate = false;
+let startupDownloadActive = false;
+let mainReadyToShow = false;
+// Once the main window has been shown, only an explicit restart may install an update.
+let userSessionStarted = false;
+let rendererUpdateBusy = false;
+let startupCheckTimer: ReturnType<typeof setTimeout> | undefined;
+
+function showMainWhenReady() {
+  if (!mainReadyToShow || startupGate || startupDownloadActive || !mainWindow || mainWindow.isDestroyed() || isQuittingForUpdate) return;
+  if (userSessionStarted) return;
+  userSessionStarted = true;
+  mainWindow.maximize();
+  mainWindow.show();
+  splashWindow?.close();
+  splashWindow = null;
+}
+
+function finishStartupCheck() {
+  clearTimeout(startupCheckTimer);
+  startupGate = false;
+  showMainWhenReady();
+}
 
 const sendUpdateStatus = (status: UpdaterStatus) => {
   lastUpdateStatus = status;
@@ -514,13 +543,15 @@ function createWindow() {
     icon: appIcon
   });
   mainWindow.setMenuBarVisibility(false);
-  Menu.setApplicationMenu(null);
-  mainWindow.once('ready-to-show', () => {
-    mainWindow.maximize();
-    mainWindow.show();
-
+  mainWindow.on('show', () => {
+    userSessionStarted = true;
     splashWindow?.close();
     splashWindow = null;
+  });
+  Menu.setApplicationMenu(null);
+  mainWindow.once('ready-to-show', () => {
+    mainReadyToShow = true;
+    showMainWhenReady();
   });
   // Links open in the user's browser, never in an app window that has no address bar.
   mainWindow.webContents.setWindowOpenHandler(({ url: target }) => {
@@ -767,14 +798,17 @@ function createWindow() {
     return primary;
   });
   autoUpdater.autoDownload = false;
-  autoUpdater.autoInstallOnAppQuit = true;
+  // Electron Updater must never install as a side effect of an unrelated quit.
+  autoUpdater.autoInstallOnAppQuit = false;
 
   // Silent NSIS install: no progress window, and Windows relaunches HypeDrop Studio when done.
-  const installUpdate = () => {
-    if (isQuittingForUpdate || isRecording || isLive || hasActiveLiveFfmpeg()) return;
-    // Unpackaged builds have no app-update.yml, so there is nothing to install. Stay silent: a red
-    // "update failed" banner during local development would be a false alarm.
-    if (!app.isPackaged) return;
+  const installUpdate = (automatic = false) => {
+    if (!canInstallUpdate({
+      automatic, userSessionStarted, recording: isRecording, live: isLive,
+      rendererBusy: rendererUpdateBusy, activeEncoder: hasActiveLiveFfmpeg(),
+      installing: isQuittingForUpdate, downloaded: lastUpdateStatus.state === 'downloaded',
+      packaged: app.isPackaged
+    })) return;
     isQuittingForUpdate = true;
     prepareForQuit();
     app.releaseSingleInstanceLock();
@@ -789,25 +823,51 @@ function createWindow() {
   });
 
   autoUpdater.on('update-available', (info) => {
-    sendUpdateStatus({ state: 'available', version: info.version });
+    const notes = getUpdateReleaseSummary(info.version, info.releaseName, info.releaseNotes);
+    const downloadAtStartup = startupCheckRequested;
+    startupCheckRequested = false;
+    if (downloadAtStartup && !mainWindow?.isVisible() && !isRecording && !isLive && !hasActiveLiveFfmpeg()) {
+      startupDownloadActive = true;
+      if (splashWindow && !splashWindow.isDestroyed()) {
+        splashWindow.setSize(640, 420);
+        splashWindow.center();
+      }
+    }
+    sendUpdateStatus({ state: 'available', version: info.version, notes });
+    if (downloadAtStartup) {
+      void autoUpdater.downloadUpdate().catch(err => {
+        console.error('Startup update download failed:', err);
+        sendUpdateStatus({ state: 'error', message: err?.message || 'Could not download update' });
+        startupDownloadActive = false;
+        finishStartupCheck();
+      });
+    } else {
+      finishStartupCheck();
+    }
   });
 
   autoUpdater.on('download-progress', (progress) => {
     const percent = Math.round(progress.percent || 0);
     mainWindow?.setProgressBar(percent / 100);
-    sendUpdateStatus({ state: 'downloading', version: lastUpdateStatus.version, percent });
+    sendUpdateStatus({ state: 'downloading', version: lastUpdateStatus.version, notes: lastUpdateStatus.notes,
+      percent, transferred: progress.transferred, total: progress.total });
   });
 
   autoUpdater.on('update-not-available', () => {
     // Settles the "checking" state: nothing to install, so the renderer can show "Up to date".
     sendUpdateStatus({ state: 'idle' });
+    startupCheckRequested = false;
+    finishStartupCheck();
   });
 
   autoUpdater.on('update-downloaded', (info) => {
     mainWindow?.setProgressBar(-1);
     sendUpdateStatus({ state: 'downloaded', version: info.version, percent: 100 });
-    // Apply the update right away when nothing is being recorded or streamed.
-    installUpdate();
+    // Automatic installation is limited to startup, before the user enters the app.
+    // Once the window has been shown, leave the update ready for an explicit restart.
+    installUpdate(true);
+    startupDownloadActive = false;
+    finishStartupCheck();
   });
 
   autoUpdater.on('error', (err) => {
@@ -822,6 +882,9 @@ function createWindow() {
     console.error('Auto-updater error:', message);
     // Never fail silently: surface the exact reason so the renderer can show it and offer a manual download.
     sendUpdateStatus({ state: 'error', message });
+    startupCheckRequested = false;
+    startupDownloadActive = false;
+    finishStartupCheck();
   });
 
   // Lets a renderer that mounted after the startup check catch up on the current status.
@@ -848,8 +911,9 @@ function createWindow() {
       return { ok: false, message };
     }
   });
-  ipcMain.on('updater:install', installUpdate);
-  ipcMain.on('update:install-now', installUpdate);
+  ipcMain.on('updater:install', () => installUpdate());
+  ipcMain.on('update:install-now', () => installUpdate());
+  ipcMain.on('updater:activity', (_event, busy: boolean) => { rendererUpdateBusy = !!busy; });
 
   ipcMain.on('shell:open-external', (_e, url: string) => openExternalSafely(url));
   ipcMain.on('live:set-active', (_e, active: boolean) => { isLive = !!active; });
@@ -874,11 +938,19 @@ function createWindow() {
 
   app.whenReady().then(async () => {
     handleLocalMedia(getLibrary);
-    // Run the update check first, before any window or renderer code: a heavy or broken startup must
-    // never stop HypeDrop from discovering and installing a newer build.
-    if (app.isPackaged) void autoUpdater.checkForUpdates().catch(() => {});
     if (!(await isPrimaryInstance)) return;
+    // An offline feed must never block app launch.
+    if (app.isPackaged) {
+      startupCheckRequested = true;
+      startupGate = true;
+      startupCheckTimer = setTimeout(finishStartupCheck, 2500);
+    }
     createWindow();
+    if (app.isPackaged) void autoUpdater.checkForUpdates().catch(() => {
+      startupCheckRequested = false;
+      startupDownloadActive = false;
+      finishStartupCheck();
+    });
     tray = new Tray(appIcon);
     const contextMenu = Menu.buildFromTemplate([
       { label: 'Open HypeDrop', click: restoreMainWindow },

@@ -20,6 +20,13 @@ export type ProfileProgress = {
   isDeveloper: boolean;
   isModerator: boolean;
   activeIcon: string | null;
+  /**
+   * Server-verified ownership of a name_glow reward (e.g. the VIP pass).
+   * Only ever set from a live user_rewards/rewards_catalog lookup - the
+   * localStorage cache always reports false so a stale or hand-edited cache
+   * can never unlock cosmetics.
+   */
+  nameGlowEntitled: boolean;
 };
 
 const emptyProfileProgress = (): ProfileProgress => ({
@@ -39,12 +46,15 @@ const emptyProfileProgress = (): ProfileProgress => ({
   isHeadMod: false,
   isDeveloper: false,
   isModerator: false,
-  activeIcon: null
+  activeIcon: null,
+  nameGlowEntitled: false
 });
 
 export const getProfileProgress = (): ProfileProgress => {
   try {
-    return { ...emptyProfileProgress(), ...JSON.parse(localStorage.getItem('hd_profile_progress') || '{}') };
+    // nameGlowEntitled is deliberately NOT restored from the cache: reward
+    // ownership must be re-verified against Supabase on every load.
+    return { ...emptyProfileProgress(), ...JSON.parse(localStorage.getItem('hd_profile_progress') || '{}'), nameGlowEntitled: false };
   } catch {
     return emptyProfileProgress();
   }
@@ -57,14 +67,30 @@ export const saveProfileProgress = (progress: ProfileProgress) => {
 /**
  * Writes cosmetic columns on the caller's own profile row.
  *
- * A plain UPDATE is used first: the database grants authenticated column-level
- * UPDATE on the cosmetic columns but not necessarily INSERT, so an upsert can
- * fail with "permission denied" even though the row exists. When no row exists
- * yet, award_xp (a security-definer function) creates it server-side, and the
- * same UPDATE is retried. Upsert remains the last resort for projects where
- * INSERT is granted.
+ * Preferred path is the update_own_profile_cosmetics RPC: a security-definer
+ * function that only accepts whitelisted cosmetic columns, so table grants
+ * and RLS can never silently drop the write. When the function is not
+ * deployed yet, a plain UPDATE goes first (column-level grants cover it),
+ * award_xp creates a missing row server-side, and upsert is the last resort.
+ * Every path reports failure instead of returning an empty success.
  */
 export async function saveProfileColumns(userId: string, patch: Record<string, unknown>) {
+  const rpc = await db.rpc('update_own_profile_cosmetics', { p_patch: patch });
+  if (!rpc.error) {
+    const payload = Array.isArray(rpc.data) ? rpc.data[0] : rpc.data;
+    if (payload && payload.ok === false) {
+      return { data: null, error: { message: payload.message || 'Could not save profile cosmetics.', code: 'PGRST000' } };
+    }
+    if (payload?.ok !== true) {
+      return { data: null, error: { message: 'The server did not confirm the cosmetic save.', code: 'PGRST000' } };
+    }
+    return { data: [{ id: userId }], error: null };
+  }
+  // Only use the legacy path when the RPC is genuinely unavailable.
+  if (rpc.error.code !== 'PGRST202' && rpc.error.code !== '42883') {
+    return { data: null, error: rpc.error };
+  }
+
   const update = () => db.from('profiles').update(patch).eq('id', userId).select('id');
   const first = await update();
   if (first.error) return first;
@@ -72,13 +98,48 @@ export async function saveProfileColumns(userId: string, patch: Record<string, u
   const ensured = await db.rpc('award_xp', { p_amount: 0 });
   if (!ensured.error) {
     const retry = await update();
-    if (!retry.error) return retry;
+    if (!retry.error && retry.data?.length) return retry;
   }
-  return db.from('profiles').upsert({ id: userId, ...patch }, { onConflict: 'id' });
+  const saved = await db
+    .from('profiles')
+    .upsert({ id: userId, ...patch }, { onConflict: 'id' })
+    .select('id');
+  if (!saved.error && saved.data?.length) return saved;
+  if (!saved.error) {
+    return { data: null, error: { message: 'Profile cosmetics were not saved: the profile row is missing or not writable.', code: 'PGRST000' } };
+  }
+  return saved;
 }
 
 export async function loadProfileProgress(userId?: string): Promise<ProfileProgress> {
   return (await fetchProgress(userId)) || getProfileProgress();
+}
+
+/**
+ * Verifies against Supabase whether the user owns a reward whose catalog
+ * effect is 'name_glow' (the VIP pass). Mirrors the server-side resolution
+ * in redeem_reward / profile_cosmetic_write_error. Any failure means "not
+ * entitled" - the level gates stay in force.
+ */
+async function loadNameGlowEntitlement(userId: string): Promise<boolean> {
+  try {
+    const owned = await db.from('user_rewards').select('reward_id,catalog_id').eq('user_id', userId);
+    if (owned.error || !owned.data?.length) return false;
+    const ids = [...new Set(
+      owned.data.flatMap((row: any) => [row.reward_id, row.catalog_id]).filter(Boolean)
+    )];
+    if (!ids.length) return false;
+    const catalog = await db.from('rewards_catalog').select('id,category,metadata').in('id', ids);
+    if (catalog.error || !catalog.data?.length) return false;
+    return catalog.data.some((reward: any) => {
+      const meta = reward.metadata && typeof reward.metadata === 'object' ? reward.metadata : {};
+      const effect = meta.effect
+        || (reward.category === 'pro_pass' ? 'pro_pass' : reward.category === 'badge' ? 'badge' : 'chat_flair');
+      return effect === 'name_glow';
+    });
+  } catch {
+    return false;
+  }
 }
 
 /** Null when the account could not be reached. */
@@ -115,6 +176,7 @@ async function fetchProgress(userId?: string): Promise<ProfileProgress | null> {
     const xp = Number(data.xp ?? fallback.xp ?? 0);
     const level = Math.max(1, floorLevel(xp), Number(data.level ?? 1));
     const proExpiresAt = data.pro_expires_at || null;
+    const nameGlowEntitled = await loadNameGlowEntitlement(userId);
     const has = (key: string) => Object.prototype.hasOwnProperty.call(data, key);
     const progress: ProfileProgress = {
       xp,
@@ -127,9 +189,9 @@ async function fetchProgress(userId?: string): Promise<ProfileProgress | null> {
       proExpiresAt,
       activeBadge: has('active_badge') ? data.active_badge || null : fallback.activeBadge,
       chatFlair: has('chat_flair') ? data.chat_flair || null : fallback.chatFlair,
-      nameAuraEnabled: has('name_aura_enabled')
-        ? data.name_aura_enabled ?? fallback.nameAuraEnabled ?? !!data.name_glow
-        : fallback.nameAuraEnabled ?? (has('name_glow') ? !!data.name_glow : false),
+      nameAuraEnabled: data.name_aura_enabled != null
+        ? !!data.name_aura_enabled
+        : has('name_glow') && data.name_glow != null ? !!data.name_glow : fallback.nameAuraEnabled,
       nameAuraColor: has('name_aura_color')
         ? data.name_aura_color || fallback.nameAuraColor || data.name_color || '#06B6D4'
         : fallback.nameAuraColor || '#06B6D4',
@@ -137,7 +199,8 @@ async function fetchProgress(userId?: string): Promise<ProfileProgress | null> {
       isHeadMod: has('is_head_mod') ? !!data.is_head_mod : fallback.isHeadMod,
       isDeveloper: has('is_developer') ? !!data.is_developer : fallback.isDeveloper,
       isModerator: has('is_moderator') ? !!data.is_moderator : fallback.isModerator,
-      activeIcon: has('active_icon') ? data.active_icon || null : fallback.activeIcon
+      activeIcon: has('active_icon') ? data.active_icon || null : fallback.activeIcon,
+      nameGlowEntitled
     };
     saveProfileProgress(progress);
     return progress;

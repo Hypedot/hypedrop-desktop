@@ -29,6 +29,24 @@
 /* Content dissolves at the edges instead of being cut off. */
 .scroll-fade { mask-image: linear-gradient(transparent, #000 20px, #000 calc(100% - 28px), transparent); }
 
+/* Fit the program canvas to the available Studio space in either orientation. */
+.studio-pane-fit {
+  container-type: size;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+}
+.studio-pane-fit > [data-canvas] {
+  flex: none;
+  width: min(100cqw, calc(100cqh * 16 / 9));
+  max-height: 100%;
+}
+.studio-pane-vertical > [data-canvas] {
+  width: min(100cqw, calc(100cqh * 9 / 16));
+}
+
 .game-light { animation: game-light 2.4s ease-out both; }
 @keyframes game-light { from { opacity: 0; } to { opacity: 1; } }
 

@@ -59,12 +59,20 @@ export default function AppModals({ ctx }: { ctx: any }) {
               </div>
               <div className="p-6">
                 <ul className="space-y-2 text-sm text-soft">
-                  <li>• Watch Together Party Mode with synced YouTube and MP4 playback</li>
-                  <li>• XP, Levels, HypePoints and glowing milestone name styles</li>
-                  <li>• Private password-protected live streams</li>
-                  <li>• Instant stream-to-clips saving after every broadcast</li>
-                  <li>• New installer wizard, clip FPS controls and custom storage</li>
+                  {releaseNotes.find((note: any) => note.version.replace(/^v/i, '') === appVersion.replace(/^v/i, ''))?.highlights.map((item: string) => (
+                    <li key={item}>• {item}</li>
+                  ))}
                 </ul>
+                {isStaff && releaseNotes.find((note: any) => note.version.replace(/^v/i, '') === appVersion.replace(/^v/i, ''))?.staffHighlights?.length > 0 && (
+                  <div className="mt-4 rounded-lg border border-cyan-500/30 bg-cyan-500/5 p-3">
+                    <p className="text-2xs font-extrabold uppercase tracking-wider text-cyan-300">Staff &amp; Technical Updates</p>
+                    <ul className="mt-2 space-y-1 text-xs text-soft">
+                      {releaseNotes.find((note: any) => note.version.replace(/^v/i, '') === appVersion.replace(/^v/i, ''))?.staffHighlights.map((item: string) => (
+                        <li key={item}>• {item}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
                 <div className="mt-5 flex gap-2">
                   <button onClick={() => setShowWhatsNew(false)} className="flex-1 py-2.5 rounded-lg bg-raised hover:bg-lift text-xs font-bold">
                     Got it
@@ -91,7 +99,7 @@ export default function AppModals({ ctx }: { ctx: any }) {
               <div className="flex items-start justify-between gap-4">
                 <div>
                   <p className="text-2xs font-bold text-cyan-300">HYPEDROP CHANGELOG</p>
-                  <h2 id="release-notes-title" className="mt-1 text-xl font-bold">Release Notes</h2>
+                  <h2 id="release-notes-title" className="mt-1 text-xl font-bold">Latest News &amp; Release Notes</h2>
                 </div>
                 <button onClick={() => setShowReleaseNotes(false)} className="w-8 h-8 rounded-lg bg-raised" aria-label="Close">×</button>
               </div>

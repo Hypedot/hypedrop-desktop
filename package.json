@@ -1,6 +1,6 @@
 {
   "name": "hypedrop-desktop",
-  "version": "1.7.3",
+  "version": "1.7.4",
   "description": "HypeDrop - Game screen-capture and clip-sharing studio",
   "main": "out/main/index.js",
   "scripts": {
@@ -20,9 +20,10 @@
     "productName": "HypeDrop",
     "icon": "resources/icon.ico",
     "files": [
-      "**/*",
-      "!out-*/**",
-      "!dist*/**"
+      "out/**/*",
+      "src/main/splash.html",
+      "package.json",
+      "node_modules/**/*"
     ],
     "compression": "normal",
     "asarUnpack": [
@@ -86,6 +87,7 @@
     "ws": "^8.23.4"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.3.14",
     "@types/ffprobe-static": "^2.0.3",
     "@types/fluent-ffmpeg": "^2.1.24",
     "@types/react": "^18.2.37",

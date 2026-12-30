@@ -5,6 +5,10 @@ import { openCaptureFile } from "./lib/captureFile";
 import { startCountdown } from "./lib/countdown";
 import { useFollow } from "./lib/follows";
 import { createLiveMixer } from "./lib/liveAudio";
+import type { LivePassthrough } from "./lib/livePassthrough";
+import { createLiveSwapQueue } from "./lib/liveSourceSwap";
+import { LiveRecordingSession } from "./lib/liveRecordingSession";
+import type { StudioCompositor } from "./lib/studioCompositor";
 import { type ProfileProgress } from "./lib/profileProgress";
 import { type QuestProgress, type QuestsShopData, type RewardItem } from "./lib/quests";
 import {
@@ -58,10 +62,13 @@ export function useAppState() {
       xp: 0, level: 1, hypePoints: 0, nameColor: '#06B6D4', nameGlow: false, nameFont: 'Inter',
       isPro: false, proExpiresAt: null, activeBadge: null, chatFlair: null,
       nameAuraEnabled: false, nameAuraColor: '#06B6D4', isBetaTester: false,
-      isHeadMod: false, isDeveloper: false, isModerator: false, activeIcon: null
+      isHeadMod: false, isDeveloper: false, isModerator: false, activeIcon: null,
+      // Reward ownership is re-verified from Supabase on every profile load;
+      // the cache must never prove entitlement.
+      nameGlowEntitled: false
     };
     try {
-      return { ...defaults, ...JSON.parse(localStorage.getItem('hd_profile_progress') || '{}') };
+      return { ...defaults, ...JSON.parse(localStorage.getItem('hd_profile_progress') || '{}'), nameGlowEntitled: false };
     } catch {
       return defaults;
     }
@@ -175,7 +182,7 @@ export function useAppState() {
   const [showWelcome, setShowWelcome] = useState<boolean>(() => {
     return !localStorage.getItem('hypedrop_seen_welcome') && !localStorage.getItem('hd_guest');
   });
-  const [showWhatsNew, setShowWhatsNew] = useState(true);
+  const [showWhatsNew, setShowWhatsNew] = useState(false);
   const [showReleaseNotes, setShowReleaseNotes] = useState(false);
   const [isGuest, setIsGuest] = useState<boolean>(() => {
     return !!localStorage.getItem('hd_guest');
@@ -232,6 +239,17 @@ export function useAppState() {
   const isStartingRecordingRef = useRef(false);
   const liveStreamRef = useRef<MediaStream | null>(null);
   const liveMixerRef = useRef<ReturnType<typeof createLiveMixer> | null>(null);
+  const liveCompositorRef = useRef<StudioCompositor | null>(null);
+  // Stable canvas program feed used when the scene compositor cannot start;
+  // keeps the recorded/WebRTC video track live across source swaps.
+  const livePassthroughRef = useRef<LivePassthrough | null>(null);
+  // The raw desktop capture feeding the broadcast; hot swaps replace it while
+  // the composited program stream keeps running untouched.
+  const liveCaptureRef = useRef<MediaStream | null>(null);
+  // Serializes live source swaps; invalidated when the broadcast ends.
+  const liveSwapQueueRef = useRef(createLiveSwapQueue());
+  // Generation guard for the async live-recording file open.
+  const liveRecordingSessionRef = useRef(new LiveRecordingSession());
   const streamMutedRef = useRef(false);
   const liveRecorderRef = useRef<MediaRecorder | null>(null);
   const liveRecordingStartedAtRef = useRef<number | null>(null);
@@ -327,7 +345,7 @@ export function useAppState() {
     replayEnabledRef, replayDurationSecRef, autoClipsEnabledRef, autoClipsSensitivityRef,
     autoClipTimerRef, autoClipDetachRef, autoClipLoudStreakRef, lastAutoClipAtRef,
     prevDetectedRef, isRecordingRef, isStartingRecordingRef, liveStreamRef,
-    liveMixerRef, streamMutedRef, liveRecorderRef, liveRecordingStartedAtRef,
+    liveMixerRef, liveCompositorRef, livePassthroughRef, liveCaptureRef, liveSwapQueueRef, liveRecordingSessionRef, streamMutedRef, liveRecorderRef, liveRecordingStartedAtRef,
     liveClipBufferRef, isSavingLiveClipRef, liveChunkQueueRef, chatSoundMutedRef,
     healthCheckRef, livePreviewRef, liveWatchVideoRef, liveBroadcastChannelRef,
     liveViewerChannelRef, liveChatChannelRef, liveHostChatChannelRef, livePeerRef,
@@ -357,7 +375,7 @@ export interface AppActions {
   submitViewerWatchUrl(url: string): void;
   changeWatchSourceMode(mode: "link" | "screen"): Promise<void>;
   broadcastPlayback(action: "play" | "pause" | "seek" | "load", videoUrl: string, currentTime: number, playbackRate?: number): void;
-  saveLiveClipSnapshot(): Promise<void>;
+  saveLiveClipSnapshot(seconds?: number): Promise<void>;
   syncLiveViewerCount(): Promise<void>;
   liveQualitySpec(quality: "720p" | "1080p" | "1440p"): { width: number; height: number; maxBitrate: number; };
   applyLiveQuality(quality: "720p" | "1080p" | "1440p"): Promise<void>;
