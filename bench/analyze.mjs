@@ -53,13 +53,16 @@ export async function frameTimes(tools, file, startTime = 0) {
   return text.split('\n').map(parseFloat).filter(Number.isFinite).map(time => time - startTime).sort((a, b) => a - b);
 }
 
-/** The number drawn in every frame. Null where it cannot be read. */
-export async function frameIds(tools, file) {
+/** Brightness of every number cell in every frame. */
+export async function readCells(tools, file) {
   const filter = `crop=iw*${LAYOUT.cells * LAYOUT.width}:ih*${LAYOUT.height}:0:ih-ih*${LAYOUT.height},scale=${LAYOUT.cells}:1:flags=area,format=gray`;
   const pixels = await run(tools.ffmpeg, ['-v', 'error', '-i', file, '-map', '0:v:0', '-vf', filter, '-fps_mode', 'passthrough', '-f', 'rawvideo', '-']);
   return Array.from({ length: Math.floor(pixels.length / LAYOUT.cells) }, (_, index) =>
-    decodeFrameId(pixels.subarray(index * LAYOUT.cells, (index + 1) * LAYOUT.cells)));
+    pixels.subarray(index * LAYOUT.cells, (index + 1) * LAYOUT.cells));
 }
+
+export const savePicture = (tools, file, output, time) =>
+  run(tools.ffmpeg, ['-v', 'error', '-y', '-i', file, '-vf', `select='gte(t,${Number(time) || 0})'`, '-frames:v', '1', output]);
 
 export function percentile(list, part) {
   const sorted = [...list].sort((a, b) => a - b);
@@ -168,7 +171,15 @@ export async function analyzeRecording(tools, file, { scene, from, to, last }) {
   const info = await probe(tools, file);
   const times = await frameTimes(tools, file, info.startTime);
   const range = last ? { from: (times.at(-1) ?? 0) - last } : { from, to };
-  const ids = scene ? await frameIds(tools, file) : null;
+  const cells = scene ? await readCells(tools, file) : null;
+  // The number drawn in every frame. Null where it cannot be read.
+  const ids = cells && cells.map(decodeFrameId);
+  const middle = Math.floor(times.length * 0.7);
+  const picture = {
+    time: times[middle] ?? 0, frames: times.length, decoded: cells?.length ?? null,
+    readable: ids ? ids.filter(id => id !== null).length / Math.max(1, ids.length) : null,
+    cells: cells?.[middle] ? Array.from(cells[middle]) : null
+  };
   const frames = frameStats(times, ids, range);
   const no = reason => ({ offsetMs: unavailable(reason), driftMs: unavailable(reason), jitterMs: unavailable(reason) });
   let sync;
@@ -176,5 +187,5 @@ export async function analyzeRecording(tools, file, { scene, from, to, last }) {
   else if (!info.hasAudio) sync = no('The recording has no sound');
   else if (ids.length !== times.length) sync = no('The frame numbers could not be read');
   else sync = syncStats(times, ids, findBeeps(await readAudio(tools, file)), range);
-  return { info, frames, sync };
+  return { info, frames, sync, picture };
 }

@@ -91,7 +91,7 @@
     if (frame % layout.syncEvery === 0) beep();
   }
   requestAnimationFrame(draw);
-  window.sceneState = () => ({ frame, lost: lost || gl.isContextLost(), vsyncMs: vsync, soundDelayMs: ((audio.baseLatency || 0) + (audio.outputLatency || 0)) * 1000, sound: audio.state });
+  window.sceneState = () => ({ frame, page: [innerWidth, innerHeight, devicePixelRatio], visible: document.visibilityState, lost: lost || gl.isContextLost(), vsyncMs: vsync, soundDelayMs: ((audio.baseLatency || 0) + (audio.outputLatency || 0)) * 1000, sound: audio.state });
 </script>
 </body>
 </html>

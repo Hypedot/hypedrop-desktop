@@ -8,7 +8,7 @@ import ffmpeg from 'fluent-ffmpeg';
 import ffmpegPath from 'ffmpeg-static';
 import ffprobeStatic from 'ffprobe-static';
 import { registerMediaLibraryIpc } from '../src/main/mediaLibraryIpc';
-import { analyzeRecording, probe } from './analyze.mjs';
+import { analyzeRecording, probe, savePicture } from './analyze.mjs';
 import { gameFps, gpuUsage, known, parseSample, processTree, processUsage, samplerScript, systemUsage, unavailable } from './metrics.mjs';
 import { DIFFERENCES, findWarnings, MODES, renderHtml, runOrder, summarize } from './report.mjs';
 
@@ -41,7 +41,10 @@ function runScene() {
     setInterval(async () => {
       try { process.kill(process.ppid, 0); } catch { app.exit(0); } // the benchmark is gone
       const state = await window.webContents.executeJavaScript('window.sceneState()').catch(() => null);
-      if (state) fs.appendFileSync(sceneLog, JSON.stringify({ t: Date.now(), ...state }) + '\n');
+      const { x: left, y: top, width, height } = window.getContentBounds();
+      if (state) fs.appendFileSync(sceneLog, JSON.stringify({
+        t: Date.now(), ...state, window: [left, top, width, height], shown: window.isVisible() && !window.isMinimized(), inFront: window.isFocused()
+      }) + '\n');
     }, 1000);
   });
   app.on('window-all-closed', () => app.quit());
@@ -292,6 +295,9 @@ async function runBenchmark() {
         mp4MbPerMinute: mp4.duration ? known(mp4.size / 1048576 / (mp4.duration / 60)) : unavailable('The MP4 has no length')
       });
       item.video = { raw: raw.info, mp4 };
+      item.picture = raw.picture;
+      item.sceneState = options.scene ? sceneStates().filter(state => state.t <= item.to).at(-1) : null;
+      if (options.scene) await savePicture(tools, done.raw, path.join(dir, `picture-${item.round}${item.mode}.png`), raw.picture.time).catch(() => {});
       environment.recordedAs ||= `${raw.info.video?.codec?.toUpperCase()}, ${raw.info.video?.width}x${raw.info.video?.height}`;
       environment.convertedWith ||= mp4.video?.encoder || mp4.video?.codec;
     } catch (error: any) {
@@ -312,6 +318,8 @@ async function runBenchmark() {
   report.cases = cases.map(({ files, exports: _exports, ...item }) => ({ ...item, files: files.map(({ path: _path, ...file }: any) => file) }));
   const folder = path.join(options.output, `${environment.date.replace(/[: ]/g, '-')} ${options.profile}`);
   fs.mkdirSync(folder, { recursive: true });
+  // One recorded frame of the test scene per run, to see what was really captured. Never of a real game.
+  for (const name of fs.readdirSync(dir)) if (/^picture-.*\.png$/.test(name)) fs.copyFileSync(path.join(dir, name), path.join(folder, name));
   fs.writeFileSync(path.join(folder, 'report.json'), JSON.stringify(report, null, 2));
   fs.writeFileSync(path.join(folder, 'report.html'), renderHtml(report));
   say(`Done. Open this file: ${path.join(folder, 'report.html')}`);
