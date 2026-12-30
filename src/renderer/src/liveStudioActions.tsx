@@ -924,7 +924,11 @@ export function createLiveStudioActions(getContext: () => LiveStudioBindings) {
     const { liveChatInput, session, setLiveChatInput, trackQuestProgress, setErrorBanner, truncateError } = getContext();
     const text = liveChatInput.trim();
     const user = session?.user;
-    if (!user || !text || !chat) return;
+    if (!user || !text) return;
+    if (!chat) {
+      setErrorBanner('Chat is still connecting. Try again in a moment.');
+      return;
+    }
     setLiveChatInput('');
     try {
       await ensureUsername(user);
