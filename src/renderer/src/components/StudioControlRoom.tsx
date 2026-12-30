@@ -59,6 +59,7 @@ import {
 } from '../lib/studioCompositor';
 import { PreFlightChecklist } from './StudioModals';
 import FullscreenButton from './FullscreenButton';
+import './studioControlRoom.css';
 
 const KIND_ICONS: Record<StudioLayerKind, React.ReactNode> = {
   screen: <Monitor size={12} />,
@@ -112,7 +113,10 @@ function parseHealth(detail?: string) {
   };
 }
 
-export default function StudioControlRoom({ ctx, meters }: { ctx: any; meters: { game: number; microphone: number } }) {
+export default function StudioControlRoom({ ctx, meters, audioTesting, audioError, onTestAudio }: {
+  ctx: any; meters: { game: number; microphone: number };
+  audioTesting: boolean; audioError: string | null; onTestAudio: () => void;
+}) {
   const {
     chooseSource, micAvailable, streamMuted, micMuted, toggleStreamMute, toggleMicMute,
     audioLevels, setLiveLevel,
@@ -126,6 +130,11 @@ export default function StudioControlRoom({ ctx, meters }: { ctx: any; meters: {
 
   const [layout, setLayout] = useState<StudioLayout>(() => loadStudioLayout());
   const [panels, setPanels] = useState({ scenes: true, sources: true, mixer: false, chat: true, health: true });
+  const [compactPanel, setCompactPanel] = useState<'scenes' | 'audio' | 'chat' | null>(null);
+  const toggleCompactPanel = (panel: 'scenes' | 'audio' | 'chat') => {
+    setCompactPanel(current => current === panel ? null : panel);
+    if (panel === 'audio') setPanels(current => ({ ...current, mixer: true }));
+  };
   const [micMonitor, setMicMonitor] = useState(() => {
     try { return localStorage.getItem('hd_mic_monitor') === '1'; } catch { return false; }
   });
@@ -692,10 +701,16 @@ export default function StudioControlRoom({ ctx, meters }: { ctx: any; meters: {
         </div>
       )}
 
-      {/* ── 3-column control room ─────────────────────────────────────────── */}
-      <div className="grid min-h-0 flex-1 grid-cols-[minmax(130px,18%)_minmax(0,1fr)_minmax(160px,23%)] gap-2 p-2">
+      <nav className="studio-compact-tools" aria-label="Studio panels">
+        {([['scenes', 'Scenes & sources'], ['audio', 'Audio'], ['chat', 'Chat & health']] as const).map(([key, label]) => (
+          <button key={key} type="button" aria-pressed={compactPanel === key}
+            onClick={() => toggleCompactPanel(key)}>{label}</button>
+        ))}
+      </nav>
+      {/* The compact layout keeps the program preview visible behind the selected panel. */}
+      <div data-studio-grid data-compact-panel={compactPanel ?? 'none'} className="grid min-h-0 flex-1 grid-cols-[minmax(130px,18%)_minmax(0,1fr)_minmax(160px,23%)] gap-2 p-2">
         {/* LEFT: SCENES & SOURCES */}
-        <div className="flex min-h-0 min-w-0 flex-col gap-2">
+        <div data-studio-column="scenes" className="flex min-h-0 min-w-0 flex-col gap-2">
           <Panel title="Scenes" open={panels.scenes} onToggle={() => togglePanel('scenes')}>
             <div className="flex flex-col gap-1">
               {layout.scenes.map(s => (
@@ -798,7 +813,7 @@ export default function StudioControlRoom({ ctx, meters }: { ctx: any; meters: {
         </div>
 
         {/* CENTER: STREAM PREVIEW + AUDIO MIXER */}
-        <div className="flex min-h-0 min-w-0 flex-col gap-2">
+        <div data-studio-column="preview" className="flex min-h-0 min-w-0 flex-col gap-2">
           <section className="flex min-h-0 flex-1 flex-col rounded-xl border border-line bg-[#0a0f1e]/80 p-2">
             <div className="mb-2 flex shrink-0 flex-wrap items-center justify-between gap-1">
               <h2 className="text-2xs font-bold uppercase tracking-widest text-soft">Stream Preview</h2>
@@ -854,8 +869,18 @@ export default function StudioControlRoom({ ctx, meters }: { ctx: any; meters: {
             </div>
           )}
 
+          <div data-studio-column="audio" className="min-h-0 shrink-0">
           <Panel title="Audio Mixer" open={panels.mixer} onToggle={() => togglePanel('mixer')}>
             <div className="flex flex-col gap-2.5">
+              {!isBroadcasting && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <button type="button" onClick={onTestAudio} className="rounded-lg bg-cyan-500/15 px-2 py-1 text-2xs font-bold text-cyan-200">
+                    {audioTesting ? 'Stop audio test' : 'Test audio'}
+                  </button>
+                  <span className="text-2xs text-soft">{audioTesting ? 'Testing locally' : 'Start a test to see levels'}</span>
+                </div>
+              )}
+              {audioError && audioTesting && <p role="status" className="text-2xs text-amber-300">{audioError}</p>}
               {mixerChannels.map(ch => (
                 <div key={ch.key} className="flex items-center gap-2.5">
                   <button onClick={ch.onMute} title={ch.muted ? 'Unmute' : 'Mute'} className={`rounded-lg p-1.5 ${ch.muted ? 'bg-red-500/20 text-red-300' : 'text-soft hover:text-white'}`}>
@@ -864,12 +889,8 @@ export default function StudioControlRoom({ ctx, meters }: { ctx: any; meters: {
                   <div className="w-24">
                     <p className="truncate text-2xs font-bold text-soft">{ch.label}</p>
                     {typeof ch.live === 'number' && (
-                      <div className="mt-0.5 h-1 overflow-hidden rounded-full bg-well">
-                        <div
-                          className={`h-full rounded-full transition-[width] duration-75 ${ch.live > 0.82 ? 'bg-red-400' : ch.live > 0.55 ? 'bg-amber-400' : 'bg-emerald-400'}`}
-                          style={{ width: `${ch.muted ? 0 : Math.round(ch.live * 100)}%` }}
-                        />
-                      </div>
+                      <StudioSignalMeter label={ch.label} value={ch.live} muted={ch.muted}
+                        active={isBroadcasting || audioTesting} volume={ch.level} />
                     )}
                   </div>
                   <input
@@ -909,10 +930,11 @@ export default function StudioControlRoom({ ctx, meters }: { ctx: any; meters: {
               </div>
             </div>
           </Panel>
+          </div>
         </div>
 
         {/* RIGHT: LIVE CHAT & STREAM HEALTH */}
-        <div className="flex min-h-0 min-w-0 flex-col gap-2">
+        <div data-studio-column="chat" className="flex min-h-0 min-w-0 flex-col gap-2">
           <Panel title="Live Chat" open={panels.chat} onToggle={() => togglePanel('chat')} fill>
             {isBroadcasting ? (
               renderLiveChat(hostChatMessages, () => sendLiveChat(liveHostChatChannelRef.current, setHostChatMessages), 'min-h-0 flex-1', session?.user?.id, liveUsername, true)
@@ -951,3 +973,21 @@ function HealthRow({ label, value, accent, dim }: { label: string; value: string
   );
 }
 
+
+function StudioSignalMeter({ label, value, muted, active, volume }: {
+  label: string; value: number; muted: boolean; active: boolean; volume: number;
+}) {
+  const level = active && !muted && volume > 0 && Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
+  const percent = Math.round(level * 100);
+  return (
+    <div className="mt-1">
+      <div role="meter" aria-label={`${label} input level`} aria-valuemin={0} aria-valuemax={100}
+        aria-valuenow={percent} aria-valuetext={muted ? 'Muted' : !active ? 'Not testing' : `${percent} percent`}
+        className="h-2 overflow-hidden rounded-full bg-[#26324c]">
+        <div className="h-full rounded-full transition-[width] duration-100"
+          style={{ width: `${percent}%`, background: 'linear-gradient(90deg, #22c55e, #84cc16 65%, #eab308 82%, #ef4444)' }} />
+      </div>
+      <span className="text-[10px] text-dim">{muted ? 'Muted' : !active ? 'Inactive' : level >= 0.82 ? 'High level' : 'Input level'}</span>
+    </div>
+  );
+}

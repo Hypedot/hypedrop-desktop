@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { captureDesktop } from './desktopCapture';
 import { createLiveMixer, requestMicrophone } from './liveAudio';
 import type { AudioSettings } from './recordingSettings';
@@ -14,6 +14,12 @@ export function useStudioAudioMeters(
   const [testing, setTesting] = useState(false);
   const [levels, setLevels] = useState(silent);
   const [error, setError] = useState<string | null>(null);
+  const previewMixer = useRef<Mixer | null>(null);
+  const latestSettings = useRef(settings);
+  latestSettings.current = settings;
+  useEffect(() => {
+    previewMixer.current?.setLevels(settings.levels.game, settings.levels.microphone);
+  }, [settings.levels.game, settings.levels.microphone]);
   useEffect(() => {
     if (!enabled || live) setTesting(false);
   }, [enabled, live]);
@@ -50,7 +56,10 @@ export function useStudioAudioMeters(
           setError(!mic ? 'Microphone unavailable or disabled.' : 'Desktop audio is unavailable for this source.');
         }
         if (!mic && !desktop?.getAudioTracks().length) return;
-        try { mixer = createLiveMixer(desktop ?? new MediaStream(), mic, settings); }
+        try {
+          mixer = createLiveMixer(desktop ?? new MediaStream(), mic, latestSettings.current);
+          previewMixer.current = mixer;
+        }
         catch { setError('Could not start audio meters.'); }
       })();
     }
@@ -61,6 +70,7 @@ export function useStudioAudioMeters(
     return () => {
       cancelled = true;
       window.clearInterval(timer);
+      if (previewMixer.current === mixer) previewMixer.current = null;
       mixer?.close();
       streams.forEach(stream => stream.getTracks().forEach(track => track.stop()));
     };
