@@ -43,10 +43,11 @@ export function openLiveChat(db: any, streamerId: string, setMessages: SetMessag
   void Promise.resolve(db.realtime.setAuth()).then(() => { if (!closed) channel.subscribe(); });
 
   return {
-    async send(text: string) {
-      const { error } = await db.rpc('send_live_chat', { p_streamer_id: streamerId, p_text: text });
-      if (error) throw new Error(error.message || 'The server did not answer');
-    },
+     async send(text: string) {
+       const { data, error } = await db.rpc('send_live_chat', { p_streamer_id: streamerId, p_text: text });
+       if (error) throw new Error(error.message || 'The server did not answer');
+       if (data) add(Array.isArray(data) ? data : [data]);
+     },
     close() {
       closed = true;
       return db.removeChannel(channel);
