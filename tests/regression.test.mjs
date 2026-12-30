@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseByteRange } from '../src/main/byteRange.ts';
 import { fileUrl } from '../src/renderer/src/lib/fileUrl.ts';
-import { isChatMessage, chatFlairStyle } from '../src/renderer/src/lib/chatPresentation.ts';
+import { chatFlairStyle } from '../src/renderer/src/lib/chatPresentation.ts';
 import { openCaptureFile } from '../src/renderer/src/lib/captureFile.ts';
 import { settingsGroups, settingsItems } from '../src/renderer/src/lib/settingsNavigation.ts';
 
@@ -25,14 +25,7 @@ test('clip URLs preserve Windows paths and reserved characters', () => {
   assert.equal(url.searchParams.get('path'), path);
 });
 
-test('chat rejects malformed and guest messages', () => {
-  const message = { user_id: '12345678-1234-1234-1234-123456789abc', username: 'player', text: 'hello' };
-  assert.equal(isChatMessage(message), true);
-  assert.equal(isChatMessage({ ...message, username: 'Guest' }), false);
-  assert.equal(isChatMessage({ ...message, text: 'x'.repeat(241) }), false);
-  assert.equal(isChatMessage(null), false);
-  assert.equal(chatFlairStyle('gold').color, '#FCD34D');
-});
+test('chat flair turns into a color', () => assert.equal(chatFlairStyle('gold').color, '#FCD34D'));
 
 test('settings navigation IDs are unique and flattened consistently', () => {
   const ids = settingsItems.map(item => item.id);

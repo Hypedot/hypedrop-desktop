@@ -9,19 +9,26 @@ export type ReleaseNote = {
 
 export const releaseNotes: ReleaseNote[] = [
   {
-    version: 'v1.7.6',
+    version: 'v1.8.0',
     date: 'December 2026',
-    title: 'Mark the Moment and Highlight Studio',
+    title: 'Safer Streams, Highlight Studio and Smooth Updates',
     highlights: [
+      'Kick, time out or ban viewers right from your chat or the new Viewers list, and delete single messages. It works at once',
+      'Make viewers you trust moderators, so they can help while you play',
+      'Private streams are private for real: only people with the password of this stream can connect',
+      'Nobody can chat under your name, and chat shows the latest messages when you open a stream',
       'Press F10 while you are live to mark a great moment. Only you see the note on screen, your viewers do not',
       'Highlight Studio: open a saved stream from your Library with the scissors button and see every marked moment on its timeline',
       'Turn each moment into its own clip, as it is or as a 9:16 vertical video. Nothing is published until you decide',
       'Choose your own marker key in Settings under Keybinds, next to the keys for recording and instant replay',
       'Updates install in one steady window with a progress bar. No more flicker or empty screen while you wait',
       'Fixed: installing HypeDrop for the first time could stop without a message',
-      'Fixed: HypeDrop was opened twice after an update'
+      'Fixed: HypeDrop was opened twice after an update',
+      'Everyone needs this update: older versions cannot watch or show streams together with this one'
     ],
     staffHighlights: [
+      'Live rooms use private channels, and every connection and chat message is checked by the server',
+      'Needs the database updates 20261231200000, 20261231210000 and 20261231220000',
       'Markers are stored with the stream recording in the local library. No database change',
       'The marker key is registered only during a stream, so other programs keep it the rest of the time',
       'Hotkey handling moved from the main process entry file into its own tested module',

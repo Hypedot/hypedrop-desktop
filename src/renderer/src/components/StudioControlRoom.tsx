@@ -937,7 +937,7 @@ export default function StudioControlRoom({ ctx, meters, audioTesting, audioErro
         <div data-studio-column="chat" className="flex min-h-0 min-w-0 flex-col gap-2">
           <Panel title="Live Chat" open={panels.chat} onToggle={() => togglePanel('chat')} fill>
             {isBroadcasting ? (
-              renderLiveChat(hostChatMessages, () => sendLiveChat(liveHostChatChannelRef.current, setHostChatMessages), 'min-h-0 flex-1', session?.user?.id, liveUsername, true)
+              renderLiveChat(hostChatMessages, () => sendLiveChat(liveHostChatChannelRef.current), 'min-h-0 flex-1', session?.user?.id, liveUsername, true)
             ) : isGuest ? (
               <button onClick={openSignIn} className="w-full rounded-lg bg-signal py-2 text-xs font-bold text-ink">Sign in to comment in Live Chat</button>
             ) : (

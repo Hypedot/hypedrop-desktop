@@ -365,7 +365,6 @@ export interface AppActions {
   formatBytes(bytes: number): string;
   loadActiveStreams(): Promise<void>;
   formatLiveElapsed(seconds: number): string;
-  sendLiveSignal(channel: any, payload: any): void;
   hotSwapCaptureSource(source: any): Promise<void>;
   extractWatchUrl(input: string): string;
   playWatchUrlNow(value?: string): void;
@@ -404,7 +403,7 @@ export interface AppActions {
   watchStream(stream: any): Promise<void>;
   unlockPrivateStream(): Promise<void>;
   stopWatching(): Promise<void>;
-  sendLiveChat(channel: any, setMessages: React.Dispatch<React.SetStateAction<any[]>>): Promise<void>;
+  sendLiveChat(chat: any): Promise<void>;
   renderLiveChat(messages: any[], send: () => void, sizeClass: string, streamerId?: string, streamerName?: string, hostChat?: boolean): React.JSX.Element;
   selectStreamQuality(quality: "720p" | "1080p" | "1440p"): void;
   resolveCaptureSource(): Promise<any>;

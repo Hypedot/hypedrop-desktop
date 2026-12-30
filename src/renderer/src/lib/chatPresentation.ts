@@ -1,15 +1,6 @@
 import type { CSSProperties } from 'react';
 import type { ProfileProgress } from './profileProgress';
 
-// Drops guest and malformed messages. Broadcast channels are public, so this is not proof of identity.
-export function isChatMessage(message: any) {
-  return !!message
-    && typeof message.user_id === 'string' && /^[0-9a-f-]{36}$/i.test(message.user_id)
-    && typeof message.username === 'string' && !!message.username.trim() && message.username.length <= 40
-    && message.username.toLowerCase() !== 'guest'
-    && typeof message.text === 'string' && !!message.text.trim() && message.text.length <= 240;
-}
-
 export function chatFlairStyle(flair: unknown): CSSProperties {
   if (typeof flair !== 'string' || !flair.trim()) return {};
   const value = flair.trim().toLowerCase();

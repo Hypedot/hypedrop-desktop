@@ -117,7 +117,7 @@ export default function LiveStudioView({ ctx }: { ctx: any }) {
                           setAllowViewerLinks(value);
                           if (isBroadcasting) void supabase.from('live_streams').update({ allow_viewer_links: value }).eq('user_id', session?.user?.id);
                         }}
-                        chat={isBroadcasting ? renderLiveChat(hostChatMessages, () => sendLiveChat(liveHostChatChannelRef.current, setHostChatMessages), 'h-[360px]', session?.user?.id, liveUsername, true) : <div />}
+                        chat={isBroadcasting ? renderLiveChat(hostChatMessages, () => sendLiveChat(liveHostChatChannelRef.current), 'h-[360px]', session?.user?.id, liveUsername, true) : <div />}
                       />
                     ) : (
                       <StudioControlRoom ctx={ctx} meters={audioMeters.levels}
@@ -263,12 +263,12 @@ export default function LiveStudioView({ ctx }: { ctx: any }) {
                                 <button onClick={() => submitViewerWatchUrl(watchUrlInput)} className="rounded-lg bg-party px-2 text-2xs font-bold">Add</button>
                               </div>
                             )}
-                            <div className="mt-2 flex gap-1">{['😂', '🔥', '💀', '👏', '🍿'].map(emoji => <button key={emoji} onClick={() => { void liveViewerChannelRef.current?.send({ type: 'broadcast', event: 'watch-reaction', payload: { emoji } }); setWatchReaction(emoji); window.setTimeout(() => setWatchReaction(null), 1800); }} className="rounded-full bg-raised p-1.5 text-sm">{emoji}</button>)}</div>
+                            <div className="mt-2 flex gap-1">{['😂', '🔥', '💀', '👏', '🍿'].map(emoji => <button key={emoji} onClick={() => emitWatchReaction(emoji)} className="rounded-full bg-raised p-1.5 text-sm">{emoji}</button>)}</div>
                           </div>
                         )}
                         {renderLiveChat(
                           liveChatMessages,
-                          () => sendLiveChat(liveChatChannelRef.current, setLiveChatMessages),
+                          () => sendLiveChat(liveChatChannelRef.current),
                           'h-[520px]',
                           watchingStream.user_id,
                           watchingStream.username

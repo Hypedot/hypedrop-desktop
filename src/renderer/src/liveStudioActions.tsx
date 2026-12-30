@@ -1,13 +1,4 @@
-import { Send, Smile } from "lucide-react";
-import AnimatedIcon, {
-  AnimatedChatText,
-  FREE_EMOTE_KEYS,
-  PRO_EMOTE_KEYS,
-  UserAnimatedBadge,
-  iconLabel,
-} from "./components/AnimatedIcon";
-import BetaBadge from "./components/BetaBadge";
-import { chatFlairStyle, isChatMessage } from './lib/chatPresentation';
+import LiveChat from './components/LiveChat';
 import { captureDesktop } from "./lib/desktopCapture";
 import { createLiveMixer, requestMicrophone } from "./lib/liveAudio";
 import { createLivePassthrough } from "./lib/livePassthrough";
@@ -16,6 +7,9 @@ import { getActiveScene, getStudioLayoutSnapshot, verticalComposition } from "./
 import { persistAudioSettings } from "./lib/recordingSettings";
 import { supabase } from "./lib/supabase";
 import { ensureUsername } from "./lib/username";
+import { openLiveChat } from './lib/liveChat';
+import { liveRoom, openHostSignaling, openViewerSignaling, type Signal } from './lib/liveSignaling';
+import { joinStream, removalReason, watchForRemoval } from './lib/viewerAccess';
 import type { AppBindings } from './useAppState';
 import { playChatChime } from "./utils/sound";
 
@@ -62,6 +56,12 @@ export const RTC_CONFIG: RTCConfiguration = {
 };
 
 
+/** Goes up with every stream opened or closed, so a slow join cannot open a stream the viewer already left. */
+let watchRequest = 0;
+let stopRemovalWatch: (() => void) | null = null;
+let hostSignaling: ReturnType<typeof openHostSignaling> | null = null;
+let viewerSignaling: ReturnType<typeof openViewerSignaling> | null = null;
+
 /** LiveStudio actions. Dependencies are listed in the binding type below. */
 export function createLiveStudioActions(getContext: () => LiveStudioBindings) {
   async function loadActiveStreams() {
@@ -96,10 +96,6 @@ export function createLiveStudioActions(getContext: () => LiveStudioBindings) {
     const minutes = Math.floor((seconds % 3600) / 60).toString().padStart(2, '0');
     const secs = (seconds % 60).toString().padStart(2, '0');
     return `${hours}:${minutes}:${secs}`;
-  }
-
-  function sendLiveSignal(channel: any, payload: any) {
-    void channel.send({ type: 'broadcast', event: 'signal', payload });
   }
 
   function extractWatchUrl(input: string) {
@@ -141,22 +137,25 @@ export function createLiveStudioActions(getContext: () => LiveStudioBindings) {
     if (isBroadcasting) void supabase.from('live_streams').update({ watch_url: url || null, watch_queue: next }).eq('user_id', session?.user?.id);
   }
 
-  function emitWatchReaction(emoji: string) {
-    const { setWatchReaction, liveBroadcastChannelRef } = getContext();
+  function showWatchReaction(emoji: string) {
+    const { setWatchReaction } = getContext();
     setWatchReaction(emoji);
     window.setTimeout(() => setWatchReaction(current => current === emoji ? null : current), 1800);
+  }
+
+  /** Viewers cannot write to the room, so theirs goes to the streamer, whose app passes it on. */
+  function emitWatchReaction(emoji: string) {
+    const { liveBroadcastChannelRef } = getContext();
+    showWatchReaction(emoji);
+    if (viewerSignaling) return viewerSignaling.send({ type: 'watch-reaction', emoji });
     void liveBroadcastChannelRef.current?.send({ type: 'broadcast', event: 'watch-reaction', payload: { emoji } });
   }
 
   function submitViewerWatchUrl(url: string) {
-    const { watchingStream, liveViewerChannelRef, setWatchUrlInput } = getContext();
+    const { watchingStream, setWatchUrlInput } = getContext();
     const clean = extractWatchUrl(url);
     if (!clean || watchingStream?.allow_viewer_links === false) return;
-    void liveViewerChannelRef.current?.send({
-      type: 'broadcast',
-      event: 'watch-queue-add',
-      payload: { url: clean }
-    });
+    viewerSignaling?.send({ type: 'watch-queue-add', url: clean });
     setWatchUrlInput('');
   }
 
@@ -498,104 +497,112 @@ export function createLiveStudioActions(getContext: () => LiveStudioBindings) {
       void awardXp(150);
       if (streamMode === 'watch_together') trackQuestProgress('watch_party_joined');
 
-      const roomChannel = supabase
-        .channel(`live-room-${session.user.id}`)
-        .on('broadcast', { event: 'signal' }, async ({ payload }: any) => {
-          if (!payload || payload.to !== session.user.id || !liveStreamRef.current) return;
-          let peer = livePeersRef.current.get(payload.from);
-          if (payload.type === 'bye') {
-            peer?.close();
-            livePeersRef.current.delete(payload.from);
-            liveViewersWatchedRef.current.add(payload.from);
-            void syncLiveViewerCount();
-            return;
-          }
-          // Late candidates from a viewer who already left must not open an empty connection.
-          if (!peer && payload.type !== 'offer') return;
-          // A new offer means the viewer rejoined with a fresh connection, so the old peer is dead.
-          if (!peer || payload.type === 'offer') {
-            peer?.close();
-            peer = new RTCPeerConnection(RTC_CONFIG);
-            const viewerPeer = peer;
-            viewerPeer.oniceconnectionstatechange = () => {
-              healthCheckRef.current?.();
-              if (viewerPeer.iceConnectionState === 'disconnected') void syncLiveViewerCount();
-              if (viewerPeer.iceConnectionState !== 'failed') return;
-              // Report the failure for a while, then forget the connection; it cannot recover.
-              window.setTimeout(() => {
-                if (livePeersRef.current.get(payload.from) !== viewerPeer) return;
-                viewerPeer.close();
-                livePeersRef.current.delete(payload.from);
-                liveViewersWatchedRef.current.add(payload.from);
-                void syncLiveViewerCount();
-              }, 10000);
-            };
-            liveStreamRef.current.getTracks().forEach(track => peer?.addTrack(track, liveStreamRef.current!));
-            const qualitySpec = liveQualitySpec(streamQuality);
-            peer?.getSenders().forEach(sender => {
-              if (sender.track?.kind !== 'video') return;
-              const parameters = sender.getParameters();
-              parameters.encodings = parameters.encodings?.length
-                ? parameters.encodings.map(enc => ({ ...enc, maxBitrate: qualitySpec.maxBitrate }))
-                : [{ maxBitrate: qualitySpec.maxBitrate }];
-              void sender.setParameters(parameters).catch(() => {});
-            });
-            peer.onicecandidate = event => {
-              if (event.candidate) sendLiveSignal(roomChannel, {
-                from: session.user.id,
-                to: payload.from,
-                type: 'ice',
-                data: event.candidate
-              });
-            };
-            livePeersRef.current.set(payload.from, peer);
-            liveViewersWatchedRef.current.add(payload.from);
-            void syncLiveViewerCount();
-          }
-          if (payload.type === 'offer') {
-            await peer.setRemoteDescription(new RTCSessionDescription(payload.data));
-            const answer = await peer.createAnswer();
-            await peer.setLocalDescription(answer);
-            sendLiveSignal(roomChannel, {
-              from: session.user.id,
-              to: payload.from,
-              type: 'answer',
-              data: answer,
-              streamMuted: streamMutedRef.current
-            });
-          } else if (payload.type === 'ice') {
-            await peer.addIceCandidate(new RTCIceCandidate(payload.data));
-          }
-        })
-        .on('broadcast', { event: 'watch-queue-add' }, ({ payload }: any) => {
-          if (!allowViewerLinks || typeof payload?.url !== 'string') return;
-          const url = extractWatchUrl(payload.url);
-          if (!url) return;
-          setWatchQueue(queue => {
-            const next = Array.from(new Set([...queue, url]));
-            void supabase.from('live_streams').update({ watch_queue: next }).eq('user_id', session.user.id);
-            void roomChannel.send({ type: 'broadcast', event: 'watch-queue', payload: { queue: next } });
-            return next;
+      await hostSignaling?.close();
+      const connections = new Map<string, string>();
+      const addSuggestedLink = (link: unknown) => {
+        if (!allowViewerLinks || typeof link !== 'string') return;
+        const url = extractWatchUrl(link);
+        if (!url) return;
+        setWatchQueue(queue => {
+          const next = Array.from(new Set([...queue, url]));
+          void supabase.from('live_streams').update({ watch_queue: next }).eq('user_id', session.user.id);
+          void roomChannel.send({ type: 'broadcast', event: 'watch-queue', payload: { queue: next } });
+          return next;
+        });
+      };
+      const answerViewer = async (from: string, signal: Signal) => {
+        if (!liveStreamRef.current) return;
+        if (signal.type === 'watch-queue-add') return addSuggestedLink(signal.url);
+        if (signal.type === 'watch-reaction') {
+          if (typeof signal.emoji !== 'string' || !/^\p{Extended_Pictographic}\uFE0F?$/u.test(signal.emoji)) return;
+          showWatchReaction(signal.emoji);
+          void roomChannel.send({ type: 'broadcast', event: 'watch-reaction', payload: { emoji: signal.emoji } });
+          return;
+        }
+        let peer = livePeersRef.current.get(from);
+        if (signal.type === 'bye') {
+          peer?.close();
+          livePeersRef.current.delete(from);
+          liveViewersWatchedRef.current.add(from);
+          void syncLiveViewerCount();
+          return;
+        }
+        // Viewers repeat an offer until they hear back. Answering it twice would break the connection.
+        if (signal.type === 'offer' && peer && connections.get(from) === signal.connection) return;
+        // Late candidates from a viewer who already left must not open an empty connection.
+        if (!peer && signal.type !== 'offer') return;
+        // A new offer means the viewer rejoined with a fresh connection, so the old peer is dead.
+        if (!peer || signal.type === 'offer') {
+          peer?.close();
+          peer = new RTCPeerConnection(RTC_CONFIG);
+          const viewerPeer = peer;
+          viewerPeer.oniceconnectionstatechange = () => {
+            healthCheckRef.current?.();
+            if (viewerPeer.iceConnectionState === 'disconnected') void syncLiveViewerCount();
+            if (viewerPeer.iceConnectionState !== 'failed') return;
+            // Report the failure for a while, then forget the connection; it cannot recover.
+            window.setTimeout(() => {
+              if (livePeersRef.current.get(from) !== viewerPeer) return;
+              viewerPeer.close();
+              livePeersRef.current.delete(from);
+              liveViewersWatchedRef.current.add(from);
+              void syncLiveViewerCount();
+            }, 10000);
+          };
+          liveStreamRef.current.getTracks().forEach(track => peer?.addTrack(track, liveStreamRef.current!));
+          const qualitySpec = liveQualitySpec(streamQuality);
+          peer?.getSenders().forEach(sender => {
+            if (sender.track?.kind !== 'video') return;
+            const parameters = sender.getParameters();
+            parameters.encodings = parameters.encodings?.length
+              ? parameters.encodings.map(enc => ({ ...enc, maxBitrate: qualitySpec.maxBitrate }))
+              : [{ maxBitrate: qualitySpec.maxBitrate }];
+            void sender.setParameters(parameters).catch(() => {});
           });
-        })
-        .on('broadcast', { event: 'watch-reaction' }, ({ payload }: any) => {
-          if (!payload?.emoji) return;
-          setWatchReaction(payload.emoji);
-          window.setTimeout(() => setWatchReaction(current => current === payload.emoji ? null : current), 1800);
-        })
-        .subscribe();
+          peer.onicecandidate = event => {
+            if (event.candidate) signaling.send(from, { type: 'ice', connection: signal.connection, data: event.candidate.toJSON() });
+          };
+          livePeersRef.current.set(from, peer);
+          connections.set(from, signal.connection);
+          liveViewersWatchedRef.current.add(from);
+          void syncLiveViewerCount();
+        }
+        if (signal.type === 'offer') {
+          await peer.setRemoteDescription(new RTCSessionDescription(signal.data));
+          const answer = await peer.createAnswer();
+          await peer.setLocalDescription(answer);
+          signaling.send(from, {
+            type: 'answer',
+            connection: signal.connection,
+            data: { type: answer.type, sdp: answer.sdp },
+            streamMuted: streamMutedRef.current
+          });
+        } else if (signal.type === 'ice') {
+          await peer.addIceCandidate(new RTCIceCandidate(signal.data));
+        }
+      };
+      const signaling = openHostSignaling(supabase, session.user.id, {
+        onSignal: answerViewer,
+        onEnded: isEnded => {
+          let changed = false;
+          livePeersRef.current.forEach((peer, from) => {
+            if (!isEnded(from)) return;
+            peer.close();
+            livePeersRef.current.delete(from);
+            changed = true;
+          });
+          if (changed) void syncLiveViewerCount();
+        },
+        onProblem: setErrorBanner
+      });
+      hostSignaling = signaling;
+      const roomChannel = liveRoom(supabase, session.user.id);
+      void Promise.resolve(supabase.realtime.setAuth()).then(() => roomChannel.subscribe());
       liveBroadcastChannelRef.current = roomChannel;
 
-      const chatChannel = supabase
-        .channel(`live-chat-${session.user.id}`)
-        .on('broadcast', { event: 'chat' }, ({ payload }: any) => {
-          if (isChatMessage(payload)) {
-            setHostChatMessages(messages => [...messages.slice(-49), payload]);
-            if (payload.user_id !== session.user.id && !chatSoundMutedRef.current) playChatChime();
-          }
-        })
-        .subscribe();
-      liveHostChatChannelRef.current = chatChannel;
+      liveHostChatChannelRef.current = openLiveChat(supabase, session.user.id, setHostChatMessages, message => {
+        if (message.user_id !== session.user.id && !chatSoundMutedRef.current) playChatChime();
+      });
     } catch (err: any) {
       releaseLiveMedia();
       setIsBroadcasting(false);
@@ -713,12 +720,14 @@ export function createLiveStudioActions(getContext: () => LiveStudioBindings) {
     releaseLiveMedia();
     livePeersRef.current.forEach(peer => peer.close());
     livePeersRef.current.clear();
+    await hostSignaling?.close();
+    hostSignaling = null;
     if (liveBroadcastChannelRef.current) {
       await supabase.removeChannel(liveBroadcastChannelRef.current);
       liveBroadcastChannelRef.current = null;
     }
     if (liveHostChatChannelRef.current) {
-      await supabase.removeChannel(liveHostChatChannelRef.current);
+      await liveHostChatChannelRef.current.close();
       liveHostChatChannelRef.current = null;
     }
     liveStartedAtRef.current = null;
@@ -751,12 +760,12 @@ export function createLiveStudioActions(getContext: () => LiveStudioBindings) {
     setActiveView('creator');
   }
 
-  async function watchStream(stream: any) {
+  async function watchStream({ joinPassword, ...stream }: any) {
     const {
     setPendingPrivateStream, setPrivateWatchError, setPrivateWatchPassword, isBroadcasting,
     session, setLiveTab, watchingStream, setWatchingStream,
     setLiveChatMessages, liveViewerIdRef, setWatchedStreamMuted, livePeerRef,
-    setLiveRemoteStream, liveViewerChannelRef, liveChatChannelRef, trackQuestProgress,
+    setLiveRemoteStream, liveViewerChannelRef, liveChatChannelRef, trackQuestProgress, setErrorBanner,
   } = getContext();
     if (stream.is_private) {
       setPendingPrivateStream(stream);
@@ -772,20 +781,29 @@ export function createLiveStudioActions(getContext: () => LiveStudioBindings) {
     // A new start time means the streamer restarted, so the old connection is dead.
     if (watchingStream?.user_id === stream.user_id && watchingStream?.started_at === stream.started_at) return;
     await stopWatching();
+    const request = ++watchRequest;
+    const userId = session?.user?.id;
+    if (!userId && joinPassword) {
+      setErrorBanner('Sign in to watch private streams.');
+      return;
+    }
+    // Guests have no account to give a session to.
+    if (userId) {
+      const access = await joinStream(supabase, stream.user_id, joinPassword);
+      if (request !== watchRequest) return;
+      if (!access.ok) {
+        setErrorBanner(access.reason);
+        return;
+      }
+      if (access.hasSession) stopRemovalWatch = watchForRemoval(supabase, stream.user_id, userId, () => {
+        void removalReason(supabase, stream.user_id).then(setErrorBanner);
+        void stopWatching();
+      });
+    }
     setWatchingStream(stream);
     setLiveChatMessages([]);
 
-    const channel = supabase
-      .channel(`live-room-${stream.user_id}`)
-      .on('broadcast', { event: 'signal' }, async ({ payload }: any) => {
-        if (!payload || payload.to !== liveViewerIdRef.current) return;
-        if (payload.type === 'answer') {
-          setWatchedStreamMuted(!!payload.streamMuted);
-          await livePeerRef.current?.setRemoteDescription(new RTCSessionDescription(payload.data));
-        } else if (payload.type === 'ice') {
-          await livePeerRef.current?.addIceCandidate(new RTCIceCandidate(payload.data));
-        }
-      })
+    const channel = liveRoom(supabase, stream.user_id)
       .on('broadcast', { event: 'audio-state' }, ({ payload }: any) => {
         if (payload?.from === stream.user_id) setWatchedStreamMuted(!!payload.streamMuted);
       })
@@ -802,43 +820,63 @@ export function createLiveStudioActions(getContext: () => LiveStudioBindings) {
         setWatchingStream((current: any) => current ? { ...current, watch_queue: payload.queue, watch_url: payload.queue[0] || current.watch_url } : current);
       })
       .on('broadcast', { event: 'watch-reaction' }, ({ payload }: any) => {
-        if (payload?.emoji) emitWatchReaction(payload.emoji);
-      })
-      .subscribe(status => {
-        if (status !== 'SUBSCRIBED') return;
-        const peer = new RTCPeerConnection(RTC_CONFIG);
-        livePeerRef.current = peer;
-        // Without these the offer has no media sections, so the broadcaster cannot send anything back.
-        peer.addTransceiver('video', { direction: 'recvonly' });
-        peer.addTransceiver('audio', { direction: 'recvonly' });
-        peer.ontrack = event => setLiveRemoteStream(event.streams[0] || null);
-        peer.onicecandidate = event => {
-          if (event.candidate) sendLiveSignal(channel, {
-            from: liveViewerIdRef.current,
-            to: stream.user_id,
-            type: 'ice',
-            data: event.candidate
-          });
-        };
-        void peer.createOffer().then(async offer => {
-          await peer.setLocalDescription(offer);
-          sendLiveSignal(channel, {
-            from: liveViewerIdRef.current,
-            to: stream.user_id,
-            type: 'offer',
-            data: offer
-          });
-        });
+        if (payload?.emoji) showWatchReaction(payload.emoji);
       });
+    void Promise.resolve(supabase.realtime.setAuth()).then(() => { if (request === watchRequest) channel.subscribe(); });
+
+    let connection = '';
+    const connect = () => {
+      const current = livePeerRef.current;
+      // Back after a lost connection to the server: the video itself may never have stopped.
+      if (current && !['failed', 'disconnected', 'closed'].includes(current.connectionState)) return;
+      current?.close();
+      const peer = new RTCPeerConnection(RTC_CONFIG);
+      const id = connection = Math.random().toString(36).slice(2);
+      livePeerRef.current = peer;
+      // Without these the offer has no media sections, so the broadcaster cannot send anything back.
+      peer.addTransceiver('video', { direction: 'recvonly' });
+      peer.addTransceiver('audio', { direction: 'recvonly' });
+      peer.ontrack = event => setLiveRemoteStream(event.streams[0] || null);
+      peer.onicecandidate = event => {
+        if (event.candidate) signaling.send({ type: 'ice', connection: id, data: event.candidate.toJSON() });
+      };
+      const offer = () => signaling.send({ type: 'offer', connection: id, data: { type: 'offer', sdp: peer.localDescription!.sdp } });
+      void peer.createOffer().then(async description => {
+        await peer.setLocalDescription(description);
+        offer();
+        // A stream that just went live may not be listening yet.
+        for (let attempt = 0; attempt < 5; attempt++) {
+          await new Promise(resolve => window.setTimeout(resolve, 4000));
+          if (livePeerRef.current !== peer || peer.remoteDescription || peer.signalingState === 'closed') return;
+          offer();
+        }
+      }).catch(err => console.warn('[Live] Could not open the stream:', err));
+    };
+    const signaling = openViewerSignaling(supabase, {
+      streamerId: stream.user_id,
+      userId,
+      clientId: liveViewerIdRef.current.toLowerCase(),
+      onReady: connect,
+      onSignal: async signal => {
+        // An answer to an earlier attempt does not fit this connection.
+        if (signal.connection !== connection) return;
+        if (signal.type === 'answer') {
+          setWatchedStreamMuted(!!signal.streamMuted);
+          await livePeerRef.current?.setRemoteDescription(new RTCSessionDescription(signal.data));
+        } else if (signal.type === 'ice') {
+          await livePeerRef.current?.addIceCandidate(new RTCIceCandidate(signal.data));
+        }
+      },
+      onRefused: reason => {
+        if (request !== watchRequest) return;
+        void stopWatching();
+        setErrorBanner(reason);
+      }
+    });
+    viewerSignaling = signaling;
     liveViewerChannelRef.current = channel;
 
-    const chatChannel = supabase
-      .channel(`live-chat-${stream.user_id}`)
-      .on('broadcast', { event: 'chat' }, ({ payload }: any) => {
-        if (isChatMessage(payload)) setLiveChatMessages(messages => [...messages.slice(-49), payload]);
-      })
-      .subscribe();
-    liveChatChannelRef.current = chatChannel;
+    liveChatChannelRef.current = openLiveChat(supabase, stream.user_id, setLiveChatMessages);
     if (stream.stream_mode === 'watch_together') trackQuestProgress('watch_party_joined');
   }
 
@@ -857,64 +895,44 @@ export function createLiveStudioActions(getContext: () => LiveStudioBindings) {
       }
       const stream = pendingPrivateStream;
       setPendingPrivateStream(null);
-      await watchStream({ ...stream, is_private: false });
+      await watchStream({ ...stream, is_private: false, joinPassword: privateWatchPassword });
     } catch (err: any) {
       setPrivateWatchError(err?.message || 'Could not verify password.');
     }
   }
 
   async function stopWatching() {
-    const { liveViewerChannelRef, watchingStream, liveViewerIdRef, liveChatChannelRef, livePeerRef, setLiveRemoteStream, setWatchedStreamMuted, setWatchingStream } = getContext();
-    if (liveViewerChannelRef.current) {
-      // Lets the broadcaster drop this connection instead of reporting it as lost.
-      if (watchingStream) await liveViewerChannelRef.current.send({
-        type: 'broadcast',
-        event: 'signal',
-        payload: { from: liveViewerIdRef.current, to: watchingStream.user_id, type: 'bye' }
-      });
-      await supabase.removeChannel(liveViewerChannelRef.current);
-      liveViewerChannelRef.current = null;
-    }
-    if (liveChatChannelRef.current) {
-      await supabase.removeChannel(liveChatChannelRef.current);
-      liveChatChannelRef.current = null;
-    }
+    watchRequest++;
+    stopRemovalWatch?.();
+    stopRemovalWatch = null;
+    const { liveViewerChannelRef, liveChatChannelRef, livePeerRef, setLiveRemoteStream, setWatchedStreamMuted, setWatchingStream } = getContext();
+    const signaling = viewerSignaling, room = liveViewerChannelRef.current, chat = liveChatChannelRef.current;
+    // Everything ends right here. The goodbyes below take a moment and must not touch a stream opened meanwhile.
+    viewerSignaling = null;
+    liveViewerChannelRef.current = null;
+    liveChatChannelRef.current = null;
     livePeerRef.current?.close();
     livePeerRef.current = null;
     setLiveRemoteStream(null);
     setWatchedStreamMuted(false);
     setWatchingStream(null);
+    await Promise.all([signaling?.close(), chat?.close(), room && supabase.removeChannel(room)]);
   }
 
-  async function sendLiveChat(channel: any, setMessages: AppBindings['setLiveChatMessages']) {
-    const { liveChatInput, session, setLiveChatInput, profileProgress, trackQuestProgress, setErrorBanner, truncateError } = getContext();
+  /** `chat` is what openLiveChat returned. The message shows up through the chat itself, once the server accepted it. */
+  async function sendLiveChat(chat: ReturnType<typeof openLiveChat> | null) {
+    const { liveChatInput, session, setLiveChatInput, trackQuestProgress, setErrorBanner, truncateError } = getContext();
     const text = liveChatInput.trim();
     const user = session?.user;
-    if (!user || !text || !channel) return;
+    if (!user || !text || !chat) return;
     setLiveChatInput('');
     try {
-      const username = await ensureUsername(user);
-      const payload = {
-        user_id: user.id,
-        username,
-        level: profileProgress.level,
-        name_color: profileProgress.nameColor,
-        name_glow: profileProgress.nameGlow,
-        name_font: profileProgress.nameFont,
-        name_aura_enabled: profileProgress.nameAuraEnabled,
-        name_aura_color: profileProgress.nameAuraColor,
-        active_badge: profileProgress.activeBadge,
-        chat_flair: profileProgress.chatFlair,
-        active_icon: profileProgress.activeIcon,
-        beta_tester: profileProgress.isBetaTester,
-        text,
-        timestamp: Date.now()
-      };
-      void channel.send({ type: 'broadcast', event: 'chat', payload });
-      setMessages(messages => [...messages.slice(-49), payload]);
+      await ensureUsername(user);
+      await chat.send(text);
       trackQuestProgress('chat_messages');
     } catch (err: any) {
-      setLiveChatInput(text);
+      // Unless the next message is being written already.
+      setLiveChatInput(current => current || text);
       setErrorBanner(`Message not sent: ${truncateError(err)}`);
     }
   }
@@ -924,137 +942,27 @@ export function createLiveStudioActions(getContext: () => LiveStudioBindings) {
     send: () => void,
     sizeClass: string,
     streamerId?: string,
-    streamerName?: string,
+    _streamerName?: string,
     hostChat = false
   ) {
     const { chatSoundMuted, setChatSoundMuted, chatSoundMutedRef, session, chatEmoteOpen, canUseAnimatedIcons, setLiveChatInput, setChatEmoteOpen, setShowProModal, liveChatInput, openSignIn } = getContext();
-    const fromStreamer = (message: any) =>
-      message.user_id === streamerId || (!!streamerName && message.username.toLowerCase() === streamerName.toLowerCase());
-  return (
-      <div className={`${sizeClass} bg-surface border border-line rounded-2xl flex flex-col`}>
-        <div className="p-4 border-b border-line flex items-start justify-between gap-3">
-          <div>
-            <h3 className="text-sm font-semibold">Live Chat</h3>
-            <p className="text-2xs text-dim">Everyone watching can read this</p>
-          </div>
-          {hostChat && (
-            <button
-              type="button"
-              onClick={() => {
-                const muted = !chatSoundMuted;
-                setChatSoundMuted(muted);
-                chatSoundMutedRef.current = muted;
-                localStorage.setItem('hd_chat_sound_muted', String(muted));
-              }}
-              className={`px-2 py-1 rounded-lg border text-2xs font-bold whitespace-nowrap ${chatSoundMuted ? 'border-amber-500/50 bg-amber-500/10 text-amber-300' : 'border-cyan-500/30 bg-cyan-500/10 text-cyan-300'}`}
-            >
-              {chatSoundMuted ? 'Unmute sound' : 'Mute sound'}
-            </button>
-          )}
-        </div>
-        {/* column-reverse keeps the newest message in view without scroll bookkeeping */}
-        <div className="flex-1 min-h-0 overflow-y-auto p-4 flex flex-col-reverse gap-3">
-          {messages.map((message, index) => (
-            <div key={`${message.timestamp}-${index}`} className="text-xs break-words">
-              <span
-                className="font-semibold"
-                style={{
-                  color: Number(message.level || 1) >= 3 && message.name_color ? message.name_color : '#67E8F9',
-                  textShadow: Number(message.level || 1) >= 5 && message.name_glow ? '0 0 8px currentColor' : undefined,
-                  fontFamily: Number(message.level || 1) >= 7
-                    ? message.name_font === 'Mono' ? 'JetBrains Mono, monospace'
-                      : message.name_font === 'Orbitron' ? 'Orbitron, sans-serif'
-                      : message.name_font === 'Serif' ? 'Georgia, serif'
-                      : 'Inter, sans-serif'
-                    : undefined,
-                  ...chatFlairStyle(message.chat_flair),
-                  ...(message.name_aura_enabled ? {
-                    color: message.name_aura_color || '#06B6D4',
-                    textShadow: `0 0 8px ${message.name_aura_color || '#06B6D4'}, 0 0 18px ${message.name_aura_color || '#06B6D4'}66`
-                  } : {})
-                }}
-              >
-                <UserAnimatedBadge icon={message.active_icon} size={14} className="mr-1" />
-                {message.username}
-              </span>
-              {message.active_badge && (
-                <span className="ml-1 text-2xs" title={String(message.active_badge)}>{message.active_badge}</span>
-              )}
-              {message.beta_tester && <BetaBadge className="ml-1 align-middle" />}
-              {Number(message.level || 1) > 1 && (
-                <span className="ml-1.5 px-1.5 py-px rounded bg-amber-500/15 text-2xs font-bold text-amber-300">LVL {message.level}</span>
-              )}
-              {Number(message.level || 1) >= 10 && (
-                <span className="ml-1 text-2xs" title="Crown flair">👑</span>
-              )}
-              {fromStreamer(message) && (
-                <span className="ml-1.5 px-1.5 py-px rounded bg-signal/15 text-2xs font-bold text-signal">(Streamer)</span>
-              )}
-              <p className="text-soft mt-0.5"><AnimatedChatText text={message.text} /></p>
-            </div>
-          )).reverse()}
-        </div>
-        <div className="p-3 border-t border-line flex gap-2">
-          {session?.user ? (
-            <div className="relative flex min-w-0 flex-1 gap-2">
-              {chatEmoteOpen && (
-                <div className="absolute bottom-full left-0 z-30 mb-2 w-64 rounded-2xl border border-line bg-sheet p-3 shadow-2xl">
-                  <p className="mb-2 text-2xs font-bold uppercase tracking-wider text-dim">Emotes</p>
-                  <div className="grid grid-cols-5 gap-1">
-                    {[...FREE_EMOTE_KEYS, ...(canUseAnimatedIcons ? PRO_EMOTE_KEYS : [])].map(key => (
-                      <button
-                        key={key}
-                        title={iconLabel(key)}
-                        onClick={() => {
-                          setLiveChatInput(value => `${value ? `${value} ` : ''}:${key}:`);
-                          setChatEmoteOpen(false);
-                        }}
-                        className="grid h-9 w-9 place-items-center rounded-lg border border-line bg-well transition-colors hover:border-soft"
-                      >
-                        <AnimatedIcon icon={key} size={17} />
-                      </button>
-                    ))}
-                  </div>
-                  {!canUseAnimatedIcons && PRO_EMOTE_KEYS.length > 0 && (
-                    <button
-                      onClick={() => { setChatEmoteOpen(false); setShowProModal(true); }}
-                      className="mt-2 w-full rounded-lg border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-2xs font-bold text-amber-300 hover:bg-amber-500/20"
-                    >
-                      Unlock PRO emotes
-                    </button>
-                  )}
-                </div>
-              )}
-              <button
-                onClick={() => setChatEmoteOpen(open => !open)}
-                aria-label="Insert an emote"
-                aria-expanded={chatEmoteOpen}
-                className={`grid h-[34px] w-[34px] flex-shrink-0 place-items-center rounded-lg border ${chatEmoteOpen ? 'border-ice bg-iris/30 text-white' : 'border-line bg-well text-soft hover:text-white'}`}
-              >
-                <Smile size={15} />
-              </button>
-              <input
-                value={liveChatInput}
-                onChange={e => setLiveChatInput(e.target.value)}
-                onKeyDown={e => { if (e.key === 'Enter') send(); }}
-                maxLength={240}
-                placeholder="Say something..."
-                className="min-w-0 flex-1 bg-well border border-line rounded-lg px-3 py-2 text-xs"
-              />
-              <button onClick={send} className="px-3 rounded-lg bg-ice text-ink"><Send size={15} aria-label="Send" /></button>
-            </div>
-          ) : (
-            <button onClick={openSignIn} className="w-full py-2 rounded-lg bg-signal hover:bg-signal/80 text-xs font-bold">
-              Sign in to comment in Live Chat
-            </button>
-          )}
-        </div>
-      </div>
+    return (
+      <LiveChat
+        {...{ messages, send, sizeClass, streamerId, hostChat, chatEmoteOpen, setChatEmoteOpen, liveChatInput, setLiveChatInput, canUseAnimatedIcons, setShowProModal, openSignIn }}
+        userId={session?.user?.id}
+        soundMuted={chatSoundMuted}
+        onToggleSound={() => {
+          const muted = !chatSoundMuted;
+          setChatSoundMuted(muted);
+          chatSoundMutedRef.current = muted;
+          localStorage.setItem('hd_chat_sound_muted', String(muted));
+        }}
+      />
     );
   }
 
   return {
-    loadActiveStreams, formatLiveElapsed, sendLiveSignal, extractWatchUrl,
+    loadActiveStreams, formatLiveElapsed, extractWatchUrl,
     playWatchUrlNow, addWatchQueueItem, advanceWatchQueue, emitWatchReaction,
     submitViewerWatchUrl, changeWatchSourceMode, broadcastPlayback, saveLiveClipSnapshot,
     syncLiveViewerCount, liveQualitySpec, applyLiveQuality, startLiveRecording,
