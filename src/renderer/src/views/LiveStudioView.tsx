@@ -71,7 +71,7 @@ export default function LiveStudioView({ ctx }: { ctx: any }) {
                       Watch
                     </button>
                     <button
-                      onClick={() => setLiveTab('broadcast')}
+                      onClick={() => { setLiveTab('broadcast'); setStreamMode('screen'); }}
                       disabled={isBroadcasting && streamMode === 'watch_together'}
                       title={isBroadcasting && streamMode === 'watch_together' ? 'End Watch Together before switching to Go Live' : undefined}
                       className={`px-5 py-1.5 rounded-lg text-sm font-medium ${liveTab === 'broadcast' && streamMode !== 'watch_together' ? 'bg-iris text-white' : 'text-soft'} ${isBroadcasting && streamMode === 'watch_together' ? 'opacity-40 cursor-not-allowed' : ''}`}
