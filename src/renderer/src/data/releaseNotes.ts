@@ -9,6 +9,20 @@ export type ReleaseNote = {
 
 export const releaseNotes: ReleaseNote[] = [
   {
+    version: 'v1.7.5',
+    date: 'December 2026',
+    title: 'Compact LIVE Studio and Audio Controls',
+    highlights: [
+      'LIVE Studio fits smaller windows more comfortably across landscape, vertical and side-by-side previews',
+      'Microphone and desktop meters now reflect channel gain, including when a channel is muted',
+      'Studio controls and panel spacing have been refined for quicker access during a broadcast'
+    ],
+    staffHighlights: [
+      'Added a Windows recording benchmark with repeatable capture, replay, frame-loss and audio-sync checks. Reports are saved locally and the benchmark is excluded from the installer',
+      'Added regression coverage for effective audio meter gain and compact Studio layouts at multiple window sizes'
+    ]
+  },
+  {
     version: 'v1.7.4',
     date: 'December 2026',
     title: 'LIVE Studio Control Room & Startup Updates',
