@@ -22,6 +22,8 @@ import { initDiscordRpc } from './discordRpc';
 import { registerLocalMediaScheme, handleLocalMedia } from './localMedia';
 import { getUpdateReleaseSummary, type UpdateReleaseSummary } from './updateReleaseNotes';
 import { canInstallUpdate } from './updateInstallPolicy';
+import { createStartupWindow } from './startupWindow';
+import { handOverToInstaller } from './updateHandover';
 
 registerLocalMediaScheme();
 
@@ -80,7 +82,7 @@ function saveAppSettings(settings: any) {
   fs.writeFileSync(APP_SETTINGS_FILE, JSON.stringify(settings, null, 2));
 }
 
-let splashWindow: BrowserWindow | null = null;
+let startupWindow: ReturnType<typeof createStartupWindow> | null = null;
 
 
 function applyClipsLocation(location?: string) {
@@ -152,14 +154,20 @@ let userSessionStarted = false;
 let rendererUpdateBusy = false;
 let startupCheckTimer: ReturnType<typeof setTimeout> | undefined;
 
+const CHECKING = 'Checking for updates…';
+
 function showMainWhenReady() {
   if (!mainReadyToShow || startupGate || startupDownloadActive || !mainWindow || mainWindow.isDestroyed() || isQuittingForUpdate) return;
   if (userSessionStarted) return;
   userSessionStarted = true;
   mainWindow.maximize();
   mainWindow.show();
-  splashWindow?.close();
-  splashWindow = null;
+}
+
+/** Opens the app without waiting for a download. The update then waits for "Restart to update". */
+function openWithoutWaiting() {
+  startupDownloadActive = false;
+  finishStartupCheck();
 }
 
 function finishStartupCheck() {
@@ -170,9 +178,7 @@ function finishStartupCheck() {
 
 const sendUpdateStatus = (status: UpdaterStatus) => {
   lastUpdateStatus = status;
-  if (splashWindow && !splashWindow.webContents.isLoading()) {
-    void splashWindow.webContents.executeJavaScript(`window.dispatchEvent(new CustomEvent('update-status', { detail: ${JSON.stringify(status)} }))`).catch(() => {});
-  }
+  if (status.message !== CHECKING) startupWindow?.send(status);
   mainWindow?.webContents.send('update:status', status);
 };
 
@@ -429,6 +435,8 @@ function prepareForQuit() {
 function restoreMainWindow() {
   try {
     if (!mainWindow || mainWindow.isDestroyed()) return;
+    // Showing it earlier would flash a window that is not drawn yet.
+    if (!userSessionStarted) return openWithoutWaiting();
     mainWindow.show();
     mainWindow.restore();
     mainWindow.focus();
@@ -471,27 +479,15 @@ function openExternalSafely(target: unknown) {
   } catch {}
 }
 
-function createSplash() {
-  const splash = new BrowserWindow({
-    width: 440,
-    height: 180,
-    frame: false,
-    alwaysOnTop: true,
-    resizable: false,
-    skipTaskbar: true,
-    backgroundColor: '#040A26',
-    webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true }
+function openStartupWindow(updated = false) {
+  startupWindow = createStartupWindow({
+    file: path.join(app.getAppPath(), 'src/main/splash.html'), updated
   });
-  splash.webContents.on('did-finish-load', () => {
-    if (lastUpdateStatus.state !== 'idle') sendUpdateStatus(lastUpdateStatus);
-  });
-  splash.on('closed', () => { if (splashWindow === splash) splashWindow = null; });
-  splash.loadFile(path.join(app.getAppPath(), 'src/main/splash.html')).catch(() => splash.destroy());
-  splashWindow = splash;
+  return startupWindow;
 }
 
 function createWindow() {
-  createSplash();
+  openStartupWindow(process.argv.includes('--updated'));
   const { width: screenW, height: screenH } = screen.getPrimaryDisplay().workAreaSize;
   mainWindow = new BrowserWindow({
     x: 0,
@@ -518,8 +514,9 @@ function createWindow() {
   mainWindow.setMenuBarVisibility(false);
   mainWindow.on('show', () => {
     userSessionStarted = true;
-    splashWindow?.close();
-    splashWindow = null;
+    if (isQuittingForUpdate) return;
+    startupWindow?.close();
+    startupWindow = null;
   });
   Menu.setApplicationMenu(null);
   mainWindow.once('ready-to-show', () => {
@@ -689,11 +686,7 @@ function createWindow() {
 
   const startPrimaryInstance = () => {
     app.on('second-instance', (_event, commandLine) => {
-      if (mainWindow) {
-        if (mainWindow.isMinimized()) mainWindow.restore();
-        mainWindow.show();
-        mainWindow.focus();
-      }
+      restoreMainWindow();
       const url = commandLine.find(arg => arg.startsWith('hypedrop://'));
       if (url) {
         mainWindow?.webContents.send('auth:callback', url);
@@ -774,7 +767,7 @@ function createWindow() {
   // Electron Updater must never install as a side effect of an unrelated quit.
   autoUpdater.autoInstallOnAppQuit = false;
 
-  // Silent NSIS install: no progress window, and Windows relaunches HypeDrop Studio when done.
+  // The installer shows its own window in the place of the startup window and opens the new version itself.
   const installUpdate = (automatic = false) => {
     if (!canInstallUpdate({
       automatic, userSessionStarted, recording: isRecording, live: isLive,
@@ -783,16 +776,35 @@ function createWindow() {
       packaged: app.isPackaged
     })) return;
     isQuittingForUpdate = true;
-    prepareForQuit();
+    void replaceApp();
+  };
+
+  const replaceApp = async () => {
+    const cover = startupWindow ?? openStartupWindow();
+    await cover.show({ state: 'installing' });
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.hide();
+    // The new version must be able to start as soon as the installer opens it.
     app.releaseSingleInstanceLock();
-    // The installer starts the new version itself. Starting the app here as well would open the old one
-    // while its files are being replaced.
-    autoUpdater.quitAndInstall(true, true);
-    setTimeout(() => app.exit(0), 3000);
+    const updater = autoUpdater as unknown as { installerPath: string | null; install(isSilent: boolean, isForceRunAfter: boolean): boolean };
+    const result = !updater.installerPath ? 'failed' as const : await handOverToInstaller({
+      installerPath: updater.installerPath,
+      startInstaller: () => updater.install(false, true),
+      failed: () => lastUpdateStatus.state === 'error'
+    });
+    if (result !== 'failed') {
+      prepareForQuit();
+      return app.exit(0);
+    }
+    // The current version is untouched, so carry on with it.
+    isQuittingForUpdate = false;
+    app.requestSingleInstanceLock();
+    if (lastUpdateStatus.state !== 'error') sendUpdateStatus({ state: 'error', message: 'The installer could not be started' });
+    if (userSessionStarted) restoreMainWindow();
+    else openWithoutWaiting();
   };
 
   autoUpdater.on('checking-for-update', () => {
-    sendUpdateStatus({ state: 'idle', message: 'Checking for updates…' });
+    sendUpdateStatus({ state: 'idle', message: CHECKING });
   });
 
   autoUpdater.on('update-available', (info) => {
@@ -801,10 +813,6 @@ function createWindow() {
     startupCheckRequested = false;
     if (downloadAtStartup && !mainWindow?.isVisible() && !isRecording && !isLive && !hasActiveLiveFfmpeg()) {
       startupDownloadActive = true;
-      if (splashWindow && !splashWindow.isDestroyed()) {
-        splashWindow.setSize(640, 420);
-        splashWindow.center();
-      }
     }
     sendUpdateStatus({ state: 'available', version: info.version, notes });
     if (downloadAtStartup) {
