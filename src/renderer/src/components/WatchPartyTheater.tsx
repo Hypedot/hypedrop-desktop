@@ -84,8 +84,13 @@ export default function WatchPartyTheater(props: Props) {
       <aside className="space-y-3">
         <div className="rounded-2xl border border-line bg-panel p-4">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold">Up Next</h3>
-            {props.isHost && <button onClick={() => props.onAllowViewerLinks(!props.allowViewerLinks)} className={`rounded-full px-2 py-1 text-2xs font-bold ${props.allowViewerLinks ? 'bg-emerald-500/15 text-emerald-300' : 'bg-raised text-dim'}`}>Allow viewers: {props.allowViewerLinks ? 'ON' : 'OFF'}</button>}
+            <h3 className="text-sm font-bold">Shared Video Queue</h3>
+            <span className="flex items-center gap-2">
+              {props.isHost && props.queue.length > 1 && (
+                <button onClick={props.onAdvance} className="rounded-full bg-raised px-2 py-1 text-2xs font-bold text-soft hover:text-chalk">Next</button>
+              )}
+              {props.isHost && <button onClick={() => props.onAllowViewerLinks(!props.allowViewerLinks)} className={`rounded-full px-2 py-1 text-2xs font-bold ${props.allowViewerLinks ? 'bg-emerald-500/15 text-emerald-300' : 'bg-raised text-dim'}`}>Allow viewers: {props.allowViewerLinks ? 'ON' : 'OFF'}</button>}
+            </span>
           </div>
           <div className="mt-3 max-h-40 space-y-2 overflow-y-auto">
             {props.queue.map((url, index) => <button key={`${url}-${index}`} onClick={() => props.onPlayNow(url)} className="block w-full truncate rounded-lg bg-well p-2 text-left text-2xs text-soft hover:text-cyan-300">{index + 1}. {url}</button>)}

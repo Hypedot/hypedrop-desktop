@@ -31,12 +31,14 @@ export default function LiveSetup({ ctx, watchLink, wide }: { ctx: any; watchLin
         Game
         <input value={liveGame} maxLength={60} onChange={event => setLiveGame(event.target.value)} className={field} />
       </label>
-      <label className="block text-sm font-medium">
-        Source
-        <select value={selectedSource?.id || ''} onMouseDown={() => void refreshCaptureSources()} onChange={event => chooseSource(event.target.value)} className={field}>
-          {sources.map((source: any) => <option key={source.id} value={source.id}>{source.name}</option>)}
-        </select>
-      </label>
+      {streamMode !== 'watch_together' && (
+        <label className="block text-sm font-medium">
+          Source
+          <select value={selectedSource?.id || ''} onMouseDown={() => void refreshCaptureSources()} onChange={event => chooseSource(event.target.value)} className={field}>
+            {sources.map((source: any) => <option key={source.id} value={source.id}>{source.name}</option>)}
+          </select>
+        </label>
+      )}
       <div>
         <p className="mb-2 text-sm font-medium">Type</p>
         <Segmented label="Stream type" options={MODES} value={streamMode} onChange={setStreamMode} isPro={isPro} />

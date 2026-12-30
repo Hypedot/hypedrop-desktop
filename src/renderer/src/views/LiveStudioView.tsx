@@ -3,7 +3,7 @@ import { PreLiveLawsModal } from '../components/StudioModals';
 import BroadcastDock from '../components/BroadcastDock';
 import LiveDirectory from '../components/LiveDirectory';
 import LiveSetup from '../components/LiveSetup';
-import WatchPartyTheater from '../components/WatchPartyTheater';
+import WatchTogetherStudio from '../components/WatchTogetherStudio';
 import FullscreenButton from '../components/FullscreenButton';
 import VolumeControl from '../components/VolumeControl';
 import FollowControl from '../components/FollowControl';
@@ -16,11 +16,13 @@ export default function LiveStudioView({ ctx }: { ctx: any }) {
   const [showSetup, setShowSetup] = useState(false);
   const {
     chooseSource, micAvailable, hotkeys, streamMuted, micMuted, toggleStreamMute, toggleMicMute, saveLiveClipSnapshot, setActiveView, audioLevels, setLiveLevel, liveElapsed, setErrorBanner,
-    activeView, watchingStream, activeLiveStreams, liveTab, setLiveTab, isBroadcasting, streamMode, setStreamMode, startBroadcast, endBroadcast, isStartingStream, session, liveTitle, setLiveTitle, selectedSource, setSelectedSource, selectedSourceRef, refreshCaptureSources, sources, hotSwapCaptureSource, liveGame, setLiveGame, livePrivacy, setLivePrivacy, livePassword, setLivePassword, streamQuality, setStreamQuality, liveUsername, setSuccessBanner, showLawsModal, setShowLawsModal, showChecklist, setShowChecklist, livePreviewRef, watchUrlInput, setWatchUrlInput, watchQueue, playWatchUrlNow, addWatchQueueItem, advanceWatchQueue, watchSourceMode, changeWatchSourceMode, allowViewerLinks, setAllowViewerLinks, broadcastPlayback, emitWatchReaction, renderLiveChat, hostChatMessages, liveHostChatChannelRef, setHostChatMessages, sendLiveChat, liveWatchVideoRef, watchedStreamMuted, toggleWatchedStreamMute, watchedStreamVolume, changewatchedStreamVolume, leaveWatchingStream, liveChatMessages, liveViewerChannelRef, setLiveChatMessages, follow, openSignIn, openCreatorProfile, joinWatchingStream, unlockedPrivateStream, privateWatchPassword, setPrivateWatchPassword, privateWatchError, unlockPrivateStream, errorBanner, successBanner, broadcastHealth, supabase, isGuest, stopWatching, livePeerRef, liveChatChannelRef, setWatchReaction, watchReaction, submitViewerWatchUrl, watchStream, creatorProfile, setPendingPrivateStream, pendingPrivateStream, postStreamRecording, formatLiveElapsed, isPro, isModerator, formData, setSettingsTab, nameAuraStyle, profileProgress, proPassTimeLeft, profileTab, setProfileTab, profileAccent, setProfileAccent, detectedGame, featuredGame, setFeaturedGame, featuredGames, libraryData, totalCaptureSeconds, setLibrarySearch
+    activeView, watchingStream, activeLiveStreams, liveTab, setLiveTab, isBroadcasting, isRecording, streamMode, setStreamMode, startBroadcast, endBroadcast, isStartingStream, session, liveTitle, setLiveTitle, selectedSource, setSelectedSource, selectedSourceRef, refreshCaptureSources, sources, hotSwapCaptureSource, liveGame, setLiveGame, livePrivacy, setLivePrivacy, livePassword, setLivePassword, streamQuality, setStreamQuality, liveUsername, setSuccessBanner, showLawsModal, setShowLawsModal, showChecklist, setShowChecklist, livePreviewRef, watchUrlInput, setWatchUrlInput, watchQueue, playWatchUrlNow, addWatchQueueItem, advanceWatchQueue, watchSourceMode, changeWatchSourceMode, allowViewerLinks, setAllowViewerLinks, broadcastPlayback, emitWatchReaction, renderLiveChat, hostChatMessages, liveHostChatChannelRef, setHostChatMessages, sendLiveChat, liveWatchVideoRef, watchedStreamMuted, toggleWatchedStreamMute, watchedStreamVolume, changewatchedStreamVolume, leaveWatchingStream, liveChatMessages, liveViewerChannelRef, setLiveChatMessages, follow, openSignIn, openCreatorProfile, joinWatchingStream, unlockedPrivateStream, privateWatchPassword, setPrivateWatchPassword, privateWatchError, unlockPrivateStream, errorBanner, successBanner, broadcastHealth, supabase, isGuest, stopWatching, livePeerRef, liveChatChannelRef, setWatchReaction, watchReaction, submitViewerWatchUrl, watchStream, creatorProfile, setPendingPrivateStream, pendingPrivateStream, postStreamRecording, formatLiveElapsed, isPro, isModerator, formData, setSettingsTab, nameAuraStyle, profileProgress, proPassTimeLeft, profileTab, setProfileTab, profileAccent, setProfileAccent, detectedGame, featuredGame, setFeaturedGame, featuredGames, libraryData, totalCaptureSeconds, setLibrarySearch
   } = ctx;
 
   const watchLink = `https://hyped-rob-run-tracker.pages.dev/live/?user=${encodeURIComponent(liveUsername || '')}`;
   const workspace = activeView === 'live' && liveTab === 'broadcast' && streamMode !== 'watch_together';
+  const goLiveDisabled = isBroadcasting && streamMode === 'watch_together';
+  const watchTogetherDisabled = isBroadcasting || isRecording;
   const audioMeters = useStudioAudioMeters(workspace && !isStartingStream, isBroadcasting, selectedSource?.id,
     ctx.audioSettings, ctx.systemAudioEnabled, ctx.liveMixerRef);
   useEffect(() => { if (isBroadcasting || !workspace) setShowSetup(false); }, [isBroadcasting, workspace]);
@@ -71,18 +73,18 @@ export default function LiveStudioView({ ctx }: { ctx: any }) {
                       Watch
                     </button>
                     <button
-                      onClick={() => { setLiveTab('broadcast'); setStreamMode('screen'); }}
-                      disabled={isBroadcasting && streamMode === 'watch_together'}
-                      title={isBroadcasting && streamMode === 'watch_together' ? 'End Watch Together before switching to Go Live' : undefined}
-                      className={`px-5 py-1.5 rounded-lg text-sm font-medium ${liveTab === 'broadcast' && streamMode !== 'watch_together' ? 'bg-iris text-white' : 'text-soft'} ${isBroadcasting && streamMode === 'watch_together' ? 'opacity-40 cursor-not-allowed' : ''}`}
+                      onClick={() => { setLiveTab('broadcast'); setStreamMode('stream'); }}
+                      disabled={goLiveDisabled}
+                      title={goLiveDisabled ? 'End Watch Together before switching to Go Live' : undefined}
+                      className={`px-5 py-1.5 rounded-lg text-sm font-medium outline-none ${liveTab === 'broadcast' && streamMode !== 'watch_together' ? 'bg-iris text-white' : 'text-soft'} ${goLiveDisabled ? 'opacity-40 cursor-not-allowed' : ''}`}
                     >
                       Go live
                     </button>
                     <button
                       onClick={() => { setLiveTab('broadcast'); setStreamMode('watch_together'); }}
-                      disabled={isBroadcasting}
-                      title={isBroadcasting ? 'Stop streaming or recording before switching to Watch Together' : undefined}
-                      className={`px-5 py-1.5 rounded-lg text-sm font-medium ${liveTab === 'broadcast' && streamMode === 'watch_together' ? 'bg-iris text-white' : 'text-soft'} ${isBroadcasting ? 'opacity-40 cursor-not-allowed' : ''}`}
+                      disabled={watchTogetherDisabled}
+                      title={watchTogetherDisabled ? 'Stop streaming or recording before switching to Watch Together' : undefined}
+                      className={`px-5 py-1.5 rounded-lg text-sm font-medium outline-none ${liveTab === 'broadcast' && streamMode === 'watch_together' ? 'bg-iris text-white' : 'text-soft'} ${watchTogetherDisabled ? 'opacity-40 cursor-not-allowed' : ''}`}
                     >
                       Watch Together
                     </button>
@@ -105,35 +107,14 @@ export default function LiveStudioView({ ctx }: { ctx: any }) {
 
               {liveTab === 'broadcast' ? (
                 <div className={workspace ? 'flex min-h-0 flex-1 flex-col gap-2' : 'space-y-6 pb-24'}>
-                  {!isBroadcasting && streamMode === 'watch_together' && <LiveSetup ctx={ctx} watchLink={watchLink} wide />}
-                  <div className={workspace ? 'flex min-h-0 flex-1 flex-col' : undefined}>
-                    {streamMode === 'watch_together' ? (
-                      <WatchPartyTheater
-                        queue={watchQueue}
-                        currentUrl={watchQueue[0] || ''}
-                        sourceMode={watchSourceMode}
-                        isHost={true}
-                        allowViewerLinks={allowViewerLinks}
-                        screenPreview={livePreviewRef}
-                        inputUrl={watchUrlInput}
-                        onInputUrl={setWatchUrlInput}
-                        onPlayNow={playWatchUrlNow}
-                        onAdd={addWatchQueueItem}
-                        onAdvance={advanceWatchQueue}
-                        onSourceMode={changeWatchSourceMode}
-                        onPlayback={(action, currentTime, playbackRate) => broadcastPlayback(action, watchQueue[0] || '', currentTime, playbackRate)}
-                        onReaction={emitWatchReaction}
-                        onAllowViewerLinks={value => {
-                          setAllowViewerLinks(value);
-                          if (isBroadcasting) void supabase.from('live_streams').update({ allow_viewer_links: value }).eq('user_id', session?.user?.id);
-                        }}
-                        chat={isBroadcasting ? renderLiveChat(hostChatMessages, () => sendLiveChat(liveHostChatChannelRef.current), 'h-[360px]', session?.user?.id, liveUsername, true) : <div />}
-                      />
-                    ) : (
+                  {streamMode === 'watch_together' ? (
+                    <WatchTogetherStudio ctx={ctx} watchLink={watchLink} />
+                  ) : (
+                    <div className={workspace ? 'flex min-h-0 flex-1 flex-col' : undefined}>
                       <StudioControlRoom ctx={ctx} meters={audioMeters.levels}
                         audioTesting={audioMeters.testing} audioError={audioMeters.error} onTestAudio={audioMeters.toggleTest} />
-                    )}
-                  </div>
+                    </div>
+                  )}
 
                   {(
                     <div className={workspace ? 'relative z-40 shrink-0' : 'sticky bottom-3 z-40 mt-4'}>

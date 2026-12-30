@@ -994,7 +994,7 @@ export default function App() {
               audioLevels: audioSettings.levels, setLiveLevel,
               liveQualitySpec, audioSettings, setAudioSettings, liveMixerRef, liveCompositorRef, setErrorBanner, systemAudioEnabled,
               activeView, watchingStream, activeLiveStreams, liveTab, setLiveTab,
-              isBroadcasting, streamMode, setStreamMode, startBroadcast, endBroadcast,
+              isBroadcasting, isRecording, streamMode, setStreamMode, startBroadcast, endBroadcast,
               isStartingStream, session, liveTitle, setLiveTitle, selectedSource,
               setSelectedSource, selectedSourceRef, refreshCaptureSources, sources,
               hotSwapCaptureSource, liveGame, setLiveGame, livePrivacy, setLivePrivacy,
