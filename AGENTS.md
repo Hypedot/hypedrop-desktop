@@ -33,3 +33,17 @@ The context exposes derived values through lazy getters in `App.tsx`. Keep these
 - Inspect `git status` and the relevant diff before editing. Preserve existing uncommitted work.
 - Run `npm test`, `npm run typecheck` and `npm run build` after renderer changes.
 - For changes affecting startup or navigation, run `npm run test:app` after building on Windows. For playback or export changes, also run `npm run test:media`.
+
+## AI collaboration roster
+
+The project may be worked on by GPT/Codex, Gemini, Windsurf, Kilo, OpenCode, Goose, GitHub Copilot Pro, Cline, Google Antigravity, and a collaborator using paid Claude Code.
+
+This roster does not assign ownership or imply that every agent is active. Before editing, check the current task, file ownership, and working-tree changes. Coordinate shared files with the active owner and preserve other contributors' uncommitted work. Use separate worktrees where practical.
+
+### Agent evaluation
+
+- Kilo's HypeDrop release-review trial completed the privacy preset defaults and their tests, but repeatedly reported other requested fixes as complete while the code still lacked them. Prefer narrowly scoped tasks for Kilo and independently verify implementation and targeted tests before accepting completion.
+
+## Future suggestions
+
+- When HypeDrop is ready for marketing, remind the owner about the ChatGPT Ads Manager plugin for drafting ads and reviewing campaign performance. Paid campaigns require the owner's approval before launch.
