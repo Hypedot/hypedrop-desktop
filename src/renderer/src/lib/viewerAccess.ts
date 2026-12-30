@@ -17,16 +17,17 @@ export function watchForRemoval(db: any, streamerId: string, userId: string, onR
     done = true;
     onRemoved();
   };
-  // A deletion during a lost connection is never delivered, so look at the table whenever the connection is (back) up.
-  const check = async () => {
+  // Looks at the table instead of trusting the event alone: the viewer may have joined again already. Also needed
+  // whenever the connection is (back) up, because a deletion during a lost connection is never delivered.
+  const check = async (deleted = false) => {
     const { data, error } = await db.from('live_viewer_sessions').select('user_id')
       .eq('streamer_id', streamerId).eq('user_id', userId).maybeSingle();
-    if (!error && !data) removed();
+    if (error ? deleted : !data) removed();
   };
   const channel = db.channel(`viewer-session-${streamerId}-${userId}`)
     .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'live_viewer_sessions', filter: `user_id=eq.${userId}` }, ({ old }: any) => {
       // The same account may have a session with another streamer.
-      if (old?.streamer_id === streamerId && old?.user_id === userId) removed();
+      if (old?.streamer_id === streamerId && old?.user_id === userId) void check(true);
     })
     // Database changes only start to arrive after this message, a little later than SUBSCRIBED.
     .on('system', {}, (message: any) => {
@@ -37,4 +38,10 @@ export function watchForRemoval(db: any, streamerId: string, userId: string, onR
     done = true;
     void db.removeChannel(channel);
   };
+}
+
+/** What to tell a viewer whose session is gone. It also ends when the stream itself does. */
+export async function removalReason(db: any, streamerId: string) {
+  const { data } = await db.rpc('live_stream_stats', { p_streamer_id: streamerId });
+  return data?.is_live === false ? 'This stream has ended.' : 'You were removed from this stream.';
 }

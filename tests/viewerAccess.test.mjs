@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { joinStream, watchForRemoval } from '../src/renderer/src/lib/viewerAccess.ts';
+import { joinStream, removalReason, watchForRemoval } from '../src/renderer/src/lib/viewerAccess.ts';
 
 const settle = () => new Promise(resolve => setTimeout(resolve, 5));
 
@@ -33,9 +33,15 @@ test('a deleted session removes the viewer once, and only from that stream', asy
   db.remove({ streamer_id: 'other', user_id: 'me' });
   db.remove({ streamer_id: 'streamer', user_id: 'someone' });
   db.remove({});
+  await settle();
   assert.equal(removed, 0);
   db.remove({ streamer_id: 'streamer', user_id: 'me' });
+  await settle();
+  assert.equal(removed, 0, 'the viewer has joined again already');
+  db.row = null;
   db.remove({ streamer_id: 'streamer', user_id: 'me' });
+  db.remove({ streamer_id: 'streamer', user_id: 'me' });
+  await settle();
   assert.equal(removed, 1);
 });
 
@@ -58,6 +64,14 @@ test('nothing happens after leaving the stream', async () => {
   db.row = null; db.connected();
   stop(); await settle();
   db.remove({ streamer_id: 'streamer', user_id: 'me' });
+  await settle();
   assert.equal(removed, 0);
   assert.equal(db.removedChannels, 1);
+});
+
+test('the end of a stream is not called a removal', async () => {
+  const say = is_live => removalReason({ rpc: async () => ({ data: is_live === undefined ? null : { is_live } }) }, 'streamer');
+  assert.match(await say(false), /ended/);
+  assert.match(await say(true), /removed/);
+  assert.match(await say(), /removed/);
 });

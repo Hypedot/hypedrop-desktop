@@ -208,7 +208,7 @@ export default function App() {
   const {
     setAutoClipsEnabled, setAutoClipsSensitivity, checkModerator, handleSignOut,
     refreshLibrary, refreshDiskSpace, formatBytes, loadActiveStreams,
-    formatLiveElapsed, sendLiveSignal, hotSwapCaptureSource, extractWatchUrl,
+    formatLiveElapsed, hotSwapCaptureSource, extractWatchUrl,
     playWatchUrlNow, addWatchQueueItem, advanceWatchQueue, emitWatchReaction,
     submitViewerWatchUrl, changeWatchSourceMode, broadcastPlayback, saveLiveClipSnapshot,
     syncLiveViewerCount, liveQualitySpec, applyLiveQuality, startLiveRecording,

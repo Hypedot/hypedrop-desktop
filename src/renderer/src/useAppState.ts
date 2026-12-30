@@ -365,7 +365,6 @@ export interface AppActions {
   formatBytes(bytes: number): string;
   loadActiveStreams(): Promise<void>;
   formatLiveElapsed(seconds: number): string;
-  sendLiveSignal(channel: any, payload: any): void;
   hotSwapCaptureSource(source: any): Promise<void>;
   extractWatchUrl(input: string): string;
   playWatchUrlNow(value?: string): void;

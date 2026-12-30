@@ -16,7 +16,8 @@ import { getActiveScene, getStudioLayoutSnapshot, verticalComposition } from "./
 import { persistAudioSettings } from "./lib/recordingSettings";
 import { supabase } from "./lib/supabase";
 import { ensureUsername } from "./lib/username";
-import { joinStream, watchForRemoval } from './lib/viewerAccess';
+import { liveRoom, openHostSignaling, openViewerSignaling, type Signal } from './lib/liveSignaling';
+import { joinStream, removalReason, watchForRemoval } from './lib/viewerAccess';
 import type { AppBindings } from './useAppState';
 import { playChatChime } from "./utils/sound";
 
@@ -66,6 +67,8 @@ export const RTC_CONFIG: RTCConfiguration = {
 /** Goes up with every stream opened or closed, so a slow join cannot open a stream the viewer already left. */
 let watchRequest = 0;
 let stopRemovalWatch: (() => void) | null = null;
+let hostSignaling: ReturnType<typeof openHostSignaling> | null = null;
+let viewerSignaling: ReturnType<typeof openViewerSignaling> | null = null;
 
 /** LiveStudio actions. Dependencies are listed in the binding type below. */
 export function createLiveStudioActions(getContext: () => LiveStudioBindings) {
@@ -101,10 +104,6 @@ export function createLiveStudioActions(getContext: () => LiveStudioBindings) {
     const minutes = Math.floor((seconds % 3600) / 60).toString().padStart(2, '0');
     const secs = (seconds % 60).toString().padStart(2, '0');
     return `${hours}:${minutes}:${secs}`;
-  }
-
-  function sendLiveSignal(channel: any, payload: any) {
-    void channel.send({ type: 'broadcast', event: 'signal', payload });
   }
 
   function extractWatchUrl(input: string) {
@@ -154,14 +153,10 @@ export function createLiveStudioActions(getContext: () => LiveStudioBindings) {
   }
 
   function submitViewerWatchUrl(url: string) {
-    const { watchingStream, liveViewerChannelRef, setWatchUrlInput } = getContext();
+    const { watchingStream, setWatchUrlInput } = getContext();
     const clean = extractWatchUrl(url);
     if (!clean || watchingStream?.allow_viewer_links === false) return;
-    void liveViewerChannelRef.current?.send({
-      type: 'broadcast',
-      event: 'watch-queue-add',
-      payload: { url: clean }
-    });
+    viewerSignaling?.send({ type: 'watch-queue-add', url: clean });
     setWatchUrlInput('');
   }
 
@@ -503,92 +498,101 @@ export function createLiveStudioActions(getContext: () => LiveStudioBindings) {
       void awardXp(150);
       if (streamMode === 'watch_together') trackQuestProgress('watch_party_joined');
 
-      const roomChannel = supabase
-        .channel(`live-room-${session.user.id}`)
-        .on('broadcast', { event: 'signal' }, async ({ payload }: any) => {
-          if (!payload || payload.to !== session.user.id || !liveStreamRef.current) return;
-          let peer = livePeersRef.current.get(payload.from);
-          if (payload.type === 'bye') {
-            peer?.close();
-            livePeersRef.current.delete(payload.from);
-            liveViewersWatchedRef.current.add(payload.from);
-            void syncLiveViewerCount();
-            return;
-          }
-          // Late candidates from a viewer who already left must not open an empty connection.
-          if (!peer && payload.type !== 'offer') return;
-          // A new offer means the viewer rejoined with a fresh connection, so the old peer is dead.
-          if (!peer || payload.type === 'offer') {
-            peer?.close();
-            peer = new RTCPeerConnection(RTC_CONFIG);
-            const viewerPeer = peer;
-            viewerPeer.oniceconnectionstatechange = () => {
-              healthCheckRef.current?.();
-              if (viewerPeer.iceConnectionState === 'disconnected') void syncLiveViewerCount();
-              if (viewerPeer.iceConnectionState !== 'failed') return;
-              // Report the failure for a while, then forget the connection; it cannot recover.
-              window.setTimeout(() => {
-                if (livePeersRef.current.get(payload.from) !== viewerPeer) return;
-                viewerPeer.close();
-                livePeersRef.current.delete(payload.from);
-                liveViewersWatchedRef.current.add(payload.from);
-                void syncLiveViewerCount();
-              }, 10000);
-            };
-            liveStreamRef.current.getTracks().forEach(track => peer?.addTrack(track, liveStreamRef.current!));
-            const qualitySpec = liveQualitySpec(streamQuality);
-            peer?.getSenders().forEach(sender => {
-              if (sender.track?.kind !== 'video') return;
-              const parameters = sender.getParameters();
-              parameters.encodings = parameters.encodings?.length
-                ? parameters.encodings.map(enc => ({ ...enc, maxBitrate: qualitySpec.maxBitrate }))
-                : [{ maxBitrate: qualitySpec.maxBitrate }];
-              void sender.setParameters(parameters).catch(() => {});
-            });
-            peer.onicecandidate = event => {
-              if (event.candidate) sendLiveSignal(roomChannel, {
-                from: session.user.id,
-                to: payload.from,
-                type: 'ice',
-                data: event.candidate
-              });
-            };
-            livePeersRef.current.set(payload.from, peer);
-            liveViewersWatchedRef.current.add(payload.from);
-            void syncLiveViewerCount();
-          }
-          if (payload.type === 'offer') {
-            await peer.setRemoteDescription(new RTCSessionDescription(payload.data));
-            const answer = await peer.createAnswer();
-            await peer.setLocalDescription(answer);
-            sendLiveSignal(roomChannel, {
-              from: session.user.id,
-              to: payload.from,
-              type: 'answer',
-              data: answer,
-              streamMuted: streamMutedRef.current
-            });
-          } else if (payload.type === 'ice') {
-            await peer.addIceCandidate(new RTCIceCandidate(payload.data));
-          }
-        })
-        .on('broadcast', { event: 'watch-queue-add' }, ({ payload }: any) => {
-          if (!allowViewerLinks || typeof payload?.url !== 'string') return;
-          const url = extractWatchUrl(payload.url);
-          if (!url) return;
-          setWatchQueue(queue => {
-            const next = Array.from(new Set([...queue, url]));
-            void supabase.from('live_streams').update({ watch_queue: next }).eq('user_id', session.user.id);
-            void roomChannel.send({ type: 'broadcast', event: 'watch-queue', payload: { queue: next } });
-            return next;
+      await hostSignaling?.close();
+      const connections = new Map<string, string>();
+      const addSuggestedLink = (link: unknown) => {
+        if (!allowViewerLinks || typeof link !== 'string') return;
+        const url = extractWatchUrl(link);
+        if (!url) return;
+        setWatchQueue(queue => {
+          const next = Array.from(new Set([...queue, url]));
+          void supabase.from('live_streams').update({ watch_queue: next }).eq('user_id', session.user.id);
+          void roomChannel.send({ type: 'broadcast', event: 'watch-queue', payload: { queue: next } });
+          return next;
+        });
+      };
+      const answerViewer = async (from: string, signal: Signal) => {
+        if (!liveStreamRef.current) return;
+        if (signal.type === 'watch-queue-add') return addSuggestedLink(signal.url);
+        let peer = livePeersRef.current.get(from);
+        if (signal.type === 'bye') {
+          peer?.close();
+          livePeersRef.current.delete(from);
+          liveViewersWatchedRef.current.add(from);
+          void syncLiveViewerCount();
+          return;
+        }
+        // Viewers repeat an offer until they hear back. Answering it twice would break the connection.
+        if (signal.type === 'offer' && peer && connections.get(from) === signal.connection) return;
+        // Late candidates from a viewer who already left must not open an empty connection.
+        if (!peer && signal.type !== 'offer') return;
+        // A new offer means the viewer rejoined with a fresh connection, so the old peer is dead.
+        if (!peer || signal.type === 'offer') {
+          peer?.close();
+          peer = new RTCPeerConnection(RTC_CONFIG);
+          const viewerPeer = peer;
+          viewerPeer.oniceconnectionstatechange = () => {
+            healthCheckRef.current?.();
+            if (viewerPeer.iceConnectionState === 'disconnected') void syncLiveViewerCount();
+            if (viewerPeer.iceConnectionState !== 'failed') return;
+            // Report the failure for a while, then forget the connection; it cannot recover.
+            window.setTimeout(() => {
+              if (livePeersRef.current.get(from) !== viewerPeer) return;
+              viewerPeer.close();
+              livePeersRef.current.delete(from);
+              liveViewersWatchedRef.current.add(from);
+              void syncLiveViewerCount();
+            }, 10000);
+          };
+          liveStreamRef.current.getTracks().forEach(track => peer?.addTrack(track, liveStreamRef.current!));
+          const qualitySpec = liveQualitySpec(streamQuality);
+          peer?.getSenders().forEach(sender => {
+            if (sender.track?.kind !== 'video') return;
+            const parameters = sender.getParameters();
+            parameters.encodings = parameters.encodings?.length
+              ? parameters.encodings.map(enc => ({ ...enc, maxBitrate: qualitySpec.maxBitrate }))
+              : [{ maxBitrate: qualitySpec.maxBitrate }];
+            void sender.setParameters(parameters).catch(() => {});
           });
-        })
-        .on('broadcast', { event: 'watch-reaction' }, ({ payload }: any) => {
-          if (!payload?.emoji) return;
-          setWatchReaction(payload.emoji);
-          window.setTimeout(() => setWatchReaction(current => current === payload.emoji ? null : current), 1800);
-        })
-        .subscribe();
+          peer.onicecandidate = event => {
+            if (event.candidate) signaling.send(from, { type: 'ice', connection: signal.connection, data: event.candidate.toJSON() });
+          };
+          livePeersRef.current.set(from, peer);
+          connections.set(from, signal.connection);
+          liveViewersWatchedRef.current.add(from);
+          void syncLiveViewerCount();
+        }
+        if (signal.type === 'offer') {
+          await peer.setRemoteDescription(new RTCSessionDescription(signal.data));
+          const answer = await peer.createAnswer();
+          await peer.setLocalDescription(answer);
+          signaling.send(from, {
+            type: 'answer',
+            connection: signal.connection,
+            data: { type: answer.type, sdp: answer.sdp },
+            streamMuted: streamMutedRef.current
+          });
+        } else if (signal.type === 'ice') {
+          await peer.addIceCandidate(new RTCIceCandidate(signal.data));
+        }
+      };
+      const signaling = openHostSignaling(supabase, session.user.id, {
+        onSignal: answerViewer,
+        onEnded: isEnded => {
+          let changed = false;
+          livePeersRef.current.forEach((peer, from) => {
+            if (!isEnded(from)) return;
+            peer.close();
+            livePeersRef.current.delete(from);
+            changed = true;
+          });
+          if (changed) void syncLiveViewerCount();
+        },
+        onProblem: setErrorBanner
+      });
+      hostSignaling = signaling;
+      const roomChannel = liveRoom(supabase, session.user.id);
+      void Promise.resolve(supabase.realtime.setAuth()).then(() => roomChannel.subscribe());
       liveBroadcastChannelRef.current = roomChannel;
 
       const chatChannel = supabase
@@ -718,6 +722,8 @@ export function createLiveStudioActions(getContext: () => LiveStudioBindings) {
     releaseLiveMedia();
     livePeersRef.current.forEach(peer => peer.close());
     livePeersRef.current.clear();
+    await hostSignaling?.close();
+    hostSignaling = null;
     if (liveBroadcastChannelRef.current) {
       await supabase.removeChannel(liveBroadcastChannelRef.current);
       liveBroadcastChannelRef.current = null;
@@ -779,6 +785,10 @@ export function createLiveStudioActions(getContext: () => LiveStudioBindings) {
     await stopWatching();
     const request = ++watchRequest;
     const userId = session?.user?.id;
+    if (!userId && joinPassword) {
+      setErrorBanner('Sign in to watch private streams.');
+      return;
+    }
     // Guests have no account to give a session to.
     if (userId) {
       const access = await joinStream(supabase, stream.user_id, joinPassword);
@@ -788,26 +798,14 @@ export function createLiveStudioActions(getContext: () => LiveStudioBindings) {
         return;
       }
       if (access.hasSession) stopRemovalWatch = watchForRemoval(supabase, stream.user_id, userId, () => {
-        // Cut the video first: leaving the channels takes a moment.
-        livePeerRef.current?.close();
+        void removalReason(supabase, stream.user_id).then(setErrorBanner);
         void stopWatching();
-        setErrorBanner('You were removed from this stream.');
       });
     }
     setWatchingStream(stream);
     setLiveChatMessages([]);
 
-    const channel = supabase
-      .channel(`live-room-${stream.user_id}`)
-      .on('broadcast', { event: 'signal' }, async ({ payload }: any) => {
-        if (!payload || payload.to !== liveViewerIdRef.current) return;
-        if (payload.type === 'answer') {
-          setWatchedStreamMuted(!!payload.streamMuted);
-          await livePeerRef.current?.setRemoteDescription(new RTCSessionDescription(payload.data));
-        } else if (payload.type === 'ice') {
-          await livePeerRef.current?.addIceCandidate(new RTCIceCandidate(payload.data));
-        }
-      })
+    const channel = liveRoom(supabase, stream.user_id)
       .on('broadcast', { event: 'audio-state' }, ({ payload }: any) => {
         if (payload?.from === stream.user_id) setWatchedStreamMuted(!!payload.streamMuted);
       })
@@ -825,33 +823,59 @@ export function createLiveStudioActions(getContext: () => LiveStudioBindings) {
       })
       .on('broadcast', { event: 'watch-reaction' }, ({ payload }: any) => {
         if (payload?.emoji) emitWatchReaction(payload.emoji);
-      })
-      .subscribe(status => {
-        if (status !== 'SUBSCRIBED') return;
-        const peer = new RTCPeerConnection(RTC_CONFIG);
-        livePeerRef.current = peer;
-        // Without these the offer has no media sections, so the broadcaster cannot send anything back.
-        peer.addTransceiver('video', { direction: 'recvonly' });
-        peer.addTransceiver('audio', { direction: 'recvonly' });
-        peer.ontrack = event => setLiveRemoteStream(event.streams[0] || null);
-        peer.onicecandidate = event => {
-          if (event.candidate) sendLiveSignal(channel, {
-            from: liveViewerIdRef.current,
-            to: stream.user_id,
-            type: 'ice',
-            data: event.candidate
-          });
-        };
-        void peer.createOffer().then(async offer => {
-          await peer.setLocalDescription(offer);
-          sendLiveSignal(channel, {
-            from: liveViewerIdRef.current,
-            to: stream.user_id,
-            type: 'offer',
-            data: offer
-          });
-        });
       });
+    void Promise.resolve(supabase.realtime.setAuth()).then(() => { if (request === watchRequest) channel.subscribe(); });
+
+    let connection = '';
+    const connect = () => {
+      const current = livePeerRef.current;
+      // Back after a lost connection to the server: the video itself may never have stopped.
+      if (current && !['failed', 'disconnected', 'closed'].includes(current.connectionState)) return;
+      current?.close();
+      const peer = new RTCPeerConnection(RTC_CONFIG);
+      const id = connection = Math.random().toString(36).slice(2);
+      livePeerRef.current = peer;
+      // Without these the offer has no media sections, so the broadcaster cannot send anything back.
+      peer.addTransceiver('video', { direction: 'recvonly' });
+      peer.addTransceiver('audio', { direction: 'recvonly' });
+      peer.ontrack = event => setLiveRemoteStream(event.streams[0] || null);
+      peer.onicecandidate = event => {
+        if (event.candidate) signaling.send({ type: 'ice', connection: id, data: event.candidate.toJSON() });
+      };
+      const offer = () => signaling.send({ type: 'offer', connection: id, data: { type: 'offer', sdp: peer.localDescription!.sdp } });
+      void peer.createOffer().then(async description => {
+        await peer.setLocalDescription(description);
+        offer();
+        // A stream that just went live may not be listening yet.
+        for (let attempt = 0; attempt < 5; attempt++) {
+          await new Promise(resolve => window.setTimeout(resolve, 4000));
+          if (livePeerRef.current !== peer || peer.remoteDescription || peer.signalingState === 'closed') return;
+          offer();
+        }
+      }).catch(err => console.warn('[Live] Could not open the stream:', err));
+    };
+    const signaling = openViewerSignaling(supabase, {
+      streamerId: stream.user_id,
+      userId,
+      clientId: liveViewerIdRef.current.toLowerCase(),
+      onReady: connect,
+      onSignal: async signal => {
+        // An answer to an earlier attempt does not fit this connection.
+        if (signal.connection !== connection) return;
+        if (signal.type === 'answer') {
+          setWatchedStreamMuted(!!signal.streamMuted);
+          await livePeerRef.current?.setRemoteDescription(new RTCSessionDescription(signal.data));
+        } else if (signal.type === 'ice') {
+          await livePeerRef.current?.addIceCandidate(new RTCIceCandidate(signal.data));
+        }
+      },
+      onRefused: reason => {
+        if (request !== watchRequest) return;
+        void stopWatching();
+        setErrorBanner(reason);
+      }
+    });
+    viewerSignaling = signaling;
     liveViewerChannelRef.current = channel;
 
     const chatChannel = supabase
@@ -889,26 +913,18 @@ export function createLiveStudioActions(getContext: () => LiveStudioBindings) {
     watchRequest++;
     stopRemovalWatch?.();
     stopRemovalWatch = null;
-    const { liveViewerChannelRef, watchingStream, liveViewerIdRef, liveChatChannelRef, livePeerRef, setLiveRemoteStream, setWatchedStreamMuted, setWatchingStream } = getContext();
-    if (liveViewerChannelRef.current) {
-      // Lets the broadcaster drop this connection instead of reporting it as lost.
-      if (watchingStream) await liveViewerChannelRef.current.send({
-        type: 'broadcast',
-        event: 'signal',
-        payload: { from: liveViewerIdRef.current, to: watchingStream.user_id, type: 'bye' }
-      });
-      await supabase.removeChannel(liveViewerChannelRef.current);
-      liveViewerChannelRef.current = null;
-    }
-    if (liveChatChannelRef.current) {
-      await supabase.removeChannel(liveChatChannelRef.current);
-      liveChatChannelRef.current = null;
-    }
+    const { liveViewerChannelRef, liveChatChannelRef, livePeerRef, setLiveRemoteStream, setWatchedStreamMuted, setWatchingStream } = getContext();
+    const signaling = viewerSignaling, channels = [liveViewerChannelRef.current, liveChatChannelRef.current].filter(Boolean);
+    // Everything ends right here. The goodbyes below take a moment and must not touch a stream opened meanwhile.
+    viewerSignaling = null;
+    liveViewerChannelRef.current = null;
+    liveChatChannelRef.current = null;
     livePeerRef.current?.close();
     livePeerRef.current = null;
     setLiveRemoteStream(null);
     setWatchedStreamMuted(false);
     setWatchingStream(null);
+    await Promise.all([signaling?.close(), ...channels.map(channel => supabase.removeChannel(channel))]);
   }
 
   async function sendLiveChat(channel: any, setMessages: AppBindings['setLiveChatMessages']) {
@@ -1079,7 +1095,7 @@ export function createLiveStudioActions(getContext: () => LiveStudioBindings) {
   }
 
   return {
-    loadActiveStreams, formatLiveElapsed, sendLiveSignal, extractWatchUrl,
+    loadActiveStreams, formatLiveElapsed, extractWatchUrl,
     playWatchUrlNow, addWatchQueueItem, advanceWatchQueue, emitWatchReaction,
     submitViewerWatchUrl, changeWatchSourceMode, broadcastPlayback, saveLiveClipSnapshot,
     syncLiveViewerCount, liveQualitySpec, applyLiveQuality, startLiveRecording,
