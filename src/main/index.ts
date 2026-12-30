@@ -15,12 +15,15 @@ import { autoUpdater } from 'electron-updater';
 import { spawn } from 'child_process';
 import { registerMediaLibraryIpc, hasActiveLiveFfmpeg } from './mediaLibraryIpc';
 import { countdownPage } from './countdownPage';
+import { createHotkeys, type HotkeyAction } from './hotkeys';
 import { readyToastPage } from './readyToastPage';
 import { registerClipUtilsIpc } from './clipUtilsIpc';
 import { initDiscordRpc } from './discordRpc';
 import { registerLocalMediaScheme, handleLocalMedia } from './localMedia';
 import { getUpdateReleaseSummary, type UpdateReleaseSummary } from './updateReleaseNotes';
 import { canInstallUpdate } from './updateInstallPolicy';
+import { createStartupWindow } from './startupWindow';
+import { handOverToInstaller } from './updateHandover';
 
 registerLocalMediaScheme();
 
@@ -79,7 +82,7 @@ function saveAppSettings(settings: any) {
   fs.writeFileSync(APP_SETTINGS_FILE, JSON.stringify(settings, null, 2));
 }
 
-let splashWindow: BrowserWindow | null = null;
+let startupWindow: ReturnType<typeof createStartupWindow> | null = null;
 
 
 function applyClipsLocation(location?: string) {
@@ -151,14 +154,20 @@ let userSessionStarted = false;
 let rendererUpdateBusy = false;
 let startupCheckTimer: ReturnType<typeof setTimeout> | undefined;
 
+const CHECKING = 'Checking for updates…';
+
 function showMainWhenReady() {
   if (!mainReadyToShow || startupGate || startupDownloadActive || !mainWindow || mainWindow.isDestroyed() || isQuittingForUpdate) return;
   if (userSessionStarted) return;
   userSessionStarted = true;
   mainWindow.maximize();
   mainWindow.show();
-  splashWindow?.close();
-  splashWindow = null;
+}
+
+/** Opens the app without waiting for a download. The update then waits for "Restart to update". */
+function openWithoutWaiting() {
+  startupDownloadActive = false;
+  finishStartupCheck();
 }
 
 function finishStartupCheck() {
@@ -169,9 +178,7 @@ function finishStartupCheck() {
 
 const sendUpdateStatus = (status: UpdaterStatus) => {
   lastUpdateStatus = status;
-  if (splashWindow && !splashWindow.webContents.isLoading()) {
-    void splashWindow.webContents.executeJavaScript(`window.dispatchEvent(new CustomEvent('update-status', { detail: ${JSON.stringify(status)} }))`).catch(() => {});
-  }
+  if (status.message !== CHECKING) startupWindow?.send(status);
   mainWindow?.webContents.send('update:status', status);
 };
 
@@ -282,7 +289,7 @@ function createOverlayWindow() {
     <img class="logo" src="data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect rx='14' width='64' height='64' fill='%2306121b'/%3E%3Ccircle cx='32' cy='32' r='20' fill='none' stroke='%2306b6d4' stroke-width='7'/%3E%3Ccircle cx='32' cy='32' r='7' fill='%2310b981'/%3E%3C/svg%3E" />
     <div class="dot"></div>
     <div id="timer">00:00</div>
-    <div>[${hotkeys.record}]</div>
+    <div>[${hotkeys.state().record}]</div>
     </div>
     <script>
       let seconds = 0;
@@ -397,7 +404,7 @@ function createReadyToastWindow(payload: { game?: string; thumbnail?: string; ic
       thumbnail: payload.thumbnail,
       icon: payload.icon,
       bufferSeconds: payload.bufferSeconds,
-      hotkeys,
+      hotkeys: hotkeys.state(),
       holdMs: READY_TOAST_MS - 600
     });
     void card.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
@@ -428,6 +435,8 @@ function prepareForQuit() {
 function restoreMainWindow() {
   try {
     if (!mainWindow || mainWindow.isDestroyed()) return;
+    // Showing it earlier would flash a window that is not drawn yet.
+    if (!userSessionStarted) return openWithoutWaiting();
     mainWindow.show();
     mainWindow.restore();
     mainWindow.focus();
@@ -440,43 +449,15 @@ let isRecording = false;
 let isLive = false;
 let clippingActive = true;
 
-type HotkeyAction = 'record' | 'replay';
-const hotkeys: Record<HotkeyAction, string> = { record: 'F8', replay: 'F9' };
-const takenHotkeys = new Set<HotkeyAction>();
-
-function hotkeyState() {
-  return { ...hotkeys, taken: [...takenHotkeys].map(action => hotkeys[action]) };
-}
-
-function runHotkey(action: HotkeyAction) {
-  if (action === 'record') toggleRecording();
-  else if (clippingActive) mainWindow?.webContents.send('hotkey:save-replay');
-}
-
-/** Returns false when Windows or another program already owns the key. */
-function registerHotkey(action: HotkeyAction, accelerator: string) {
-  try {
-    return globalShortcut.register(accelerator, () => runHotkey(action));
-  } catch {
-    return false;
-  }
-}
-
-function changeHotkey(action: HotkeyAction, accelerator: string) {
-  if (action !== 'record' && action !== 'replay') return { ok: false, ...hotkeyState() };
-  const other: HotkeyAction = action === 'record' ? 'replay' : 'record';
-  if (hotkeys[other] === accelerator) return { ok: false, ...hotkeyState() };
-  const previous = hotkeys[action];
-  if (!takenHotkeys.has(action)) globalShortcut.unregister(previous);
-  if (!registerHotkey(action, accelerator)) {
-    if (!takenHotkeys.has(action)) registerHotkey(action, previous);
-    return { ok: false, ...hotkeyState() };
-  }
-  hotkeys[action] = accelerator;
-  takenHotkeys.delete(action);
-  saveAppSettings({ ...loadAppSettings(), hotkeys });
-  return { ok: true, ...hotkeyState() };
-}
+const hotkeys = createHotkeys({
+  shortcuts: globalShortcut,
+  run(action: HotkeyAction) {
+    if (action === 'record') toggleRecording();
+    else if (action === 'marker') mainWindow?.webContents.send('hotkey:mark-moment');
+    else if (clippingActive) mainWindow?.webContents.send('hotkey:save-replay');
+  },
+  save: keys => saveAppSettings({ ...loadAppSettings(), hotkeys: keys })
+});
 
 function toggleRecording() {
   if (!clippingActive || !mainWindow || mainWindow.isDestroyed()) return;
@@ -498,27 +479,15 @@ function openExternalSafely(target: unknown) {
   } catch {}
 }
 
-function createSplash() {
-  const splash = new BrowserWindow({
-    width: 440,
-    height: 180,
-    frame: false,
-    alwaysOnTop: true,
-    resizable: false,
-    skipTaskbar: true,
-    backgroundColor: '#040A26',
-    webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true }
+function openStartupWindow(updated = false) {
+  startupWindow = createStartupWindow({
+    file: path.join(app.getAppPath(), 'src/main/splash.html'), updated
   });
-  splash.webContents.on('did-finish-load', () => {
-    if (lastUpdateStatus.state !== 'idle') sendUpdateStatus(lastUpdateStatus);
-  });
-  splash.on('closed', () => { if (splashWindow === splash) splashWindow = null; });
-  splash.loadFile(path.join(app.getAppPath(), 'src/main/splash.html')).catch(() => splash.destroy());
-  splashWindow = splash;
+  return startupWindow;
 }
 
 function createWindow() {
-  createSplash();
+  openStartupWindow(process.argv.includes('--updated'));
   const { width: screenW, height: screenH } = screen.getPrimaryDisplay().workAreaSize;
   mainWindow = new BrowserWindow({
     x: 0,
@@ -545,8 +514,9 @@ function createWindow() {
   mainWindow.setMenuBarVisibility(false);
   mainWindow.on('show', () => {
     userSessionStarted = true;
-    splashWindow?.close();
-    splashWindow = null;
+    if (isQuittingForUpdate) return;
+    startupWindow?.close();
+    startupWindow = null;
   });
   Menu.setApplicationMenu(null);
   mainWindow.once('ready-to-show', () => {
@@ -716,11 +686,7 @@ function createWindow() {
 
   const startPrimaryInstance = () => {
     app.on('second-instance', (_event, commandLine) => {
-      if (mainWindow) {
-        if (mainWindow.isMinimized()) mainWindow.restore();
-        mainWindow.show();
-        mainWindow.focus();
-      }
+      restoreMainWindow();
       const url = commandLine.find(arg => arg.startsWith('hypedrop://'));
       if (url) {
         mainWindow?.webContents.send('auth:callback', url);
@@ -801,7 +767,7 @@ function createWindow() {
   // Electron Updater must never install as a side effect of an unrelated quit.
   autoUpdater.autoInstallOnAppQuit = false;
 
-  // Silent NSIS install: no progress window, and Windows relaunches HypeDrop Studio when done.
+  // The installer shows its own window in the place of the startup window and opens the new version itself.
   const installUpdate = (automatic = false) => {
     if (!canInstallUpdate({
       automatic, userSessionStarted, recording: isRecording, live: isLive,
@@ -810,16 +776,40 @@ function createWindow() {
       packaged: app.isPackaged
     })) return;
     isQuittingForUpdate = true;
-    prepareForQuit();
+    void replaceApp();
+  };
+
+  const replaceApp = async () => {
+    const cover = startupWindow ?? openStartupWindow();
+    await cover.show({ state: 'installing' });
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.hide();
+    // The new version must be able to start as soon as the installer opens it.
     app.releaseSingleInstanceLock();
-    // The installer starts the new version itself. Starting the app here as well would open the old one
-    // while its files are being replaced.
-    autoUpdater.quitAndInstall(true, true);
-    setTimeout(() => app.exit(0), 3000);
+    const updater = autoUpdater as unknown as { installerPath: string | null; install(isSilent: boolean, isForceRunAfter: boolean): boolean };
+    let result: Awaited<ReturnType<typeof handOverToInstaller>> = 'cancelled';
+    try {
+      if (updater.installerPath) result = await handOverToInstaller({
+        installerPath: updater.installerPath,
+        startInstaller: () => updater.install(false, true),
+        failed: () => lastUpdateStatus.state === 'error'
+      });
+    } catch (err) {
+      console.error('[Main] Handing over to the installer failed:', err);
+    }
+    if (result === 'ready') {
+      prepareForQuit();
+      return app.exit(0);
+    }
+    // The current version is untouched, so carry on with it.
+    isQuittingForUpdate = false;
+    app.requestSingleInstanceLock();
+    if (lastUpdateStatus.state !== 'error') sendUpdateStatus({ state: 'error', message: 'The installer did not start' });
+    if (userSessionStarted) restoreMainWindow();
+    else openWithoutWaiting();
   };
 
   autoUpdater.on('checking-for-update', () => {
-    sendUpdateStatus({ state: 'idle', message: 'Checking for updates…' });
+    sendUpdateStatus({ state: 'idle', message: CHECKING });
   });
 
   autoUpdater.on('update-available', (info) => {
@@ -828,10 +818,6 @@ function createWindow() {
     startupCheckRequested = false;
     if (downloadAtStartup && !mainWindow?.isVisible() && !isRecording && !isLive && !hasActiveLiveFfmpeg()) {
       startupDownloadActive = true;
-      if (splashWindow && !splashWindow.isDestroyed()) {
-        splashWindow.setSize(640, 420);
-        splashWindow.center();
-      }
     }
     sendUpdateStatus({ state: 'available', version: info.version, notes });
     if (downloadAtStartup) {
@@ -916,7 +902,11 @@ function createWindow() {
   ipcMain.on('updater:activity', (_event, busy: boolean) => { rendererUpdateBusy = !!busy; });
 
   ipcMain.on('shell:open-external', (_e, url: string) => openExternalSafely(url));
-  ipcMain.on('live:set-active', (_e, active: boolean) => { isLive = !!active; });
+  ipcMain.on('live:set-active', (_e, active: boolean) => {
+    isLive = !!active;
+    const takenKey = hotkeys.setLive(isLive);
+    if (takenKey) mainWindow?.webContents.send('hotkey:mark-moment', takenKey);
+  });
 
   ipcMain.handle('video:get-gpus', async () => {
     try {
@@ -965,14 +955,10 @@ function createWindow() {
 
     initDiscordRpc(mainWindow);
 
-    const savedHotkeys = loadAppSettings().hotkeys || {};
-    for (const action of ['record', 'replay'] as const) {
-      if (typeof savedHotkeys[action] === 'string' && savedHotkeys[action]) hotkeys[action] = savedHotkeys[action];
-      if (!registerHotkey(action, hotkeys[action])) takenHotkeys.add(action);
-    }
-    ipcMain.handle('hotkeys:get', hotkeyState);
+    hotkeys.start(loadAppSettings().hotkeys || {});
+    ipcMain.handle('hotkeys:get', hotkeys.state);
     ipcMain.handle('hotkeys:set', (_e, { action, accelerator }: { action: HotkeyAction; accelerator: string }) =>
-      changeHotkey(action, String(accelerator)));
+      hotkeys.change(action, String(accelerator)));
 
     let toastTimeout: NodeJS.Timeout | null = null;
     ipcMain.on('replay:saved-toast', (_e, seconds: number) => {

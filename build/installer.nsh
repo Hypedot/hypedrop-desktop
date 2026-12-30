@@ -1,13 +1,231 @@
-; MUI2 reads these two defines for BOTH the installer and the uninstaller, in the same
-; build pass, and uses them to paint the page background (MUI_BGCOLOR) together with the
-; page/header text (MUI_TEXTCOLOR). Previously only MUI_TEXTCOLOR was set to a near-white
-; value while MUI_BGCOLOR kept MUI2's default white, so the uninstaller's Welcome and
-; Finish pages rendered light text on a light background: the uninstaller looked blank.
-; Always define them as a matched pair so every label, button, prompt and progress caption
-; stays readable against the background.
+; MUI2 paints the installer and uninstaller pages with these two colors. Always define both, or the
+; text turns up light on a light background.
 !define MUI_BGCOLOR "0B0F19"
 !define MUI_TEXTCOLOR "F1F5F9"
 
-Function .onInstSuccess
-  ExecShell "open" "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" '-NoProfile -WindowStyle Hidden -Command "Start-Sleep -Seconds 2; Start-Process \"$INSTDIR\HypeDrop.exe\""' SW_HIDE
-FunctionEnd
+; Without this Windows stretches the installer on scaled displays, which blurs it.
+ManifestDPIAware true
+
+; Updates
+; An update started by HypeDrop shows one window that looks like the app's own startup window
+; (src/main/splash.html) in the same place. The app closes only when this window is on screen, and this
+; window closes only when the new version is on screen, so there is never a gap.
+; Nothing here may start HypeDrop a second time: a second start pushes the unfinished main window forward.
+
+!ifndef BUILD_UNINSTALLER
+  !define MUI_CUSTOMFUNCTION_GUIINIT updateWindowInit
+  Var updateWindow ; "1" while the update window is in use
+  Var updateScale  ; display scale in percent
+  Var updateBar
+
+  !macro updatePixels OUT VALUE
+    IntOp ${OUT} ${VALUE} * $updateScale
+    IntOp ${OUT} ${OUT} / 100
+  !macroend
+!endif
+
+; The last place to replace a template macro before the pages are built.
+!macro customWelcomePage
+  !macroundef setInstallModePerUser
+  !addincludedir "${BUILD_RESOURCES_DIR}"
+  !include "installModePerUser.nsh"
+!macroend
+
+!macro customHeader
+  ; Needed by _CHECK_APP_RUNNING, which the templates leave out once customCheckAppRunning exists.
+  !include "getProcessInfo.nsh"
+  Var pid
+
+  !ifndef BUILD_UNINSTALLER
+    ; Tells the running app that it can close now, or quits when the app has called the update off.
+    ; Whoever creates the file first decides. See src/main/updateHandover.ts.
+    Function claimHandover
+      System::Store S
+      System::Call 'kernel32::CreateFile(t"$EXEDIR\update-handover", i0x40000000, i0, p0, i1, i0x80, p0)p.r0 ?e'
+      Pop $1
+      ${if} $0 P<> -1
+        System::Call 'kernel32::CloseHandle(pr0)'
+      ${elseIf} $1 = 80 ; the file exists
+        System::Store L
+        SetErrorLevel 0
+        Quit
+      ${endIf}
+      System::Store L
+    FunctionEnd
+
+    Function updateWindowInit
+      ${if} $updateWindow != "1"
+        Return
+      ${endIf}
+      System::Store S
+      System::Call 'user32::GetDC(p0)p.r0'
+      System::Call 'gdi32::GetDeviceCaps(pr0, i88)i.r1'
+      System::Call 'user32::ReleaseDC(p0, pr0)'
+      IntOp $updateScale $1 * 100
+      IntOp $updateScale $updateScale / 96
+      !insertmacro updatePixels $5 640
+      !insertmacro updatePixels $6 400
+
+      ; Centered on the work area, like the app's window.
+      System::Call '*(i,i,i,i)p.r9'
+      System::Call 'user32::SystemParametersInfo(i48, i0, pr9, i0)'
+      System::Call '*$9(i.r1, i.r2, i.r3, i.r4)'
+      System::Free $9
+      IntOp $3 $3 - $1
+      IntOp $3 $3 - $5
+      IntOp $3 $3 / 2
+      IntOp $3 $3 + $1
+      IntOp $4 $4 - $2
+      IntOp $4 $4 - $6
+      IntOp $4 $4 / 2
+      IntOp $4 $4 + $2
+
+      ; No title bar, no taskbar button, in front.
+      System::Call 'user32::SetWindowLong(p$HWNDPARENT, i-16, i0x82000000)'
+      System::Call 'user32::SetWindowLong(p$HWNDPARENT, i-20, i0x00010088)'
+      System::Call 'user32::SetWindowPos(p$HWNDPARENT, p-1, ir3, ir4, ir5, ir6, i0x30)'
+      ; Rounded corners on Windows 11, ignored by older versions.
+      System::Call 'dwmapi::DwmSetWindowAttribute(p$HWNDPARENT, i33, *i2, i4)'
+      SetCtlColors $HWNDPARENT "" "040A26"
+
+      ; Hide everything a normal installer page has, and let the page fill the window.
+      StrCpy $0 0
+      ${do}
+        FindWindow $0 "" "" $HWNDPARENT $0
+        ${if} $0 = 0
+          ${exitDo}
+        ${endIf}
+        ShowWindow $0 ${SW_HIDE}
+      ${loop}
+      GetDlgItem $0 $HWNDPARENT 1018
+      System::Call 'user32::SetWindowPos(pr0, p0, i0, i0, ir5, ir6, i0x14)'
+      System::Store L
+    FunctionEnd
+
+    Function updateWindowShow
+      ${if} $updateWindow != "1"
+        Return
+      ${endIf}
+      System::Store S
+      !insertmacro updatePixels $5 640
+      !insertmacro updatePixels $6 400
+      FindWindow $1 "#32770" "" $HWNDPARENT
+      System::Call 'user32::SetWindowPos(pr1, p0, i0, i0, ir5, ir6, i0x10)'
+      SetCtlColors $1 "" "040A26"
+      GetDlgItem $0 $1 1006
+      ShowWindow $0 ${SW_HIDE}
+      GetDlgItem $0 $1 1016
+      ShowWindow $0 ${SW_HIDE}
+      GetDlgItem $0 $1 1027
+      ShowWindow $0 ${SW_HIDE}
+      GetDlgItem $0 $HWNDPARENT 1
+      ShowWindow $0 ${SW_HIDE}
+      GetDlgItem $0 $HWNDPARENT 2
+      ShowWindow $0 ${SW_HIDE}
+      GetDlgItem $0 $HWNDPARENT 3
+      ShowWindow $0 ${SW_HIDE}
+
+      ; The picture that fits this display best. Windows stretches it for a scale in between.
+      InitPluginsDir
+      ${if} $updateScale <= 100
+        File "/oname=$PLUGINSDIR\update.bmp" "${BUILD_RESOURCES_DIR}\updateWindow-100.bmp"
+      ${elseIf} $updateScale <= 125
+        File "/oname=$PLUGINSDIR\update.bmp" "${BUILD_RESOURCES_DIR}\updateWindow-125.bmp"
+      ${elseIf} $updateScale <= 150
+        File "/oname=$PLUGINSDIR\update.bmp" "${BUILD_RESOURCES_DIR}\updateWindow-150.bmp"
+      ${elseIf} $updateScale <= 175
+        File "/oname=$PLUGINSDIR\update.bmp" "${BUILD_RESOURCES_DIR}\updateWindow-175.bmp"
+      ${else}
+        File "/oname=$PLUGINSDIR\update.bmp" "${BUILD_RESOURCES_DIR}\updateWindow-200.bmp"
+      ${endIf}
+      System::Call 'user32::LoadImage(p0, t"$PLUGINSDIR\update.bmp", i0, ir5, ir6, i0x10)p.r7'
+      System::Call 'user32::CreateWindowEx(i0, t"STATIC", t"", i0x5400000E, i0, i0, ir5, ir6, pr1, p0, p0, p0)p.r8'
+      SendMessage $8 0x172 0 $7
+      System::Call 'user32::SetWindowPos(pr8, p1, i0, i0, i0, i0, i0x13)'
+
+      ; The bar sits exactly where #bar is in splash.html.
+      GetDlgItem $updateBar $1 1004
+      System::Call 'uxtheme::SetWindowTheme(p$updateBar, w" ", w" ")'
+      System::Call 'user32::SetWindowLong(p$updateBar, i-16, i0x54000001)'
+      System::Call 'user32::SetWindowLong(p$updateBar, i-20, i0)'
+      SendMessage $updateBar 0x409 0 0xFF8B7D
+      SendMessage $updateBar 0x2001 0 0x4F2218
+      !insertmacro updatePixels $2 40
+      !insertmacro updatePixels $3 352
+      !insertmacro updatePixels $4 560
+      !insertmacro updatePixels $9 6
+      System::Call 'user32::SetWindowPos(p$updateBar, p0, ir2, ir3, ir4, ir9, i0x30)'
+      System::Store L
+    FunctionEnd
+  !endif
+!macroend
+
+!macro customInit
+  StrCpy $updateWindow "0"
+  ${if} ${isUpdated}
+  ${andIfNot} ${Silent}
+    ${if} $hasPerMachineInstallation == "1"
+      ; Needs administrator rights, and Windows asks for those in a window of its own.
+      SetSilent silent
+      ; Windows starts a second copy with those rights. Only the first one talks to the app.
+      ${ifNot} ${UAC_IsInnerInstance}
+        Call claimHandover
+      ${endIf}
+    ${else}
+      StrCpy $updateWindow "1"
+    ${endIf}
+  ${endIf}
+!macroend
+
+; An update goes where the app already is. Do not ask who it is for.
+!macro customInstallMode
+  !ifndef BUILD_UNINSTALLER
+    ${if} $updateWindow == "1"
+      StrCpy $isForceCurrentInstall "1"
+    ${endIf}
+  !endif
+!macroend
+
+!macro customPageAfterChangeDir
+  !define MUI_PAGE_CUSTOMFUNCTION_SHOW updateWindowShow
+!macroend
+
+!macro customCheckAppRunning
+  !ifndef BUILD_UNINSTALLER
+    ${if} $updateWindow == "1"
+      ; The window has been shown. Give it a moment to paint before the app closes.
+      Sleep 250
+      Call claimHandover
+      ; Closing by itself is cleaner than being stopped, so allow a few seconds for it.
+      StrCpy $R1 0
+      ${do}
+        Sleep 100
+        !insertmacro FIND_PROCESS "${APP_EXECUTABLE_FILENAME}" $R0
+        ${if} $R0 != 0
+          ${exitDo}
+        ${endIf}
+        IntOp $R1 $R1 + 1
+      ${loopUntil} $R1 > 20
+    ${endIf}
+  !endif
+  !insertmacro _CHECK_APP_RUNNING
+!macroend
+
+!macro customInstall
+  ${if} $updateWindow == "1"
+    ${StdUtils.ExecShellAsUser} $0 "$launchLink" "open" "--updated"
+    ; Stay until the new version is on screen, 20 seconds at most.
+    StrCpy $R1 0
+    ${do}
+      Sleep 50
+      IntOp $R1 $R1 + 1
+      FindWindow $R0 "Chrome_WidgetWin_1" "HypeDrop Studio"
+      System::Call 'user32::IsWindowVisible(p$R0)i.r0'
+      ${if} $0 <> 0
+        Sleep 250
+        ${exitDo}
+      ${endIf}
+    ${loopUntil} $R1 > 400
+    !insertmacro quitSuccess
+  ${endIf}
+!macroend

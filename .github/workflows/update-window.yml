@@ -1,0 +1,36 @@
+name: Update window
+
+# Installs a test build and lets it update itself. Publishes nothing.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - build/**
+      - package.json
+      - src/main/index.ts
+      - src/main/splash.html
+      - src/main/startupWindow.ts
+      - src/main/update*.ts
+      - tests/windows-update*
+      - .github/workflows/update-window.yml
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Use a normal screen size
+        shell: pwsh
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - name: Update from this version to the next
+        run: node tests/windows-update.mjs --out dist/update-test

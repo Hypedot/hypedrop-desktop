@@ -764,7 +764,7 @@ export function createAccountActions(getContext: () => AccountBindings) {
           'Keybinds',
           'These keys work everywhere, also while a game is open.',
           <div className="grid grid-cols-2 gap-3">
-            {([['record', 'Start / Stop Recording'], ['replay', 'Save Instant Replay']] as const).map(([action, label]) => (
+            {([['record', 'Start / Stop Recording'], ['replay', 'Save Instant Replay'], ['marker', 'Mark a Moment (while live)']] as const).map(([action, label]) => (
               <HotkeyField
                 key={action}
                 label={label}

@@ -19,6 +19,7 @@ const action = 'rounded-lg p-2 text-soft transition-colors hover:bg-raised hover
 
 export default function ClipCard({ clip, onOpen, onFavorite, onTrim, onHypeTrim, onDelete, onCopyLink }: Props) {
   const title = clip.title || 'Untitled clip';
+  const marks = clip.markers?.length || 0;
   return (
     <article className="group min-w-0">
       <div className="relative">
@@ -26,6 +27,7 @@ export default function ClipCard({ clip, onOpen, onFavorite, onTrim, onHypeTrim,
           <ClipThumbnail filePath={clip.filePath} />
         </button>
         <span className="pointer-events-none absolute bottom-3 right-3 rounded-lg bg-black/60 px-2 py-0.5 text-xs font-semibold">{clipLength(clip.durationSec)}</span>
+        {marks > 0 && <span className="pointer-events-none absolute bottom-3 left-3 rounded-lg bg-amber-300 px-2 py-0.5 text-xs font-bold text-ink">{marks} {marks === 1 ? 'moment' : 'moments'}</span>}
         <button
           onClick={onFavorite}
           aria-pressed={!!clip.favorite}
@@ -45,7 +47,7 @@ export default function ClipCard({ clip, onOpen, onFavorite, onTrim, onHypeTrim,
           {clip.publishedUrl
             ? <button onClick={onCopyLink} title="Copy link" aria-label="Copy link" className={action}><Link2 size={16} /></button>
             : <button onClick={onOpen} title="Preview and publish" aria-label="Preview and publish" className={action}><UploadCloud size={16} /></button>}
-          <button onClick={onTrim} title="Trim" aria-label="Trim" className={action}><Scissors size={16} /></button>
+          <button onClick={onTrim} title={marks ? 'Open Highlight Studio' : 'Trim'} aria-label={marks ? 'Open Highlight Studio' : 'Trim'} className={action}><Scissors size={16} /></button>
           {onHypeTrim && <button onClick={onHypeTrim} title="HypeTrim 9:16" aria-label="HypeTrim 9:16" className={action}><Smartphone size={16} /></button>}
           <button onClick={onDelete} title="Delete" aria-label="Delete" className={`${action} hover:text-red-300`}><Trash2 size={16} /></button>
         </div>

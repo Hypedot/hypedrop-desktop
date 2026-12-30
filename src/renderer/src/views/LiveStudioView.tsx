@@ -149,6 +149,8 @@ export default function LiveStudioView({ ctx }: { ctx: any }) {
                         onToggleMicMute={toggleMicMute}
                         onToggleChecklist={() => setShowChecklist((shown: boolean) => !shown)}
                         onSaveClip={saveLiveClipSnapshot}
+                        markerKey={hotkeys.marker}
+                        onMarkMoment={ctx.markThisMoment}
                         onOpenSettings={tab => { setSettingsTab(tab); setActiveView('settings'); }}
                         onCopyLink={() => {
                           void navigator.clipboard.writeText(watchLink).then(() => {

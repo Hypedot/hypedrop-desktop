@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Activity, Check, ChevronDown, ClipboardList, Clock3, Eye, Headphones,
+  Activity, Bookmark, Check, ChevronDown, ClipboardList, Clock3, Eye, Headphones,
   Link2, Mic, MicOff, Radio, Scissors, Settings2, SlidersHorizontal, VolumeX
 } from 'lucide-react';
 import type { SettingsTab } from '../lib/settingsNavigation';
@@ -20,6 +20,8 @@ type Props = {
   audioError: string | null;
   onTestAudio: () => void;
   clipKey: string;
+  markerKey: string;
+  onMarkMoment: () => void;
   onGoLive: () => void;
   onEndStream: () => void;
   onToggleStreamMute: () => void;
@@ -158,6 +160,10 @@ export default function BroadcastDock(props: Props) {
             className="flex h-9 items-center gap-1.5 rounded-lg bg-white/5 px-2.5 text-xs font-bold text-soft hover:bg-white/10">
             <Settings2 size={16} /> Settings <ChevronDown size={12} />
           </button>
+          {props.isBroadcasting && <button type="button" onClick={props.onMarkMoment} title={`Mark this moment for Highlight Studio [${props.markerKey}]`}
+            className="flex h-9 items-center gap-1.5 rounded-lg bg-amber-300/15 px-2.5 text-xs font-bold text-amber-300 hover:bg-amber-300/25">
+            <Bookmark size={15} /> Mark moment
+          </button>}
           <div className="flex h-9 items-center overflow-hidden rounded-lg bg-violet-500/15 text-violet-200 ring-1 ring-violet-400/35">
             <button type="button" disabled={!props.isBroadcasting || saving} onClick={() => { void saveClip(); }}
               title={`Save the last ${seconds} seconds [${props.clipKey}]`}

@@ -1,4 +1,4 @@
-import { ipcMain, dialog } from 'electron';
+import { BrowserWindow, ipcMain, dialog } from 'electron';
 import { join, basename, dirname, resolve, extname } from 'path';
 import fs from 'fs';
 import os from 'os';
@@ -7,12 +7,16 @@ import axios from 'axios';
 import FormData from 'form-data';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { encodeWithFallback, lastVideoTimestamp } from './encoding';
+import { showMarkerToast } from './markerToast';
+import { addMarker, markersWithin, type StreamMarker } from './streamMarkers';
 
 let liveRecordingTempPath: string | null = null;
 let liveRecordingWriteStream: fs.WriteStream | null = null;
 let liveRecordingWriteFailed = false;
 let activeLiveFfmpeg: any = null;
 let liveSaveCancelled = false;
+// Moments marked in the current stream recording. They are saved with it.
+let liveMarkers: StreamMarker[] = [];
 
 // Recordings in progress. They go straight to disk, so length is limited by free space, not memory.
 const captureFiles = new Map<string, { path: string; stream: fs.WriteStream }>();
@@ -64,6 +68,7 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
     const safeTitle = String(title || 'live').replace(/[^a-z0-9_-]+/gi, '-').replace(/^-+|-+$/g, '').slice(0, 80);
     liveRecordingTempPath = join(os.tmpdir(), `hypedrop-live-${Date.now()}-${safeTitle || 'stream'}.webm`);
     liveRecordingWriteFailed = false;
+    liveMarkers = [];
     liveRecordingWriteStream = fs.createWriteStream(liveRecordingTempPath, { flags: 'w' });
     liveRecordingWriteStream.on('error', err => {
       liveRecordingWriteFailed = true;
@@ -79,6 +84,16 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
     } catch (err) {
       console.error('[Main] Failed to append live recording chunk:', err);
     }
+  });
+
+  ipcMain.handle('live-recording:mark', (event, seconds: number) => {
+    const next = liveRecordingWriteStream ? addMarker(liveMarkers, seconds) : null;
+    if (next) {
+      liveMarkers = next;
+      // The window itself says so when it is in front.
+      if (!BrowserWindow.fromWebContents(event.sender)?.isFocused()) showMarkerToast('Moment marked');
+    }
+    return { ok: !!next, count: liveMarkers.length };
   });
 
   ipcMain.handle('live-recording:stop', async () => {
@@ -159,6 +174,7 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
         });
       }
 
+      const markers = markersWithin(liveMarkers, Number(durationSec) || 0);
       const entry = {
         id,
         title: String(title || 'Live Gameplay'),
@@ -167,7 +183,8 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
         createdAt: new Date().toISOString(),
         publishedUrl: null,
         favorite: false,
-        source: 'live'
+        source: 'live',
+        ...(markers.length ? { markers } : {})
       };
       const library = getLibrary();
       library.unshift(entry);

@@ -184,8 +184,11 @@ export function createClipLibraryActions(getContext: () => ClipLibraryBindings) 
   }
 
   async function deleteClip(id: string) {
-    const { compressedVideo, setCompressedVideo, setErrorBanner, truncateError } = getContext();
-    if (confirm("Are you sure you want to delete this clip?")) {
+    const { compressedVideo, libraryData, setCompressedVideo, setErrorBanner, truncateError } = getContext();
+    const marked = libraryData.clips.find((clip: any) => clip.id === id)?.markers?.length;
+    if (confirm(marked
+      ? 'Delete this stream? Its marked moments are deleted with it. Highlights you already saved stay in your library.'
+      : 'Are you sure you want to delete this clip?')) {
       if (compressedVideo?.libraryId === id) setCompressedVideo(null);
       try {
         await window.electronAPI.deleteClip(id);

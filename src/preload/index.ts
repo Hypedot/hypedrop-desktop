@@ -30,7 +30,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   closeCaptureFile: (id: string, discard = false) => ipcRenderer.invoke('capture-file:close', { id, discard }),
   setLiveActive: (active: boolean) => ipcRenderer.send('live:set-active', active),
   getHotkeys: () => ipcRenderer.invoke('hotkeys:get'),
-  setHotkey: (action: 'record' | 'replay', accelerator: string) => ipcRenderer.invoke('hotkeys:set', { action, accelerator }),
+  setHotkey: (action: 'record' | 'replay' | 'marker', accelerator: string) => ipcRenderer.invoke('hotkeys:set', { action, accelerator }),
   onBeforeQuit: (callback: () => Promise<void>) => {
     const handler = () => { void callback().catch(() => {}).then(() => ipcRenderer.send('app:quit-ready')); };
     ipcRenderer.on('app:before-quit', handler);
@@ -67,6 +67,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('hotkey:save-replay', handler);
     return () => ipcRenderer.removeListener('hotkey:save-replay', handler);
   },
+  /** Called when the marker key is pressed. With a key name, when another program already owns that key. */
+  onMarkMoment: (callback: (takenKey?: string) => void) => {
+    const handler = (_event: unknown, takenKey?: string) => callback(takenKey);
+    ipcRenderer.on('hotkey:mark-moment', handler);
+    return () => ipcRenderer.removeListener('hotkey:mark-moment', handler);
+  },
+  markMoment: (seconds: number) => ipcRenderer.invoke('live-recording:mark', seconds),
   notifyReplaySaved: (seconds: number) => ipcRenderer.send('replay:saved-toast', seconds),
   showReadyToClip: (data: { game?: string; thumbnail?: string; icon?: string; bufferSeconds?: number }) => ipcRenderer.send('overlay:ready-to-clip', data),
   startOAuth: (url: string) => ipcRenderer.invoke('auth:start-oauth', url),
