@@ -24,7 +24,7 @@ test('look cannot replace who wrote a message or what it says', () => {
 function fakeDb(history) {
   const handlers = {}, sent = [];
   let answer;
-  const query = { select: () => query, eq: () => query, order: () => query, limit: () => new Promise(resolve => { answer = () => resolve({ data: history }); }) };
+  const query = { select: () => query, eq: () => query, or: () => query, order: () => query, maybeSingle: () => Promise.resolve({ data: null }), limit: () => new Promise(resolve => { answer = () => resolve({ data: history }); }) };
   const channel = { on(type, options, run) { handlers[options.event ?? type] = run; return channel; }, subscribe() { handlers.system({ extension: 'postgres_changes', status: 'ok' }); } };
   return {
     handlers, sent, closed: 0, reply: null, realtime: { setAuth: async () => {} },
@@ -57,4 +57,5 @@ test('a refused message is reported with the reason', async () => {
   assert.deepEqual(db.sent, [['send_live_chat', { p_streamer_id: 'streamer', p_text: 'hi' }]]);
   db.reply = { message: 'You are timed out' };
   await assert.rejects(chat.send('hi'), /You are timed out/);
+  await chat.close();
 });
