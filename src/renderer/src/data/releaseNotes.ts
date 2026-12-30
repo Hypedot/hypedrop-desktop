@@ -9,6 +9,22 @@ export type ReleaseNote = {
 
 export const releaseNotes: ReleaseNote[] = [
   {
+    version: 'v1.7.6',
+    date: 'December 2026',
+    title: 'Mark the Moment and Highlight Studio',
+    highlights: [
+      'Press F10 while you are live to mark a great moment. Only you see the note on screen, your viewers do not',
+      'Highlight Studio: open a saved stream from your Library with the scissors button and see every marked moment on its timeline',
+      'Turn each moment into its own clip, as it is or as a 9:16 vertical video. Nothing is published until you decide',
+      'Choose your own marker key in Settings under Keybinds, next to the keys for recording and instant replay'
+    ],
+    staffHighlights: [
+      'Markers are stored with the stream recording in the local library. No database change',
+      'The marker key is registered only during a stream, so other programs keep it the rest of the time',
+      'Hotkey handling moved from the main process entry file into its own tested module'
+    ]
+  },
+  {
     version: 'v1.7.5',
     date: 'December 2026',
     title: 'Compact LIVE Studio and Audio Controls',

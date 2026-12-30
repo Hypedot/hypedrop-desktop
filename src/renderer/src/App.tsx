@@ -10,6 +10,8 @@ import CaptureBar from "./components/CaptureBar";
 import Celebrations from "./components/Celebrations";
 import ClipPublisher from "./components/ClipPublisher";
 import ClipTrimmer from "./components/ClipTrimmer";
+import HighlightStudio from "./components/HighlightStudio";
+import { markMoment } from "./lib/highlights";
 import Countdown from "./components/Countdown";
 import CreatorProfile from "./components/CreatorProfile";
 import HypeReelFeed from "./components/HypeReelFeed";
@@ -57,7 +59,9 @@ declare global {
       setLiveActive: (active: boolean) => void;
       setUpdateActivity: (busy: boolean) => void;
       getHotkeys: () => Promise<Hotkeys>;
-      setHotkey: (action: 'record' | 'replay', accelerator: string) => Promise<Hotkeys & { ok: boolean }>;
+      setHotkey: (action: 'record' | 'replay' | 'marker', accelerator: string) => Promise<Hotkeys & { ok: boolean }>;
+      onMarkMoment: (callback: (takenKey?: string) => void) => () => void;
+      markMoment: (seconds: number) => Promise<{ ok: boolean; count: number }>;
       onBeforeQuit: (callback: () => Promise<void>) => () => void;
       stopLiveRecording: () => Promise<{ tempPath: string | null; size: number; incomplete?: boolean }>;
       saveLiveRecording: (data: any) => Promise<any>;
@@ -204,6 +208,15 @@ export default function App() {
   const liveStudio = createLiveStudioActions(getContext);
   const clipLibrary = createClipLibraryActions(getContext);
   const account = createAccountActions(getContext);
+  const markThisMoment = () => void markMoment({
+    startedAt: liveRecordingStartedAtRef.current,
+    mark: window.electronAPI.markMoment,
+    onMarked: message => {
+      setSuccessBanner(message);
+      setTimeout(() => setSuccessBanner(null), 3000);
+    },
+    onProblem: setErrorBanner
+  });
   const actions: AppActions = { ...capture, ...liveStudio, ...clipLibrary, ...account };
   const {
     setAutoClipsEnabled, setAutoClipsSensitivity, checkModerator, handleSignOut,
@@ -355,6 +368,14 @@ export default function App() {
       }
     }).catch(() => {});
 
+    const cleanupMarkMoment = window.electronAPI?.onMarkMoment?.(takenKey => {
+      if (takenKey) {
+        setErrorBanner(`${takenKey} is already used by another program, so it cannot mark moments. Choose another key in Settings → Keybinds.`);
+        return;
+      }
+      markThisMoment();
+    });
+
     const cleanupBeforeQuit = window.electronAPI?.onBeforeQuit(async () => {
       const userId = latestRef.current.session?.user?.id;
       if (!isBroadcastingRef.current || !userId) return;
@@ -434,6 +455,7 @@ export default function App() {
       cleanupElectronAPI?.();
       cleanupRecordingStatus?.();
       cleanupBeforeQuit?.();
+      cleanupMarkMoment?.();
       authListener?.subscription?.unsubscribe();
       stopReplayBuffer();
       cleanupDevUpdater();
@@ -968,7 +990,7 @@ export default function App() {
             <LiveStudioView ctx={{ 
               micAvailable: hasMic, hotkeys, chooseSource,
               streamMuted, micMuted, toggleStreamMute, toggleMicMute, saveLiveClipSnapshot, setActiveView,
-              liveElapsed,
+              liveElapsed, markThisMoment,
               audioLevels: audioSettings.levels, setLiveLevel,
               liveQualitySpec, audioSettings, setAudioSettings, liveMixerRef, liveCompositorRef, setErrorBanner, systemAudioEnabled,
               activeView, watchingStream, activeLiveStreams, liveTab, setLiveTab,
@@ -1020,7 +1042,18 @@ export default function App() {
           />
         )}
         {trimmingClip && (
-          <ClipTrimmer
+          trimmingClip.markers?.length ? <HighlightStudio
+            clip={trimmingClip}
+            onClose={() => setTrimmingClip(null)}
+            onTrimWhole={() => setTrimmingClip({ ...trimmingClip, markers: undefined })}
+            onSaved={message => {
+              trackQuestProgress('clip_saved');
+              progression.track('trims');
+              refreshLibrary();
+              setSuccessBanner(message);
+              setTimeout(() => setSuccessBanner(null), 3000);
+            }}
+          /> : <ClipTrimmer
             clip={trimmingClip}
             onClose={() => setTrimmingClip(null)}
             onTrimmed={() => {

@@ -15,6 +15,7 @@ import { autoUpdater } from 'electron-updater';
 import { spawn } from 'child_process';
 import { registerMediaLibraryIpc, hasActiveLiveFfmpeg } from './mediaLibraryIpc';
 import { countdownPage } from './countdownPage';
+import { createHotkeys, type HotkeyAction } from './hotkeys';
 import { readyToastPage } from './readyToastPage';
 import { registerClipUtilsIpc } from './clipUtilsIpc';
 import { initDiscordRpc } from './discordRpc';
@@ -282,7 +283,7 @@ function createOverlayWindow() {
     <img class="logo" src="data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect rx='14' width='64' height='64' fill='%2306121b'/%3E%3Ccircle cx='32' cy='32' r='20' fill='none' stroke='%2306b6d4' stroke-width='7'/%3E%3Ccircle cx='32' cy='32' r='7' fill='%2310b981'/%3E%3C/svg%3E" />
     <div class="dot"></div>
     <div id="timer">00:00</div>
-    <div>[${hotkeys.record}]</div>
+    <div>[${hotkeys.state().record}]</div>
     </div>
     <script>
       let seconds = 0;
@@ -397,7 +398,7 @@ function createReadyToastWindow(payload: { game?: string; thumbnail?: string; ic
       thumbnail: payload.thumbnail,
       icon: payload.icon,
       bufferSeconds: payload.bufferSeconds,
-      hotkeys,
+      hotkeys: hotkeys.state(),
       holdMs: READY_TOAST_MS - 600
     });
     void card.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
@@ -440,43 +441,15 @@ let isRecording = false;
 let isLive = false;
 let clippingActive = true;
 
-type HotkeyAction = 'record' | 'replay';
-const hotkeys: Record<HotkeyAction, string> = { record: 'F8', replay: 'F9' };
-const takenHotkeys = new Set<HotkeyAction>();
-
-function hotkeyState() {
-  return { ...hotkeys, taken: [...takenHotkeys].map(action => hotkeys[action]) };
-}
-
-function runHotkey(action: HotkeyAction) {
-  if (action === 'record') toggleRecording();
-  else if (clippingActive) mainWindow?.webContents.send('hotkey:save-replay');
-}
-
-/** Returns false when Windows or another program already owns the key. */
-function registerHotkey(action: HotkeyAction, accelerator: string) {
-  try {
-    return globalShortcut.register(accelerator, () => runHotkey(action));
-  } catch {
-    return false;
-  }
-}
-
-function changeHotkey(action: HotkeyAction, accelerator: string) {
-  if (action !== 'record' && action !== 'replay') return { ok: false, ...hotkeyState() };
-  const other: HotkeyAction = action === 'record' ? 'replay' : 'record';
-  if (hotkeys[other] === accelerator) return { ok: false, ...hotkeyState() };
-  const previous = hotkeys[action];
-  if (!takenHotkeys.has(action)) globalShortcut.unregister(previous);
-  if (!registerHotkey(action, accelerator)) {
-    if (!takenHotkeys.has(action)) registerHotkey(action, previous);
-    return { ok: false, ...hotkeyState() };
-  }
-  hotkeys[action] = accelerator;
-  takenHotkeys.delete(action);
-  saveAppSettings({ ...loadAppSettings(), hotkeys });
-  return { ok: true, ...hotkeyState() };
-}
+const hotkeys = createHotkeys({
+  shortcuts: globalShortcut,
+  run(action: HotkeyAction) {
+    if (action === 'record') toggleRecording();
+    else if (action === 'marker') mainWindow?.webContents.send('hotkey:mark-moment');
+    else if (clippingActive) mainWindow?.webContents.send('hotkey:save-replay');
+  },
+  save: keys => saveAppSettings({ ...loadAppSettings(), hotkeys: keys })
+});
 
 function toggleRecording() {
   if (!clippingActive || !mainWindow || mainWindow.isDestroyed()) return;
@@ -916,7 +889,11 @@ function createWindow() {
   ipcMain.on('updater:activity', (_event, busy: boolean) => { rendererUpdateBusy = !!busy; });
 
   ipcMain.on('shell:open-external', (_e, url: string) => openExternalSafely(url));
-  ipcMain.on('live:set-active', (_e, active: boolean) => { isLive = !!active; });
+  ipcMain.on('live:set-active', (_e, active: boolean) => {
+    isLive = !!active;
+    const takenKey = hotkeys.setLive(isLive);
+    if (takenKey) mainWindow?.webContents.send('hotkey:mark-moment', takenKey);
+  });
 
   ipcMain.handle('video:get-gpus', async () => {
     try {
@@ -965,14 +942,10 @@ function createWindow() {
 
     initDiscordRpc(mainWindow);
 
-    const savedHotkeys = loadAppSettings().hotkeys || {};
-    for (const action of ['record', 'replay'] as const) {
-      if (typeof savedHotkeys[action] === 'string' && savedHotkeys[action]) hotkeys[action] = savedHotkeys[action];
-      if (!registerHotkey(action, hotkeys[action])) takenHotkeys.add(action);
-    }
-    ipcMain.handle('hotkeys:get', hotkeyState);
+    hotkeys.start(loadAppSettings().hotkeys || {});
+    ipcMain.handle('hotkeys:get', hotkeys.state);
     ipcMain.handle('hotkeys:set', (_e, { action, accelerator }: { action: HotkeyAction; accelerator: string }) =>
-      changeHotkey(action, String(accelerator)));
+      hotkeys.change(action, String(accelerator)));
 
     let toastTimeout: NodeJS.Timeout | null = null;
     ipcMain.on('replay:saved-toast', (_e, seconds: number) => {

@@ -21,7 +21,7 @@ import { type SettingsTab } from './lib/settingsNavigation';
 import { useProgression } from "./lib/useProgression";
 
 
-export type Hotkeys = { record: string; replay: string; taken: string[] };
+export type Hotkeys = { record: string; replay: string; marker: string; taken: string[] };
 
 export function useAppState() {
   const [showLiveModal, setShowLiveModal] = useState(false);
@@ -110,7 +110,7 @@ export function useAppState() {
   const [challengeSearch, setChallengeSearch] = useState('');
   const [profileTab, setProfileTab] = useState<'Overview' | 'Published Clips' | 'Stats & Badges'>('Overview');
   const [profileAccent, setProfileAccent] = useState(() => localStorage.getItem('hd_profile_accent') || '#06B6D4');
-  const [hotkeys, setHotkeys] = useState<Hotkeys>({ record: 'F8', replay: 'F9', taken: [] });
+  const [hotkeys, setHotkeys] = useState<Hotkeys>({ record: 'F8', replay: 'F9', marker: 'F10', taken: [] });
   const [lawsModalOpen, setLawsModalOpen] = useState(false);
   const [showBugReport, setShowBugReport] = useState(false);
   const [checklistCollapsed, setChecklistCollapsed] = useState(false);
