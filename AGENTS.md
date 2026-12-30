@@ -17,6 +17,15 @@ The action factories receive a typed context. Read the module's `Pick<AppBinding
 
 The context exposes derived values through lazy getters in `App.tsx`. Keep these getters lazy because some values are computed after action setup. Avoid calling actions during factory creation.
 
+## Who works where
+
+| Branch | Tools | Owns |
+| --- | --- | --- |
+| `main` and Hypedot's branches | Windsurf, ChatGPT/Codex, Google Antigravity, Kilo Code, Goose | `liveStudioActions.tsx`, `accountActions.tsx`, `clipLibraryActions.tsx` |
+| `dev/friend-feature` | Claude Code | `captureActions.tsx`: recording, replay buffer, audio capture, hotkeys |
+
+`App.tsx`, `useAppState.ts` and `src/preload/index.ts` are shared. When a change adds a state field or a preload IPC method, say so in the pull request description.
+
 ## Coordinating changes
 
 - Keep behavior changes in the owning module. Change shared wiring only when the boundary changes.
