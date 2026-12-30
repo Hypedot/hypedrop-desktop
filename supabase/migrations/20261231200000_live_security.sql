@@ -154,6 +154,9 @@ CREATE TABLE IF NOT EXISTS public.live_viewer_sessions (
 CREATE INDEX IF NOT EXISTS live_viewer_sessions_expiry
   ON public.live_viewer_sessions (expires_at);
 ALTER TABLE public.live_viewer_sessions ENABLE ROW LEVEL SECURITY;
+-- Realtime can only filter DELETE events on a table with full replica identity.
+-- Viewers use such a filter to learn that their session was removed.
+ALTER TABLE public.live_viewer_sessions REPLICA IDENTITY FULL;
 
 DROP POLICY IF EXISTS live_viewer_sessions_select ON public.live_viewer_sessions;
 CREATE POLICY live_viewer_sessions_select ON public.live_viewer_sessions
@@ -267,6 +270,11 @@ BEGIN
 
   IF public.is_live_banned(p_streamer_id, auth.uid()) THEN
     RAISE EXCEPTION 'You are banned from this stream';
+  END IF;
+
+  -- Otherwise a timed out viewer could simply open the stream again.
+  IF public.is_live_timed_out(p_streamer_id, auth.uid()) THEN
+    RAISE EXCEPTION 'You are timed out from this stream';
   END IF;
 
   IF COALESCE(v_stream.is_private, false) THEN
@@ -578,8 +586,9 @@ GRANT EXECUTE ON FUNCTION public.live_stream_stats(uuid)                 TO auth
 --     Also subscribe to DELETE events on live_viewer_sessions for the
 --     current user: kick/ban/timeout delete the session row, which is the
 --     signal to call stopWatching().
---   * Call join_live_stream(streamer_id, password?) after password
---     verification / before starting WebRTC for private streams.
+--   * DONE in lib/viewerAccess.ts: every signed-in viewer calls
+--     join_live_stream(streamer_id, password?) before WebRTC, on public
+--     streams too. Without a session row there is nothing for a kick to delete.
 --   * Stop writing live_streams.viewer_count from the client; read
 --     live_stream_stats for the health panel instead.
 --   * WebRTC signaling (live-room-* broadcast) is unchanged: SDP/ICE payloads

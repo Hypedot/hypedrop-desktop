@@ -16,6 +16,7 @@ import { getActiveScene, getStudioLayoutSnapshot, verticalComposition } from "./
 import { persistAudioSettings } from "./lib/recordingSettings";
 import { supabase } from "./lib/supabase";
 import { ensureUsername } from "./lib/username";
+import { joinStream, watchForRemoval } from './lib/viewerAccess';
 import type { AppBindings } from './useAppState';
 import { playChatChime } from "./utils/sound";
 
@@ -61,6 +62,10 @@ export const RTC_CONFIG: RTCConfiguration = {
   ]
 };
 
+
+/** Goes up with every stream opened or closed, so a slow join cannot open a stream the viewer already left. */
+let watchRequest = 0;
+let stopRemovalWatch: (() => void) | null = null;
 
 /** LiveStudio actions. Dependencies are listed in the binding type below. */
 export function createLiveStudioActions(getContext: () => LiveStudioBindings) {
@@ -751,12 +756,12 @@ export function createLiveStudioActions(getContext: () => LiveStudioBindings) {
     setActiveView('creator');
   }
 
-  async function watchStream(stream: any) {
+  async function watchStream({ joinPassword, ...stream }: any) {
     const {
     setPendingPrivateStream, setPrivateWatchError, setPrivateWatchPassword, isBroadcasting,
     session, setLiveTab, watchingStream, setWatchingStream,
     setLiveChatMessages, liveViewerIdRef, setWatchedStreamMuted, livePeerRef,
-    setLiveRemoteStream, liveViewerChannelRef, liveChatChannelRef, trackQuestProgress,
+    setLiveRemoteStream, liveViewerChannelRef, liveChatChannelRef, trackQuestProgress, setErrorBanner,
   } = getContext();
     if (stream.is_private) {
       setPendingPrivateStream(stream);
@@ -772,6 +777,23 @@ export function createLiveStudioActions(getContext: () => LiveStudioBindings) {
     // A new start time means the streamer restarted, so the old connection is dead.
     if (watchingStream?.user_id === stream.user_id && watchingStream?.started_at === stream.started_at) return;
     await stopWatching();
+    const request = ++watchRequest;
+    const userId = session?.user?.id;
+    // Guests have no account to give a session to.
+    if (userId) {
+      const access = await joinStream(supabase, stream.user_id, joinPassword);
+      if (request !== watchRequest) return;
+      if (!access.ok) {
+        setErrorBanner(access.reason);
+        return;
+      }
+      if (access.hasSession) stopRemovalWatch = watchForRemoval(supabase, stream.user_id, userId, () => {
+        // Cut the video first: leaving the channels takes a moment.
+        livePeerRef.current?.close();
+        void stopWatching();
+        setErrorBanner('You were removed from this stream.');
+      });
+    }
     setWatchingStream(stream);
     setLiveChatMessages([]);
 
@@ -857,13 +879,16 @@ export function createLiveStudioActions(getContext: () => LiveStudioBindings) {
       }
       const stream = pendingPrivateStream;
       setPendingPrivateStream(null);
-      await watchStream({ ...stream, is_private: false });
+      await watchStream({ ...stream, is_private: false, joinPassword: privateWatchPassword });
     } catch (err: any) {
       setPrivateWatchError(err?.message || 'Could not verify password.');
     }
   }
 
   async function stopWatching() {
+    watchRequest++;
+    stopRemovalWatch?.();
+    stopRemovalWatch = null;
     const { liveViewerChannelRef, watchingStream, liveViewerIdRef, liveChatChannelRef, livePeerRef, setLiveRemoteStream, setWatchedStreamMuted, setWatchingStream } = getContext();
     if (liveViewerChannelRef.current) {
       // Lets the broadcaster drop this connection instead of reporting it as lost.
