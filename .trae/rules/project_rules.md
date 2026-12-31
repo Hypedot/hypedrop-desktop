@@ -1,8 +1,10 @@
 # Project Rules — Hypedot / hypedrop-desktop
 
+Read `AGENTS.md` and `docs/agent-workflow.md` first. If this file says something different, they win.
+
 ## Project Stack
 - Electron + Vite + React + TypeScript desktop application.
-- Product: Hypedot / hypedrop-desktop (currently v1.6.3).
+- Product: Hypedot / hypedrop-desktop.
 
 ## Strict Branding
 - Keep all product names, titles, modals, release notes, and UI copy strictly branded as **HypeDrop Studio** and **HypeDrop LIVE**.
@@ -22,5 +24,5 @@
   - `src/renderer/src/components/AppModals.tsx`
 
 ## Build & Git Discipline
-- Always run `npm run build` after making code changes to verify zero TypeScript/esbuild errors before reporting completion.
+- After renderer changes, run `npm test`, `npm run typecheck` and `npm run build`, as `AGENTS.md` requires, before reporting completion.
 - Never commit build outputs (`dist/`, `out/`, `release/`) or `.env` files.

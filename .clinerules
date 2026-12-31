@@ -1,8 +1,10 @@
 # HypeDrop Desktop — AI Engineering & Architecture Rules
 
+Read `AGENTS.md` and `docs/agent-workflow.md` first. If this file says something different, they win.
+
 ## 1. Critical Execution & Verification Rules
-- **NEVER launch Electron, Playwright, or any browser** to test UI or play audio.
-- **Verification:** Always verify changes strictly via `npm run build` (and `npx tsc --noEmit` if needed).
+- **Do not launch Electron, Playwright, or a browser** to test UI or play audio on your own. The only exceptions are `npm run test:app` and `npm run test:media` on Windows, for the changes listed in `AGENTS.md`.
+- **Verification:** Run `npm test`, `npm run typecheck` and `npm run build` after renderer changes, as `AGENTS.md` requires.
 - **Versioning:** Do NOT modify `package.json` `"version"` unless explicitly instructed.
 - **No Blind Repo Scans:** Do NOT run repo-wide file searches or read unrelated files. Read only the exact target files referenced in the task.
 
