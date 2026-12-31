@@ -21,8 +21,10 @@ The context exposes derived values through lazy getters in `App.tsx`. Keep these
 
 | Branch | Tools | Owns |
 | --- | --- | --- |
-| `main` and Hypedot's branches | Windsurf, ChatGPT/Codex, Google Antigravity, Kilo Code, Goose | `liveStudioActions.tsx`, `accountActions.tsx`, `clipLibraryActions.tsx` |
-| `dev/friend-feature` | Claude Code | `captureActions.tsx`: recording, replay buffer, audio capture, hotkeys |
+| `feat/<topic>` and `fix/<topic>` | Windsurf, Codex | `liveStudioActions.tsx`, `accountActions.tsx`, `clipLibraryActions.tsx` |
+| `dev/<topic>` | Claude Code | `captureActions.tsx`: recording, replay buffer, audio capture, hotkeys |
+
+Changes reach `main` only through a reviewed pull request.
 
 `App.tsx`, `useAppState.ts` and `src/preload/index.ts` are shared. When a change adds a state field or a preload IPC method, say so in the pull request description.
 
@@ -39,13 +41,10 @@ The context exposes derived values through lazy getters in `App.tsx`. Keep these
 
 ## AI collaboration roster
 
-The project may be worked on by GPT/Codex, Gemini, Windsurf, Kilo, OpenCode, Goose, GitHub Copilot Pro, Cline, Google Antigravity, and a collaborator using paid Claude Code.
-
-The **official agent roster** for assigned work is defined in
-`docs/agent-workflow.md`: Claude PM, Claude Code, Codex, Windsurf, and
-ChatGPT, plus the two human partners. Tools named above but not in the
-official roster are not authorized unless the Project Owner explicitly
-approves them.
+The **official agent roster** is defined in `docs/agent-workflow.md`:
+Claude PM, Claude Code, Codex, Windsurf, and ChatGPT, plus the two human
+partners. Any other tool needs the Project Owner's explicit approval
+before it is given work.
 
 This roster does not assign ownership or imply that every agent is active. Before editing, check the current task, file ownership, and working-tree changes. Coordinate shared files with the active owner and preserve other contributors' uncommitted work. Use separate worktrees where practical.
 

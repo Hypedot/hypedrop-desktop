@@ -102,6 +102,23 @@ exist in this repository are exactly:
   may set `Production Verified`, based on evidence from the actual
   shipped build.
 
+## Business rules
+
+Set by the Project Owner. They apply to every task and every agent.
+
+- **No new feature development until a studio pays.** Security fixes are
+  the only exception. Feature ideas may be recorded on the roadmap.
+- **At least one repeat purchase** is required before the product is
+  expanded further.
+- **Every rejection needs a specific written reason**, recorded on the
+  task or pull request.
+- **One correction per task.** After a rejection, the responsible agent
+  gets one opportunity to correct the work. After that, a human partner
+  accepts it, rejects it for good, or gives it to someone else. This
+  applies to all tasks, including paid gameplay clips.
+- **Rejected proposals stay on the board** with their reason, so they are
+  not proposed again without new information.
+
 ## Claiming vs. filing — read this first
 
 **Creating an Issue does NOT assign an owner.** A new Issue sits in
@@ -204,7 +221,7 @@ An Issue may move to `Done` only when ALL applicable conditions hold:
    | **Maintenance** | Checks appropriate to the actual changes — docs/config-only changes need only relevant checks; anything touching runtime code follows the Feature/Bug row |
    | **Release** | Applies to tasks that ship or publish a release: `Production Verified` — set only by the Project Owner against the shipped build. A Release task scoped to **preparation only** (release notes, build preparation, checklists, packaging preparation) does not require `Production Verified` — it completes on its applicable evidence and uses its actual Task type until an actual release is shipped or published |
 
-3. `type:security` items (Task type = Security): independent review by a
+3. Security items (`Task type` = Security): independent review by a
    different agent or qualified reviewer exists (the implementer is
    never sole reviewer) AND the **Project Owner explicitly approves
    before merging**. No agent may authorize production security changes,
@@ -244,6 +261,10 @@ subject to branch protection and the security-review requirement above.
 - Explicit Project Owner approval is mandatory **before merging** security
   fixes.
 - Never expose secrets, tokens, credentials, or sensitive user data.
+- This repository is public. Keep the details of a security problem that
+  is not fixed yet out of Issues, pull requests, commit messages and code
+  comments. Record them on the private Project board, and describe the
+  public change in neutral words.
 - Never execute production SQL or modify production infrastructure
   without explicit Project Owner authorization.
 - Never weaken security controls for convenience.
