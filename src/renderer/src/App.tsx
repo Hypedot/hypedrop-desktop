@@ -115,6 +115,7 @@ import { createAccountActions } from './accountActions';
 import { createCaptureActions } from './captureActions';
 import { createClipLibraryActions } from './clipLibraryActions';
 import { createLiveStudioActions } from './liveStudioActions';
+import { publicStreamsOnly } from './lib/liveAudience';
 
 export default function App() {
   const [updateNotes, setUpdateNotes] = useState<{ version?: string; title: string; highlights: string[] } | null>(null);
@@ -205,7 +206,7 @@ export default function App() {
     get accountSettingsItems() { return accountSettingsItems; }
   });
   const capture = createCaptureActions(getContext);
-  const liveStudio = createLiveStudioActions(getContext);
+  const liveStudio = publicStreamsOnly(getContext, createLiveStudioActions);
   const clipLibrary = createClipLibraryActions(getContext);
   const account = createAccountActions(getContext);
   const markThisMoment = () => void markMoment({

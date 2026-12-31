@@ -4,7 +4,6 @@ import { Segmented } from './Controls';
 
 const MODES = [{ value: 'stream', label: 'Game or screen' }, { value: 'watch_together', label: 'Watch together' }] as const;
 const QUALITIES = [{ value: '720p', label: '720p' }, { value: '1080p', label: '1080p', pro: true }, { value: '1440p', label: '1440p', pro: true }] as const;
-const PRIVACY = [{ value: 'public', label: 'Everyone' }, { value: 'private', label: 'With password' }] as const;
 
 const field = 'mt-2 h-11 w-full rounded-xl bg-well px-3.5 text-sm font-normal text-chalk';
 
@@ -12,7 +11,7 @@ const field = 'mt-2 h-11 w-full rounded-xl bg-well px-3.5 text-sm font-normal te
 export default function LiveSetup({ ctx, watchLink, wide }: { ctx: any; watchLink: string; wide: boolean }) {
   const {
     liveTitle, setLiveTitle, liveGame, setLiveGame, sources, selectedSource, chooseSource, refreshCaptureSources, streamMode, setStreamMode,
-    streamQuality, setStreamQuality, livePrivacy, setLivePrivacy, livePassword, setLivePassword, isPro, isStartingStream, setShowLawsModal,
+    streamQuality, setStreamQuality, isPro, isStartingStream, setShowLawsModal,
     session, openSignIn, setSuccessBanner
   } = ctx;
   const copyLink = () => {
@@ -46,13 +45,6 @@ export default function LiveSetup({ ctx, watchLink, wide }: { ctx: any; watchLin
       <div>
         <p className="mb-2 text-sm font-medium">Quality</p>
         <Segmented label="Stream quality" options={QUALITIES} value={streamQuality} onChange={setStreamQuality} isPro={isPro} />
-      </div>
-      <div>
-        <p className="mb-2 text-sm font-medium">Who can watch</p>
-        <Segmented label="Who can watch" options={PRIVACY} value={livePrivacy} onChange={setLivePrivacy} isPro={isPro} />
-        {livePrivacy === 'private' && (
-          <input type="password" aria-label="Stream password" placeholder="Password for viewers" value={livePassword} onChange={event => setLivePassword(event.target.value)} className={field} />
-        )}
       </div>
       <div className={`flex gap-2 ${wide ? 'md:col-span-2 xl:col-span-3 xl:justify-end' : 'pt-1'}`}>
         {session ? (
