@@ -9,6 +9,14 @@ export type ReleaseNote = {
 
 export const releaseNotes: ReleaseNote[] = [
   {
+    version: 'v1.8.4',
+    date: 'January 2027',
+    title: 'Public Streams Only for Now',
+    highlights: [
+      'Private streams are switched off for now while we improve them. Public streams work as before'
+    ]
+  },
+  {
     version: 'v1.8.3',
     date: 'December 2026',
     title: 'Fixes for Watch Together and Capture',
