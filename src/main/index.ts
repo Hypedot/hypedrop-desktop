@@ -549,7 +549,8 @@ function createWindow() {
   });
   mainWindow.webContents.session.setDisplayMediaRequestHandler(async (request, callback) => {
     // Refuses cleanly. An empty object throws here instead, although the page gets its answer.
-    const refuse = () => callback(null as any);
+    // @ts-expect-error Electron accepts null, its types do not say so.
+    const refuse = () => callback(null);
     try {
       const sources = await desktopCapturer.getSources({
         types: ['window', 'screen'],
