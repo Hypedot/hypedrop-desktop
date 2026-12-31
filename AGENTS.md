@@ -41,12 +41,22 @@ The context exposes derived values through lazy getters in `App.tsx`. Keep these
 
 The project may be worked on by GPT/Codex, Gemini, Windsurf, Kilo, OpenCode, Goose, GitHub Copilot Pro, Cline, Google Antigravity, and a collaborator using paid Claude Code.
 
+The **official agent roster** for assigned work is defined in
+`docs/agent-workflow.md`: Claude PM, Claude Code, Codex, Windsurf, and
+ChatGPT, plus the two human partners. Tools named above but not in the
+official roster are not authorized unless the Project Owner explicitly
+approves them.
+
 This roster does not assign ownership or imply that every agent is active. Before editing, check the current task, file ownership, and working-tree changes. Coordinate shared files with the active owner and preserve other contributors' uncommitted work. Use separate worktrees where practical.
 
 - Claude PM (planned, not yet subscribed) manages the GitHub Project board and issue triage only:
   triage, assignment, reporting. It has no code-write, merge, deploy, or
   production permissions and must never mark its own or an agent's Security
   fix as verified or provide final human approval on any task.
+- Human participants: the Project Owner and the Full Development Partner
+  are both full development partners; only the Project Owner may authorize
+  final releases, production deployments, production SQL/Supabase changes,
+  secrets, and final security sign-off (see `docs/agent-workflow.md`).
 
 ### Agent evaluation
 

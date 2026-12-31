@@ -1,15 +1,16 @@
 name: Agent task
-description: Scoped work item for the HypeDrop Project board
+description: Scoped work item for the HypeDrop Project board — filing does NOT assign an owner; claim it via the workflow protocol
 title: "[type] "
 labels: []
 body:
   - type: markdown
     attributes:
       value: |
-        Filed via template so Claude PM can triage consistently.
-        Leave agent assignment to the board — do not self-assign.
-        Priority and Risk are assigned during triage based on technical
-        impact — the flags below are informational, not classification.
+        Filing this Issue does not assign it to anyone. A human partner or
+        AI agent must claim it using the protocol in docs/agent-workflow.md
+        (self-assign → Agent field → In Progress → UTC claim comment).
+        Priority, Risk, and Area are assigned during triage — the fields
+        below are informational only.
   - type: dropdown
     id: task-type
     attributes:
@@ -18,8 +19,9 @@ body:
         - Feature
         - Bug
         - Security
-        - Chore
-        - Docs
+        - Research
+        - Documentation
+        - Maintenance
         - Release
       default: 0
     validations:
@@ -34,35 +36,31 @@ body:
   - type: textarea
     id: acceptance
     attributes:
-      label: Acceptance criteria
-      description: How "done" will be judged. Required before an issue can move to Ready.
+      label: Acceptance criteria / required evidence
+      description: How "done" will be judged — include the evidence type (tests for code, findings+sources for research, content review for docs) per docs/agent-workflow.md.
       placeholder: |
         - [ ] ...
-        - [ ] npm test / typecheck / build pass
+        - [ ] evidence: ...
     validations:
       required: true
   - type: dropdown
     id: suggested-agent
     attributes:
-      label: Suggested agent (optional)
+      label: Suggested agent (optional — not an assignment)
       options:
         - Unassigned
-        - Claude Code
-        - Windsurf
+        - Claude
         - Codex
-        - Copilot
-        - Kilo
-        - Goose
-        - Antigravity
-        - Cline
-        - OpenCode
-        - Gemini
+        - Windsurf
+        - ChatGPT
+        - Human
       default: 0
   - type: checkboxes
     id: flags
     attributes:
       label: Flags
       options:
-        - label: Requires human approval (prod SQL, Supabase, deploy, secrets, release)
+        - label: Requires human approval (release, deploy, prod SQL/Supabase, secrets, security sign-off)
         - label: Touches broadcast / capture / playback / export / updater / installer paths
-        - label: Security-related
+        - label: Security-related — Project Owner approval required before merge
+        - label: Non-repository work (research/planning — no PR required)
