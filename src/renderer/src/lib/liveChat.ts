@@ -1,5 +1,6 @@
 const SHOWN = 50;
-const POLL_MS = 2500;
+/** How often to ask for new messages while they do not arrive by themselves, and as a safety net when they do. */
+const POLL_MS = 2500, POLL_CONNECTED_MS = 20000;
 const COLUMNS = 'id,user_id,username,text,created_at,look,removed';
 type SetMessages = (update: (messages: any[]) => any[]) => void;
 
@@ -23,6 +24,8 @@ export function openLiveChat(db: any, streamerId: string, setMessages: SetMessag
   const removed = new Set<number>();
   // Highest message id seen, so the poll only asks for rows it has not merged yet.
   let lastId = 0;
+  let connected = false;
+  let nextPoll = 0;
   const track = (rows: any[]) => {
     for (const row of rows) if (typeof row?.id === 'number') lastId = Math.max(lastId, row.id);
   };
@@ -43,24 +46,36 @@ export function openLiveChat(db: any, streamerId: string, setMessages: SetMessag
       .eq('streamer_id', streamerId)
       .or(`id.gt.${lastId},removed.eq.true`)
       .order('id', { ascending: false }).limit(SHOWN);
-    if (data) add(data);
+    if (!data || closed) return;
+    // Oldest first, and before add() moves lastId on.
+    const fresh = lastId ? data.filter((row: any) => row.id > lastId && !row.removed).reverse() : [];
+    add(data);
+    fresh.forEach((row: any) => onNew?.(row));
   };
   // unref so the poll never keeps a Node test process alive; browsers ignore it.
-  const timer: any = setInterval(() => { if (!closed) void poll().catch(() => {}); }, POLL_MS);
+  const timer: any = setInterval(() => {
+    if (closed || Date.now() < nextPoll) return;
+    nextPoll = Date.now() + (connected ? POLL_CONNECTED_MS : 0);
+    void poll().catch(() => {});
+  }, POLL_MS);
   timer.unref?.();
   const rows = { schema: 'public', table: 'live_chat_messages', filter: `streamer_id=eq.${streamerId}` };
   const channel = db.channel(`live-chat-${streamerId}`)
     .on('postgres_changes', { event: 'INSERT', ...rows }, ({ new: row }: any) => {
       if (closed) return;
+      // The poll may have been faster.
+      const known = row.id <= lastId;
       add([row]);
-      onNew?.(row);
+      if (!known) onNew?.(row);
     })
     .on('postgres_changes', { event: 'UPDATE', ...rows }, ({ new: row }: any) => add([row]))
     // Also after a lost connection, to catch up on what was missed.
     .on('system', {}, (message: any) => {
-      if (message?.extension === 'postgres_changes' && message.status === 'ok') void load();
+      if (message?.extension !== 'postgres_changes') return;
+      connected = message.status === 'ok';
+      if (connected) void load();
     });
-  void Promise.resolve(db.realtime.setAuth()).then(() => { if (!closed) channel.subscribe(); });
+  void Promise.resolve(db.realtime.setAuth()).then(() => { if (!closed) channel.subscribe((status: string) => { if (status !== 'SUBSCRIBED') connected = false; }); });
   void load();
 
   return {

@@ -132,7 +132,9 @@ test('only audio-requesting display media gets loopback audio', async () => {
   const withoutAudio = await mainHandler({ audioRequested: false });
   assert.equal(withoutAudio.video.id, 'window:7:0');
   assert.equal('audio' in withoutAudio, false);
-  const fallback = await mainHandler({ audioRequested: true }, 'window:missing');
-  assert.equal(fallback.video.id, 'screen:0:0');
-  assert.equal(fallback.audio, 'loopback');
+});
+
+test('a window that is gone is refused, never replaced by the whole screen', async () => {
+  assert.equal(await mainHandler({ audioRequested: true }, 'window:missing'), null);
+  assert.equal((await mainHandler({ audioRequested: true }, null)).video.id, 'screen:0:0', 'nothing chosen yet');
 });

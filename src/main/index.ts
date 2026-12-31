@@ -548,17 +548,21 @@ function createWindow() {
     }
   });
   mainWindow.webContents.session.setDisplayMediaRequestHandler(async (request, callback) => {
+    // Refuses cleanly. An empty object throws here instead, although the page gets its answer.
+    const refuse = () => callback(null as any);
     try {
       const sources = await desktopCapturer.getSources({
         types: ['window', 'screen'],
         thumbnailSize: { width: 150, height: 100 }
       });
       const source = sources.find(candidate => candidate.id === selectedCaptureSourceId)
-        || sources.find(candidate => candidate.id.startsWith('screen:'));
-      callback(source ? { video: source, ...(request.audioRequested ? { audio: 'loopback' } : {}) } : {});
+        // A window that is gone must fail. Taking the screen instead would show things nobody agreed to share.
+        || (selectedCaptureSourceId ? undefined : sources.find(candidate => candidate.id.startsWith('screen:')));
+      if (!source) return refuse();
+      callback({ video: source, ...(request.audioRequested ? { audio: 'loopback' } : {}) });
     } catch (err) {
       console.error('[Main] Display media selection failed:', err);
-      callback({});
+      refuse();
     }
   });
   mainWindow.webContents.on('before-input-event', (event, input) => {

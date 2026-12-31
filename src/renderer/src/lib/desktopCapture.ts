@@ -14,7 +14,9 @@ type CaptureOptions = {
 export async function captureDesktop({ sourceId, width, height, fps, audio }: CaptureOptions) {
   window.electronAPI?.setCaptureSource?.(sourceId);
   // getDisplayMedia rejects mandatory constraints like maxWidth/chromeMediaSource; the handler in main picks the source.
-  const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: Boolean(audio) });
+  const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: Boolean(audio) }).catch(err => {
+    throw err?.name === 'AbortError' ? new Error('This source could not be captured. Check that its window is still open.') : err;
+  });
   const videoTracks = stream.getVideoTracks();
   if (!videoTracks.length) {
     stream.getTracks().forEach(track => track.stop());

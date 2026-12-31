@@ -9,6 +9,17 @@ export type ReleaseNote = {
 
 export const releaseNotes: ReleaseNote[] = [
   {
+    version: 'v1.8.3',
+    date: 'December 2026',
+    title: 'Fixes for Watch Together and Capture',
+    highlights: [
+      'Watch Together: turning "Viewers can add links" on or off now works while you are live',
+      'If the game window you record is gone, HypeDrop never switches to your whole screen by itself',
+      'Private stream chat can be read only by people in that stream'
+    ],
+    staffHighlights: ['Chat asks the server far less often once the live connection works', 'Needs the database update 20261231235000']
+  },
+  {
     version: 'v1.8.0',
     date: 'December 2026',
     title: 'Safer Streams, Highlight Studio and Smooth Updates',

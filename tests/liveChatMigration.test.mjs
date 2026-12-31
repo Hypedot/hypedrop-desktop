@@ -145,3 +145,23 @@ test('flooding is stopped, and chat ends with the broadcast', async () => {
   await assert.rejects(live.say(HOST), /not live/);
   await live.db.close();
 });
+
+test('after the read policy, private chat is closed to everybody outside the stream', async () => {
+  const live = await setup();
+  // What was set by hand while looking for the 403.
+  await live.db.exec(`drop policy live_chat_messages_select on live_chat_messages;
+    create policy live_chat_messages_select on live_chat_messages for select to authenticated using (true);
+    alter function can_watch_live(uuid) security invoker; revoke execute on function can_watch_live(uuid) from public, anon, authenticated;`);
+  for (let run = 0; run < 2; run++) await live.db.exec(read('20261231235000_live_chat_read_policy.sql'));
+  const count = async user => (await live.chat(user)).length;
+  await live.say(VIEWER);
+  assert.deepEqual([await count(HOST), await count(VIEWER), await count(null)], [1, 1, 1], 'public stream');
+  await live.db.exec("update live_streams set is_private = true, stream_password = 'x'");
+  await live.say(HOST, 'secret');
+  assert.deepEqual([await count(HOST), await count(VIEWER), await count(null)], [1, 0, 0], 'private stream');
+  await live.db.exec(`insert into live_viewer_sessions (streamer_id, user_id, expires_at) values ('${HOST}', '${VIEWER}', now() + interval '1 hour')`);
+  assert.equal(await count(VIEWER), 1);
+  await live.act(HOST, 'ban');
+  assert.equal(await count(VIEWER), 0, 'banned');
+  await live.db.close();
+});

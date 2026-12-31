@@ -14,7 +14,7 @@ import type { AppBindings } from './useAppState';
 import { playChatChime } from "./utils/sound";
 
 type LiveStudioBindings = Pick<AppBindings,
-  | 'allowViewerLinks' | 'audioSettings' | 'awardXp' | 'canUseAnimatedIcons'
+  | 'allowViewerLinks' | 'latestRef' | 'audioSettings' | 'awardXp' | 'canUseAnimatedIcons'
   | 'chatEmoteOpen' | 'chatSoundMuted' | 'chatSoundMutedRef' | 'clippingActive'
   | 'healthCheckRef' | 'hotSwapCaptureSource' | 'isBroadcasting' | 'isGuest'
   | 'isPro' | 'isSavingLiveClipRef' | 'isSavingLiveRecording' | 'isStartingStream'
@@ -500,7 +500,8 @@ export function createLiveStudioActions(getContext: () => LiveStudioBindings) {
       await hostSignaling?.close();
       const connections = new Map<string, string>();
       const addSuggestedLink = (link: unknown) => {
-        if (!allowViewerLinks || typeof link !== 'string') return;
+        // The setting as it is now, not as it was when the stream started.
+        if (!getContext().latestRef.current.allowViewerLinks || typeof link !== 'string') return;
         const url = extractWatchUrl(link);
         if (!url) return;
         setWatchQueue(queue => {

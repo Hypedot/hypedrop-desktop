@@ -241,7 +241,7 @@ export default function App() {
     diagnosticReport, bugDiagnostics, openBugReport, handleSettingsSearch,
     openSignIn, handleProUpgrade, settingsCard, renderSettingsCard,
   } = actions;
-  latestRef.current = { startRecording, stopRecording, saveReplayBuffer, startReplayBuffer, saveLiveClipSnapshot, endBroadcast, session };
+  latestRef.current = { startRecording, stopRecording, saveReplayBuffer, startReplayBuffer, saveLiveClipSnapshot, endBroadcast, session, allowViewerLinks };
   const updateActivityBusy = isRecording || countdown !== null || isBroadcasting || isStartingStream ||
     !!watchingStream || isSavingLiveRecording || !!postStreamRecording;
   useLayoutEffect(() => {
