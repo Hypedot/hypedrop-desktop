@@ -40,8 +40,13 @@ if (!process.versions.electron) {
           if (label === 'Live') {
             await run(`Array.from(document.querySelectorAll('button')).find(b => b.textContent.trim() === 'Go live')?.click()`);
             await wait();
+            const press = text => run(`(() => { const b = Array.from(document.querySelectorAll('button')).find(b => b.textContent.trim().toLowerCase() === '${text}'); b?.click(); return !!b; })()`);
+            const pressed = await press('watch together');
+            await wait();
             const form = await run(`(() => { const t = document.body.innerText; return { goLiveForm: /Quality/.test(t) && /Title/.test(t), whoCanWatch: /Who can watch/i.test(t), withPassword: /With password/i.test(t), passwordField: !!document.querySelector('input[aria-label="Stream password"]') }; })()`);
-            console.log('LOOK', JSON.stringify(form));
+            form.pressed = pressed; console.log('LOOK', JSON.stringify(form));
+            await press('go live');
+            await wait();
             const originalSize = window.getSize();
             const wasMaximized = window.isMaximized();
             if (wasMaximized) window.unmaximize();
