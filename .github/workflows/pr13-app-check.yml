@@ -12,8 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: pr13, ref: fad4a63 }
-          - { name: main-before, ref: e8a9151 }
+          - { name: main-final, ref: 5386963623ddd93273e70a81fff539a069028833 }
     name: app-${{ matrix.name }}
     steps:
       - uses: actions/checkout@v4
