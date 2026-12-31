@@ -1,0 +1,33 @@
+name: Windows app check (temporary)
+on:
+  push:
+    branches: [test/windows-app-check-pr13]
+permissions:
+  contents: read
+jobs:
+  app:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: pr13, ref: fad4a63 }
+          - { name: main-before, ref: e8a9151 }
+    name: app-${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - shell: bash
+        run: |
+          cp tests/pr13-look.cjs "$RUNNER_TEMP/look.cjs"
+          git checkout --force ${{ matrix.ref }}
+          git log -1 --format='TESTING %H %s'
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - run: npm run test:app
+      - name: Look at the go-live form in the running app
+        shell: bash
+        run: cp "$RUNNER_TEMP/look.cjs" tests/pr13-look.cjs && node tests/pr13-look.cjs
