@@ -1,0 +1,68 @@
+name: Agent task
+description: Scoped work item for the HypeDrop Project board
+title: "[type] "
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Filed via template so Claude PM can triage consistently.
+        Leave agent assignment to the board — do not self-assign.
+        Priority and Risk are assigned during triage based on technical
+        impact — the flags below are informational, not classification.
+  - type: dropdown
+    id: task-type
+    attributes:
+      label: Task type
+      options:
+        - Feature
+        - Bug
+        - Security
+        - Chore
+        - Docs
+        - Release
+      default: 0
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / goal
+      description: What needs doing and why.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: How "done" will be judged. Required before an issue can move to Ready.
+      placeholder: |
+        - [ ] ...
+        - [ ] npm test / typecheck / build pass
+    validations:
+      required: true
+  - type: dropdown
+    id: suggested-agent
+    attributes:
+      label: Suggested agent (optional)
+      options:
+        - Unassigned
+        - Claude Code
+        - Windsurf
+        - Codex
+        - Copilot
+        - Kilo
+        - Goose
+        - Antigravity
+        - Cline
+        - OpenCode
+        - Gemini
+      default: 0
+  - type: checkboxes
+    id: flags
+    attributes:
+      label: Flags
+      options:
+        - label: Requires human approval (prod SQL, Supabase, deploy, secrets, release)
+        - label: Touches broadcast / capture / playback / export / updater / installer paths
+        - label: Security-related

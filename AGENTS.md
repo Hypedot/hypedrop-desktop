@@ -31,6 +31,9 @@ The context exposes derived values through lazy getters in `App.tsx`. Keep these
 - Keep behavior changes in the owning module. Change shared wiring only when the boundary changes.
 - Coordinate edits to `App.tsx` and `useAppState.ts` when multiple agents are active. Separate Git worktrees help keep simultaneous edits independent.
 - Inspect `git status` and the relevant diff before editing. Preserve existing uncommitted work.
+- All agents follow `docs/agent-workflow.md`: claim protocol, mandatory report
+  template, verification levels, and Done criteria. Check the Project board
+  before starting work; never touch an issue claimed by another agent.
 - Run `npm test`, `npm run typecheck` and `npm run build` after renderer changes.
 - For changes affecting startup or navigation, run `npm run test:app` after building on Windows. For playback or export changes, also run `npm run test:media`.
 
@@ -39,6 +42,11 @@ The context exposes derived values through lazy getters in `App.tsx`. Keep these
 The project may be worked on by GPT/Codex, Gemini, Windsurf, Kilo, OpenCode, Goose, GitHub Copilot Pro, Cline, Google Antigravity, and a collaborator using paid Claude Code.
 
 This roster does not assign ownership or imply that every agent is active. Before editing, check the current task, file ownership, and working-tree changes. Coordinate shared files with the active owner and preserve other contributors' uncommitted work. Use separate worktrees where practical.
+
+- Claude PM (planned, not yet subscribed) manages the GitHub Project board and issue triage only:
+  triage, assignment, reporting. It has no code-write, merge, deploy, or
+  production permissions and must never mark its own or an agent's Security
+  fix as verified or provide final human approval on any task.
 
 ### Agent evaluation
 
