@@ -27,7 +27,13 @@ def overlay(name, base):
     subprocess.check_call(['qemu-img', 'create', '-q', '-f', 'qcow2', '-b', base, '-F', 'qcow2', name])
     if os.path.exists(base + '.vars'): shutil.copy(base + '.vars', name + '.vars')
 def boot(disk):
-    vm = VM(disk, network=NET); vm.wait_ps(8); return vm
+    for last in (False, True):
+        vm = VM(disk, network=NET)
+        try: vm.wait_ps(8); return vm
+        except Exception as e:
+            log('start problem', e)
+            if vm.process.poll() is None: vm.kill()
+            if last: raise
 
 OLD = r'C:\Program Files\HypeDrop\HypeDrop.exe'; NEW = r'C:\Program Files\Bragbolt\Bragbolt.exe'
 def run_as(vm, user, exe, args='', name=None):
@@ -106,9 +112,9 @@ def prepare(disk, base, exe, installer, folder, cache):
 $k='HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon'; sp $k AutoAdminLogon '1'; sp $k DefaultUserName 'Player'; sp $k DefaultPassword '{PASSWORD}'; sp $k DefaultDomainName 'UACTEST'; rp $k AutoLogonCount -ea 0
 netsh interface portproxy add v4tov4 listenport=9333 listenaddress=0.0.0.0 connectport=9222 connectaddress=127.0.0.1 | Out-Null
 New-NetFirewallRule -DisplayName dbg -Direction Inbound -Protocol TCP -LocalPort 9333 -Action Allow -Profile Any | Out-Null""")
-    vm.ps('shutdown /r /t 0 /f'); time.sleep(25); vm._s = time.time(); vm.wait_ps(8)
+    vm.shutdown(); vm = boot(disk)
     assert until(lambda: 'Player' in vm.ps("(Get-CimInstance Win32_Process -Filter \"Name='explorer.exe'\" | % { (Invoke-CimMethod -InputObject $_ -MethodName GetOwner).User }) -join ','"), 180, 3), 'Player did not sign in'
-    time.sleep(20); vm.photo(disk + '-player-desktop')
+    time.sleep(25); vm.key('esc'); vm.photo(disk + '-player-desktop')
     run_as(vm, 'Player', exe, DEBUG); js = page(90); time.sleep(6); vm.photo(disk + '-first-start')
     log(js("""(async()=>{ localStorage.setItem('hypedrop_seen_welcome','true'); localStorage.setItem('bragbolt_seen_welcome','true'); localStorage.setItem('hd_guest','1');
  localStorage.setItem('hd_recording_quality', JSON.stringify({...JSON.parse(localStorage.getItem('hd_recording_quality')||'{}'), fps:30, testMark:'quality'}));

@@ -7,7 +7,7 @@ t0 = time.time()
 def log(*a): print(f'[{time.time()-t0:7.1f}]', *a, flush=True)
 
 class VM:
-    def __init__(self, disk, cds=(), memory='9G', network='user,id=n,hostfwd=tcp:127.0.0.1:5985-:5985'):
+    def __init__(self, disk, cds=(), memory='8G', network='user,id=n,hostfwd=tcp:127.0.0.1:5985-:5985'):
         for f in ('qmp.sock',): pathlib.Path(f).unlink(missing_ok=True)
         vars_ = disk + '.vars'
         if not os.path.exists(vars_): subprocess.check_call(['cp', '/usr/share/OVMF/OVMF_VARS_4M.fd', vars_])
@@ -58,7 +58,7 @@ class VM:
         return out
     def wait_ps(self, minutes=10):
         for end in iter(lambda: time.time(), None):
-            if self.process.poll() is not None: raise RuntimeError('the VM stopped')
+            if self.process.poll() is not None: raise RuntimeError(f'the VM stopped with {self.process.returncode}')
             try:
                 if self.ps('Test-Path C:\\ready.txt', timeout=10) == 'True': return
             except Exception: pass
