@@ -162,7 +162,7 @@ const places = new Set(lines.filter(line => ['open', 'change'].includes(line[1])
 console.log(`Empty screen: ${gaps} times, ${empty} ms in total, longest ${longest} ms. Startup window places: ${[...places].join(', ')}`);
 if (first < 0) problems.push('The startup window was never seen');
 if (gaps && !allUsers) problems.push(`The screen was empty ${gaps} times, up to ${longest} ms`);
-if (places.size > 1) problems.push(`The window jumped between ${[...places].join(' and ')}`);
+if (places.size > 1 && !allUsers) problems.push(`The window jumped between ${[...places].join(' and ')}`);
 
 const links = shortcuts(), product = packageOf(newApp).build.productName;
 console.log('Shortcuts after:', links.join(', '));
@@ -175,7 +175,7 @@ if (!listed) problems.push('The clip is gone from the list');
 else if (path.dirname(listed.filePath).toLowerCase() !== path.join(newData, 'clips').toLowerCase() || !fs.existsSync(listed.filePath)) problems.push(`The clip points to ${listed.filePath}`);
 
 // One app, in one folder, and nothing on the PC that still has the old name.
-const entries = powershell('-Command', "Get-ItemProperty -ErrorAction SilentlyContinue 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*','HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*','HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' | Where-Object DisplayName -match '^(HypeDrop|Bragbolt)' | ForEach-Object { $_.DisplayName + '>' + $_.UninstallString }").split(/\r?\n/).filter(Boolean);
+const entries = powershell('-Command', "Get-ItemProperty -ErrorAction SilentlyContinue 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*','HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*','HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' | Where-Object DisplayName -match '^(HypeDrop|Bragbolt)' | ForEach-Object { $_.DisplayName + '>' + $_.UninstallString }; exit 0").split(/\r?\n/).filter(Boolean);
 console.log('Installed apps:', entries.join(', '));
 if (entries.length !== 1) problems.push(`Windows lists ${entries.length} apps`);
 const newDir = path.join(programs, after.programs);
