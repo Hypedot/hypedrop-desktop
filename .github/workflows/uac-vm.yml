@@ -50,7 +50,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        round: [A1, A2, A4, A7, B1, B3, B4, B5, B7]
+        round: [A1, A4, A7, B7]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4

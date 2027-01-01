@@ -136,11 +136,12 @@ def pixels(vm, name='look'):
 def prompt_in_front(vm):
     """Windows darkens everything, also the taskbar, while the permission prompt is in front."""
     im = pixels(vm); w, h = im.size; strip = im.crop((0, h - 20, w, h - 4)).resize((1, 1)).getpixel((0, 0)); return sum(strip) / 3 < 150
-def double_click_icon(vm):
-    for _ in range(2): vm.click(45, 140)
+def open_icon(vm, exe):
+    """Picks the icon on the desktop by its name and opens it, like a player. Its place is not always the same."""
+    vm.click(700, 300); time.sleep(0.5); vm.type('hypedrop' if 'HypeDrop' in exe else 'bragbolt'); time.sleep(0.5); vm.key('ret')
 def start_update(vm, test, exe, version):
-    offer(version); watch(vm); vm.key('meta_l', 'd'); time.sleep(2); double_click_icon(vm); time.sleep(4)
-    if not processes(vm): note(test, 'the double-click did not start the app, trying once more'); vm.photo(f'{test}-icon'); double_click_icon(vm)
+    offer(version); watch(vm); vm.key('meta_l', 'd'); time.sleep(2); open_icon(vm, exe); time.sleep(4)
+    if not processes(vm): note(test, 'the icon did not start the app, trying once more'); vm.photo(f'{test}-icon'); time.sleep(1.5); open_icon(vm, exe)
     ok = prompt(vm); front = ok and prompt_in_front(vm); vm.photo(f'{test}-prompt'); note(test, f'permission prompt shown: {ok}, in front: {front}')
     if ok and not front:
         im = pixels(vm); w, h = im.size

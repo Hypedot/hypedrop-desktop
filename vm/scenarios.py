@@ -44,7 +44,9 @@ def round_tests(letter, disk, exe, version):
         t = f'T7{L}'; offer(None); switch_to(vm, 'Player2', t); run_as(vm, 'Player2', exe, name='other'); time.sleep(25); vm.photo(f'{t}-other-app'); note(t, 'other user: ' + str(processes(vm)))
         switch_to(vm, 'Player', t); start_update(vm, t, exe, version); vm.type(PASSWORD); vm.key('ret')
         for i, s in enumerate((6, 8, 10, 15)): time.sleep(s); vm.photo(f'{t}-after-{sum((6, 8, 10, 15)[:i+1])}s')
-        state(vm, t); vm.key('ret'); time.sleep(5); vm.photo(f'{t}-message-closed'); vm.key('ret'); time.sleep(15); vm.photo(f'{t}-end'); state(vm, t); timeline(vm, t)
+        state(vm, t); vm.key('ret'); time.sleep(5); vm.photo(f'{t}-message-closed')
+        if windows(vm) and 'Setup\'' in windows(vm)[-1][1]: note(t, 'a second message'); vm.key('ret')
+        time.sleep(40); vm.photo(f'{t}-end'); state(vm, t); timeline(vm, t)
         offer(None); run_as(vm, 'Player', NEW if 'Bragbolt.exe' in vm.ps("gci 'C:\\Program Files\\Bragbolt' -Name -ea 0") else OLD, name='by-hand'); time.sleep(20); vm.photo(f'{t}-opened-by-hand'); note(t, 'after opening by hand: ' + str(processes(vm)))
     def t4(vm):
         t = f'T4{L}'; start_update(vm, t, exe, version); vm.type('wrong-1'); vm.key('ret'); time.sleep(4); vm.photo(f'{t}-wrong-password'); note(t, 'prompt still open after a wrong password: ' + str(prompt(vm, 4)))
