@@ -71,6 +71,6 @@ test('the installer script and the app agree', () => {
 test('an all-users update claims handover only after UAC elevation', () => {
   const script = fs.readFileSync(new URL('../build/installer.nsh', import.meta.url), 'utf8');
   const init = script.slice(script.indexOf('!macro customInit'), script.indexOf('!macro customInstallMode'));
-  assert.match(init, /if \\?\$?\{UAC_IsInnerInstance\}[\\s\\S]*?Call claimHandover/);
-  assert.doesNotMatch(init, /ifNot \\?\$?\{UAC_IsInnerInstance\}[\\s\\S]*?Call claimHandover/);
+  assert.match(init, /\$\{if\}\s+\$\{UAC_IsInnerInstance\}[\s\S]*?Call claimHandover/);
+  assert.doesNotMatch(init, /\$\{ifNot\}\s+\$\{UAC_IsInnerInstance\}[\s\S]*?Call claimHandover/);
 });
