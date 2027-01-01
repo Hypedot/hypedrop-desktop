@@ -31,7 +31,7 @@ Chromium's list of hardware encoders on Windows is H.264, VP9 and AV1. VP8 is no
 | Asking for 60 FPS | Chromium's Windows encoder claims a maximum of 30, so the question "can you do 60?" is answered with no on every PC. The test asks for 30 |
 | Window smaller than 640x480 | `MediaRecorder` quietly uses the processor |
 | Odd width or height | H.264 needs even numbers |
-| NVIDIA driver older than 398.58 | Chromium blocks its H.264 encoder |
+| NVIDIA driver 398.58 or older | Chromium blocks its H.264 encoder |
 | Settings say 1080p, the window is smaller | The real size of the picture counts |
 
 ### Open question: file size
@@ -68,7 +68,7 @@ Nothing in this table has been tried yet, except the last row.
 | PC | What to look for | Result |
 | --- | --- | --- |
 | NVIDIA, GTX 10 series or newer | E and F run, encoder busy. Repeat with ShadowPlay or OBS recording: drivers limit how many encoders run at once | open |
-| NVIDIA, driver older than 398.58 | Skipped, records with VP8 | open |
+| NVIDIA, driver 398.58 or older | Skipped, records with VP8 | open |
 | AMD RX 5000/6000/7000 | Encoder busy (Windows may call it "Video Codec"). Look at the picture in fast scenes | open |
 | AMD processor graphics | As above. Shares memory with the game | open |
 | Intel processor graphics only | Encoder busy. Compare game FPS carefully, because the same chip draws the game | open |

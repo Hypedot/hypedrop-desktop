@@ -30,8 +30,10 @@ jobs:
         run: |
           node bench/run.mjs --check --h264 | Tee-Object bench.txt
           $code = $LASTEXITCODE
-          # Build computers have no sound, so 2 (something is missing) is expected. 1 means it broke.
-          if ($code -eq 1 -or (Select-String -Path bench.txt -Pattern 'Failed:' -Quiet)) { exit 1 }
+          Copy-Item "$([Environment]::GetFolderPath('MyDocuments'))/HypeDrop Benchmark" report -Recurse -ErrorAction SilentlyContinue
+          # Build computers have no sound and no graphics card, so 2 (something is missing) is expected and a round may
+          # fail because it is too slow. 1 means it broke, and the plain recording has to work.
+          if ($code -eq 1 -or (Select-String -Path bench.txt -Pattern 'Recording: the run failed' -Quiet)) { exit 1 }
           exit 0
       - name: Test app
         shell: pwsh
@@ -65,7 +67,6 @@ jobs:
           name: benchmark-report-from-build-computer
           path: |
             bench.txt
-            ${{ env.USERPROFILE }}/Documents/HypeDrop Benchmark
-            C:/Users/runneradmin/Documents/HypeDrop Benchmark
+            report
           if-no-files-found: ignore
           retention-days: 14
