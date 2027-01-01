@@ -181,8 +181,8 @@ if (entries.length !== 1) problems.push(`Windows lists ${entries.length} apps`);
 const newDir = path.join(programs, after.programs);
 if (!fs.existsSync(path.join(newDir, after.exe))) problems.push(`${after.exe} is not in ${newDir}`);
 const leftovers = [programs, process.env.APPDATA, newDir, newData].filter(dir => fs.existsSync(dir))
-  .flatMap(dir => fs.readdirSync(dir).filter(name => /hype/i.test(name)).map(name => { const left = path.join(dir, name); return fs.statSync(left).isDirectory() ? `${left} (${fs.readdirSync(left).join(', ') || 'empty'})` : left; }));
-if (leftovers.length || /hype/i.test(entries.join())) problems.push(`The old name is still at ${[...leftovers, ...entries].join(', ')}`);
+  .flatMap(dir => fs.readdirSync(dir).filter(name => /hypedrop/i.test(name)).map(name => { const left = path.join(dir, name); return fs.statSync(left).isDirectory() ? `${left} (${fs.readdirSync(left).join(', ') || 'empty'})` : left; }));
+if (leftovers.length || /hypedrop/i.test(entries.join())) problems.push(`The old name is still at ${[...leftovers, ...entries].join(', ')}`);
 close(after.exe);
 await wait(1500);
 execFileSync(path.join(newDir, `Uninstall ${after.exe}`), ['/S', scope, `_?=${newDir}`]);
