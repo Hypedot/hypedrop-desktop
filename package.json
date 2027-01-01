@@ -1,7 +1,7 @@
 {
   "name": "hypedrop-desktop",
   "version": "1.8.3",
-  "description": "HypeDrop - Game screen-capture and clip-sharing studio",
+  "description": "Bragbolt - Game screen-capture and clip-sharing studio",
   "main": "out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",
@@ -17,7 +17,7 @@
   },
   "build": {
     "appId": "com.hyped.hypedrop",
-    "productName": "HypeDrop",
+    "productName": "Bragbolt",
     "icon": "resources/icon.ico",
     "files": [
       "out/**/*",
@@ -38,10 +38,11 @@
     ],
     "win": {
       "target": "nsis",
-      "icon": "resources/icon.ico"
+      "icon": "resources/icon.ico",
+      "executableName": "HypeDrop"
     },
     "nsis": {
-      "artifactName": "HypeDrop-Setup.${ext}",
+      "artifactName": "Bragbolt-Setup.${ext}",
       "installerIcon": "resources/icon.ico",
       "uninstallerIcon": "resources/icon.ico",
       "installerHeaderIcon": "resources/icon.ico",
@@ -56,7 +57,8 @@
       "installerHeader": "build/installerHeader.bmp",
       "license": "build/license.txt",
       "createDesktopShortcut": true,
-      "shortcutName": "HypeDrop"
+      "shortcutName": "Bragbolt",
+      "uninstallDisplayName": "Bragbolt ${version}"
     },
     "publish": [
       {
@@ -92,6 +94,7 @@
     "@types/fluent-ffmpeg": "^2.1.24",
     "@types/react": "^18.2.37",
     "@types/react-dom": "^18.2.15",
+    "@types/three": "0.149.0",
     "@vitejs/plugin-react": "^4.2.0",
     "app-builder-bin": "^4.2.0",
     "autoprefixer": "^10.4.16",
@@ -101,6 +104,7 @@
     "esbuild": "0.18.20",
     "postcss": "^8.4.31",
     "tailwindcss": "^3.3.5",
+    "three": "0.149.0",
     "typescript": "^5.2.2",
     "vite": "^5.0.0"
   },

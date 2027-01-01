@@ -16,7 +16,7 @@ export function toAccelerator(event: Pick<React.KeyboardEvent, 'code' | 'ctrlKey
     : special[code];
   if (!key) return null;
   const modifiers = [event.ctrlKey && 'Ctrl', event.altKey && 'Alt', event.shiftKey && 'Shift'].filter(Boolean);
-  // A plain letter would stop working in every other program while HypeDrop runs.
+  // A plain letter would stop working in every other program while Bragbolt runs.
   if (!modifiers.some(name => name !== 'Shift') && !functionKey && !special[code]) return null;
   return [...modifiers, key].join('+');
 }

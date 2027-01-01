@@ -9,7 +9,7 @@ module.exports = {
       // Surfaces are blue glass over the backdrop. Anything that must hide
       // what is under it (dialogs, menus) uses `sheet`.
       colors: {
-        ink: '#040A26',
+        ink: '#050A28',
         sheet: '#0A1130',
         deep: 'rgba(2, 4, 18, 0.55)',
         well: 'rgba(2, 4, 18, 0.5)',
@@ -40,7 +40,8 @@ module.exports = {
         '2xs': ['12px', '17px'],
       },
       backgroundImage: { beam: 'linear-gradient(90deg, #3B55E0, #8464E0)' },
-      borderRadius: { lg: '11px', xl: '16px', '2xl': '22px', '3xl': '30px' },
+      // The letters of the name have no round corners, so the app has hardly any either.
+      borderRadius: { md: '2px', lg: '3px', xl: '4px', '2xl': '5px', '3xl': '6px' },
     },
   },
   plugins: [],

@@ -8,7 +8,7 @@
   body { @apply bg-ink text-chalk antialiased; }
   /* Native menus ignore glass, so they need a solid colour of their own. */
   option { background: #0A1130; color: #F6F8FF; }
-  ::selection { background: #EAEEFF; color: #040A26; }
+  ::selection { background: #EAEEFF; color: #050A28; }
   :focus-visible { outline: 2px solid #EAEEFF; outline-offset: 2px; }
   input::placeholder { color: #97A3D4; opacity: 1; }
   button:disabled { cursor: not-allowed; }
@@ -18,13 +18,34 @@
   /* The wide cut of the typeface is the voice of the app: titles and time, nothing else. */
   .display { font-stretch: 122%; font-weight: 640; letter-spacing: -0.022em; line-height: 1.08; }
   .numerals { font-stretch: 125%; font-weight: 600; letter-spacing: -0.045em; line-height: 0.9; }
-  .btn { @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors disabled:opacity-45; }
+  /* Two shapes, both taken from the letters of the name: slanted sides for what is pressed, two cut corners for what is shown. */
+  .slant { --slant: 10px; clip-path: polygon(var(--slant) 0, 100% 0, calc(100% - var(--slant)) 100%, 0 100%); }
+  .cut { --cut: 20px; clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut))); }
+  .btn { @apply slant inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold transition-colors disabled:opacity-45; }
+  /* An outline outside the shape would be cut away. */
+  .btn:focus-visible, .slant:focus-visible, .cut:focus-visible { outline: 2px solid #5F80FF; outline-offset: -4px; }
   .btn-ice { @apply btn bg-ice text-ink hover:bg-white; }
   .btn-glass { @apply btn bg-raised text-chalk hover:bg-lift; }
   .btn-signal { @apply btn bg-signal text-ink hover:bg-red-400; }
   .keycap { @apply rounded-md px-1.5 py-px text-2xs font-semibold; background: rgb(0 0 0 / 0.14); }
-  .glass { @apply rounded-2xl bg-surface; box-shadow: inset 0 0 0 1px rgb(100 128 235 / 0.17), inset 0 1px 0 rgb(150 172 255 / 0.12); }
+  /* A panel with two cut corners. Painted instead of clipped, so menus inside it can still open beyond its edge. */
+  .glass {
+    @apply relative;
+    --fill: rgb(84 112 230 / 0.13);
+    background:
+      linear-gradient(225deg, transparent 12px, var(--fill) 12.5px) top / 100% 50% no-repeat,
+      linear-gradient(45deg, transparent 12px, var(--fill) 12.5px) bottom / 100% 50% no-repeat;
+  }
+  .glass:hover:is(button) { --fill: rgb(84 112 230 / 0.24); }
+  .glass::after {
+    content: ''; position: absolute; inset: 0; pointer-events: none; background: rgb(112 140 245 / 0.3);
+    clip-path: polygon(evenodd, 0 0, calc(100% - 17px) 0, 100% 17px, 100% 100%, 17px 100%, 0 calc(100% - 17px), 0 0,
+      1px 1px, calc(100% - 17.4px) 1px, calc(100% - 1px) 17.4px, calc(100% - 1px) calc(100% - 1px), 17.4px calc(100% - 1px), 1px calc(100% - 17.4px), 1px 1px);
+  }
 }
+
+/* Lets the 3D name float on any background: its own ground fades out before the edge. */
+.melt { mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent), linear-gradient(transparent, #000 22%, #000 78%, transparent); mask-composite: intersect; }
 
 /* Content dissolves at the edges instead of being cut off. */
 .scroll-fade { mask-image: linear-gradient(transparent, #000 20px, #000 calc(100% - 28px), transparent); }

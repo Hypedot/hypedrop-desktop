@@ -1,4 +1,6 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
+import BrandArt from '../brand/BrandArt';
+import type { Mood } from '../brand/nameEngine';
 import LevelBadge from './LevelBadge';
 import { motionAllowed } from '../lib/pulse';
 import UseAnimations from 'react-useanimations';
@@ -10,7 +12,7 @@ const groups = [
     { id: 'capture', icon: Video, label: 'Recorder' },
     { id: 'live', icon: Radio, label: 'Live' },
     { id: 'library', icon: Library, label: 'Library' },
-    { id: 'hypereel', icon: Clapperboard, label: 'HypeReel' }
+    { id: 'hypereel', icon: Clapperboard, label: 'Sparks' }
   ],
   [
     { id: 'discover', icon: Compass, label: 'Discover' },
@@ -26,6 +28,7 @@ const groups = [
 ];
 
 type Props = {
+  mood: Mood;
   activeView: string;
   setActiveView: (view: any) => void;
   onPro: () => void;
@@ -38,7 +41,7 @@ type Props = {
   onReportBug: () => void;
 };
 
-export default function NavRail({ activeView, setActiveView, onPro, isPro, isBroadcasting, activeLiveStreams, unclaimedQuests, level, xp, onReportBug }: Props) {
+export default function NavRail({ mood, activeView, setActiveView, onPro, isPro, isBroadcasting, activeLiveStreams, unclaimedQuests, level, xp, onReportBug }: Props) {
   const navRef = useRef<HTMLElement>(null);
   const pillRef = useRef<HTMLSpanElement>(null);
   const placedRef = useRef<{ top: number; height: number } | null>(null);
@@ -81,9 +84,9 @@ export default function NavRail({ activeView, setActiveView, onPro, isPro, isBro
 
   return (
     <nav ref={navRef} aria-label="Main" className={`relative z-10 flex flex-shrink-0 flex-col gap-4 overflow-y-auto [@media(min-height:760px)]:gap-6 px-3 pb-4 pt-3 transition-[width] duration-200 ${open ? 'w-[216px]' : 'w-[76px]'}`}>
-      <span ref={pillRef} aria-hidden className="absolute rounded-xl bg-iris" style={{ boxShadow: 'inset 0 0 0 1px rgba(142,163,255,.4), 0 0 26px rgba(80,96,255,.35)' }} />
+      <span ref={pillRef} aria-hidden className="slant absolute" style={{ background: 'linear-gradient(180deg, #2C43C4, #1C2D8F)' }} />
       <div className={`flex flex-shrink-0 items-center gap-2 ${open ? 'justify-between pl-1.5' : 'flex-col'}`}>
-        <img src="./icon.png" alt="HypeDrop Studio" className="h-10 w-10 rounded-xl object-cover" />
+        <BrandArt mark mood={mood} className="h-11 w-[38px]" />
         <button
           onClick={toggle}
           aria-expanded={open}
@@ -135,7 +138,7 @@ export default function NavRail({ activeView, setActiveView, onPro, isPro, isBro
             </button>
           )}
           {index === 2 && !isPro && (
-            <button onClick={onPro} title="HypeDrop Pro" className={`mt-2 ${row} bg-amber-300/15 text-amber-300 hover:bg-amber-300/25`}>
+            <button onClick={onPro} title="Bragbolt Pro" className={`mt-2 ${row} bg-amber-300/15 text-amber-300 hover:bg-amber-300/25`}>
               <Zap size={19} strokeWidth={1.8} className="flex-shrink-0" />
               {open && <span>Get Pro</span>}
             </button>

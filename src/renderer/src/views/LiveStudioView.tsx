@@ -34,24 +34,24 @@ export default function LiveStudioView({ ctx }: { ctx: any }) {
             <div className={activeView === 'live' ? (workspace ? 'flex min-h-0 w-full flex-1 flex-col gap-2' : 'w-full space-y-5') : 'hidden'}>
               <div className={workspace ? 'flex shrink-0 items-center justify-between gap-3' : 'flex flex-wrap items-center justify-between gap-3'}>
                 <div>
-                  <h1 className={workspace ? 'display text-2xl' : 'display text-4xl'}>HypeDrop LIVE</h1>
+                  <h1 className={workspace ? 'display text-2xl' : 'display text-4xl'}>Bragbolt LIVE</h1>
                   <p className={workspace ? 'text-2xs text-soft' : 'mt-2 text-sm text-soft'}>
                     {activeLiveStreams.length === 1 ? '1 stream' : `${activeLiveStreams.length} streams`} right now
                   </p>
                 </div>
                 {isBroadcasting && (
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-signal text-ink text-2xs font-bold">
+                    <span className="flex items-center gap-2 px-3 py-1.5 rounded bg-signal text-ink text-2xs font-bold">
                       <span className="w-2 h-2 rounded-full bg-ink" /> On air
                     </span>
-                    <span className="px-3 py-1.5 rounded-full bg-surface border border-line text-2xs font-bold text-cyan-300">
+                    <span className="px-3 py-1.5 rounded bg-surface border border-line text-2xs font-bold text-cyan-300">
                       {broadcastHealth?.viewers ?? 0} {broadcastHealth?.viewers === 1 ? 'viewer' : 'viewers'}
                     </span>
                     {broadcastHealth && (
                       <span
                         role="status"
                         title={broadcastHealth.detail}
-                        className={`px-3 py-1.5 rounded-full border text-2xs font-bold ${
+                        className={`px-3 py-1.5 rounded border text-2xs font-bold ${
                           broadcastHealth.level === 'smooth' ? 'bg-emerald-950/80 border-emerald-500/60 text-emerald-300'
                             : broadcastHealth.level === 'waiting' ? 'bg-cyan-950/80 border-cyan-500/50 text-cyan-300'
                             : broadcastHealth.level === 'lagging' ? 'bg-amber-950/85 border-amber-500 text-amber-300'
@@ -200,14 +200,14 @@ export default function LiveStudioView({ ctx }: { ctx: any }) {
                             <button
                               onClick={() => openCreatorProfile(watchingStream)}
                               title="Open Creator Profile"
-                              className="max-w-[220px] truncate px-3 py-1 rounded-full bg-black/70 hover:bg-black border border-white/20 text-2xs font-bold"
+                              className="max-w-[220px] truncate px-3 py-1 rounded bg-black/70 hover:bg-black border border-white/20 text-2xs font-bold"
                             >
                               <span className="inline-flex items-center gap-1" style={watchingStream.name_aura_enabled ? { color: watchingStream.name_aura_color, textShadow: `0 0 8px ${watchingStream.name_aura_color}` } : undefined}><UserAnimatedBadge icon={watchingStream.active_icon} size={13} />@{watchingStream.username}</span>
                             </button>
-                            <span className="px-3 py-1 rounded-full bg-signal text-ink text-2xs font-bold">Live</span>
+                            <span className="px-3 py-1 rounded bg-signal text-ink text-2xs font-bold">Live</span>
                           </div>
                           {watchedStreamMuted && (
-                            <div className="absolute bottom-4 left-4 px-3 py-1 rounded-full bg-black/70 text-2xs font-bold text-amber-300">
+                            <div className="absolute bottom-4 left-4 px-3 py-1 rounded bg-black/70 text-2xs font-bold text-amber-300">
                               Stream audio muted by streamer
                             </div>
                           )}

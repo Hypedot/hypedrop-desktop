@@ -67,9 +67,9 @@ async function offerUpdateOnCrash(reason: unknown) {
       buttons: ['Open download page', 'Close'],
       defaultId: 0,
       cancelId: 1,
-      title: 'HypeDrop Studio failed to start',
-      message: 'HypeDrop Studio ran into a problem while starting.',
-      detail: 'You can download the latest HypeDrop Studio build from GitHub and try again.'
+      title: 'Bragbolt failed to start',
+      message: 'Bragbolt ran into a problem while starting.',
+      detail: 'You can download the latest Bragbolt build from GitHub and try again.'
     });
     if (response === 0) openExternalSafely(DOWNLOAD_PAGE);
   } catch (err) {
@@ -204,9 +204,10 @@ const IGNORED_WINDOW_TITLES = [
   'windows input experience',
   'settings',
   'msctfime ui',
-  'default ime',
-  'hypedrop'
+  'default ime'
 ];
+/** Our own window. Compared as a whole: a chat or a browser tab about Bragbolt is fine to capture. */
+const OWN_TITLE = 'bragbolt';
 
 function getAppIcon(): ReturnType<typeof nativeImage.createFromPath> {
   const candidates = app.isPackaged
@@ -333,7 +334,7 @@ function createCountdownWindow() {
     countdownWindow.setAlwaysOnTop(true, 'screen-saver');
     const started = Date.now();
     countdownWindow.once('ready-to-show', () => {
-      // The HypeDrop window shows its own countdown, so a second one on top would only be in the way.
+      // The Bragbolt window shows its own countdown, so a second one on top would only be in the way.
       if (!countdownWindow.isDestroyed() && !mainWindow?.isFocused()) countdownWindow.showInactive();
     });
     setTimeout(() => {
@@ -517,7 +518,7 @@ function createWindow() {
       // Recording, the mic gate and streaming must keep full speed while a game covers the window.
       backgroundThrottling: false
     },
-    backgroundColor: '#040A26',
+    backgroundColor: '#050A28',
     icon: appIcon
   });
   mainWindow.setMenuBarVisibility(false);
@@ -608,7 +609,7 @@ function createWindow() {
           <!DOCTYPE html>
           <html>
             <head>
-              <title>HypeDrop Authentication</title>
+              <title>Bragbolt Authentication</title>
               <style>
                 body { background: #0b0c10; color: #fff; font-family: sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; margin: 0; }
                 .card { background: #12141c; border: 1px solid #1a1c23; padding: 32px; border-radius: 12px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
@@ -618,7 +619,7 @@ function createWindow() {
             <body>
               <div class="card">
                 <h2>Authentication Successful</h2>
-                <p>Signed in! You can close this browser tab and return to HypeDrop.</p>
+                <p>Signed in! You can close this browser tab and return to Bragbolt.</p>
               </div>
               <script>
                 const hash = window.location.hash;
@@ -740,7 +741,7 @@ function createWindow() {
       } catch {}
 
       if (!uninstallerPath || !fs.existsSync(uninstallerPath)) {
-        return { success: false, message: 'Uninstaller not found in this build. Open Windows Settings → Apps → Installed Apps and uninstall HypeDrop there.' };
+        return { success: false, message: 'Uninstaller not found in this build. Open Windows Settings → Apps → Installed Apps and uninstall Bragbolt there.' };
       }
 
       try {
@@ -755,7 +756,7 @@ function createWindow() {
         app.quit();
         return { success: true };
       } catch (err: any) {
-        return { success: false, message: err?.message || 'Could not start the HypeDrop uninstaller.' };
+        return { success: false, message: err?.message || 'Could not start the Bragbolt uninstaller.' };
       }
     });
 
@@ -967,12 +968,12 @@ function createWindow() {
     });
     tray = new Tray(appIcon);
     const contextMenu = Menu.buildFromTemplate([
-      { label: 'Open HypeDrop', click: restoreMainWindow },
+      { label: 'Open Bragbolt', click: restoreMainWindow },
       { label: 'Start / Stop Recording', click: toggleRecording },
       { type: 'separator' },
-      { label: 'Quit HypeDrop', click: () => { isQuitting = true; app.quit(); } }
+      { label: 'Quit Bragbolt', click: () => { isQuitting = true; app.quit(); } }
     ]);
-    tray.setToolTip('HypeDrop');
+    tray.setToolTip('Bragbolt');
     tray.setContextMenu(contextMenu);
     tray.on('double-click', restoreMainWindow);
     tray.on('click', restoreMainWindow);
@@ -1115,7 +1116,7 @@ app.on('will-quit', () => { globalShortcut.unregisterAll(); });
         defaultId: 0,
         cancelId: 2,
         title: 'Your clip is still being saved',
-        message: 'HypeDrop is still saving your last clip. Quitting now would lose it.'
+        message: 'Bragbolt is still saving your last clip. Quitting now would lose it.'
       });
       if (response !== 1) {
         event.preventDefault();
@@ -1156,7 +1157,7 @@ ipcMain.handle('get-sources', async () => {
     .filter(source => {
       if (!source.id.startsWith('window:')) return true;
       const title = source.name.trim().toLowerCase();
-      return title && !IGNORED_WINDOW_TITLES.some(value => title.includes(value));
+      return title && title !== OWN_TITLE && !IGNORED_WINDOW_TITLES.some(value => title.includes(value));
     })
     .map(source => {
       let name = source.name.trim();
@@ -1182,7 +1183,7 @@ ipcMain.handle('clips:get-location', async () => ({ clipsLocation: CLIPS_DIR }))
 
 ipcMain.handle('clips:choose-location', async () => {
   const result = await dialog.showOpenDialog({
-    title: 'Choose HypeDrop Clips Location',
+    title: 'Choose Bragbolt Clips Location',
     properties: ['openDirectory', 'createDirectory']
   });
   if (result.canceled || !result.filePaths[0]) return { clipsLocation: CLIPS_DIR, changed: false };

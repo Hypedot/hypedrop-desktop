@@ -363,7 +363,7 @@ export function createLiveStudioActions(getContext: () => LiveStudioBindings) {
   } = getContext();
     if (!session || isGuest) {
       setShowProModal(false);
-      requireAccount('Going live on HypeDrop LIVE');
+      requireAccount('Going live on Bragbolt LIVE');
       return;
     }
     if (isBroadcasting || isStartingStream) return;
@@ -404,7 +404,7 @@ export function createLiveStudioActions(getContext: () => LiveStudioBindings) {
       const mic = await requestMicrophone(audioSettings);
       const mixer = createLiveMixer(stream, mic, audioSettings);
       liveMixerRef.current = mixer;
-      // HypeDrop LIVE Studio compositor: the outgoing program is the canvas
+      // Bragbolt LIVE Studio compositor: the outgoing program is the canvas
       // render of the active scene (screen + webcam + image + text layers), so
       // WebRTC viewers, the recorder and the clip buffer all see the same
       // composited picture the creator sees in the preview.

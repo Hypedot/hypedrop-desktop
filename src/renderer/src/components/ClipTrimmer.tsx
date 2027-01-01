@@ -21,7 +21,7 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed, onExported }: Cl
   const [endSec, setEndSec] = useState<number>(initialEnd);
   const [trimming, setTrimming] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // HypeTrim (9:16) export state
+  // BoltCut (9:16) export state
   const [hypeMode, setHypeMode] = useState<'center' | 'blur'>('center');
   const [hypeCaption, setHypeCaption] = useState('');
   const [exporting, setExporting] = useState(false);
@@ -80,7 +80,7 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed, onExported }: Cl
     }
   };
 
-  // Saved HypeDrop LIVE Studio 9:16 composition -> guides the vertical crop on
+  // Saved Bragbolt LIVE Studio 9:16 composition -> guides the vertical crop on
   // both axes; horizontal focus alone cannot reproduce every vertical layout.
   const studioFocusX = clip.studioLayout?.length ? horizontalFocusX(clip.studioLayout as any) : undefined;
   const studioFocusY = clip.studioLayout?.length ? verticalFocusY(clip.studioLayout as any) : undefined;
@@ -101,19 +101,19 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed, onExported }: Cl
       if (res?.ok && res?.outputPath) {
         const entry = await window.electronAPI?.saveClip?.({
           filePath: res.outputPath,
-          title: `${clip.title || 'Clip'} (HypeTrim)`,
+          title: `${clip.title || 'Clip'} (BoltCut)`,
           durationSec: Math.round(Number(selectedDuration)),
           source: 'hypereel',
           temporary: true
         });
-        if (onExported) onExported('HypeTrim exported to your clips!', entry);
+        if (onExported) onExported('BoltCut exported to your clips!', entry);
         else onTrimmed();
         onClose();
       } else {
-        throw new Error(res?.message || 'HypeTrim export failed');
+        throw new Error(res?.message || 'BoltCut export failed');
       }
     } catch (err: any) {
-      setError(err?.message || 'Failed to export HypeTrim');
+      setError(err?.message || 'Failed to export BoltCut');
       setExporting(false);
     }
   };
@@ -124,7 +124,7 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed, onExported }: Cl
         <div className="flex items-center justify-between px-6 py-4 border-b border-line">
           <div className="flex items-center gap-2">
             <AnimatedIcon icon="scissors" size={20} className="text-cyan-300" />
-            <h2 className="display text-xl">{clip.hypeTrim ? 'HypeTrim' : 'Trim clip'}</h2>
+            <h2 className="display text-xl">{clip.hypeTrim ? 'BoltCut' : 'Trim clip'}</h2>
           </div>
           <button onClick={onClose} className="p-1.5 rounded-lg text-dim hover:text-white hover:bg-surface transition-all">
             <X size={20} />
@@ -146,10 +146,10 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed, onExported }: Cl
           <div className="space-y-4 bg-well p-4 rounded-xl border border-line">
             <div className="flex items-center gap-2">
               <Smartphone size={15} className="text-cyan-300" />
-              <h3 className="text-sm font-semibold">HypeTrim (9:16)</h3>
+              <h3 className="text-sm font-semibold">BoltCut (9:16)</h3>
               <span className="text-2xs text-dim">1080×1920 vertical export</span>
               {clip.studioLayout?.length ? (
-                <span className="ml-auto flex items-center gap-1 rounded-full bg-violet-500/15 px-2 py-0.5 text-2xs font-bold text-violet-200 ring-1 ring-violet-400/40" title="This clip carries your saved HypeDrop LIVE Studio 9:16 scene composition">
+                <span className="ml-auto flex items-center gap-1 rounded bg-violet-500/15 px-2 py-0.5 text-2xs font-bold text-violet-200 ring-1 ring-violet-400/40" title="This clip carries your saved Bragbolt LIVE Studio 9:16 scene composition">
                   <LayoutTemplate size={11} /> Studio layout
                 </span>
               ) : null}
@@ -193,7 +193,7 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed, onExported }: Cl
               disabled={exporting || trimming}
               className="w-full rounded-xl bg-ice px-4 py-2.5 text-xs font-bold text-ink hover:bg-white transition-all flex items-center justify-center gap-2 disabled:opacity-50"
             >
-              {exporting ? 'Exporting HypeTrim…' : <><AnimatedIcon icon="download" size={15} interaction="hover" /> Export HypeTrim (9:16)</>}
+              {exporting ? 'Exporting BoltCut…' : <><AnimatedIcon icon="download" size={15} interaction="hover" /> Export BoltCut (9:16)</>}
             </button>
             <p className="text-2xs text-dim text-center">Exports the selected range to a new 9:16 clip in your library.</p>
           </div>

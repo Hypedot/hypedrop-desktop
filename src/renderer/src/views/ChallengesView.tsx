@@ -21,7 +21,7 @@ export default function ChallengesView({ ctx }: { ctx: any }) {
           <h1 className="display text-5xl">{RANKS[index].name}</h1>
           <p className="mt-3 text-soft">Level {level}{next && `. ${next.name} begins at level ${next.from}.`}</p>
           <div className="mt-7 h-2.5 max-w-[560px] overflow-hidden rounded-full bg-raised"><div className="h-full rounded-full bg-beam transition-[width] duration-700" style={{ width: `${(inLevel / XP_PER_LEVEL) * 100}%` }} /></div>
-          <p className="mt-3 text-sm text-soft"><span className="font-semibold text-chalk">{XP_PER_LEVEL - inLevel} XP</span> to level {level + 1}, worth 100 HypePoints</p>
+          <p className="mt-3 text-sm text-soft"><span className="font-semibold text-chalk">{XP_PER_LEVEL - inLevel} XP</span> to level {level + 1}, worth 100 Volts</p>
         </div>
       </header>
 

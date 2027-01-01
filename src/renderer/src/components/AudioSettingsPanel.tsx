@@ -11,7 +11,7 @@ type Props = {
 const rows = [
   { id: 'game', label: 'PC Audio (game, Discord, music)', icon: Volume2 },
   { id: 'microphone', label: 'Microphone', icon: Mic },
-  { id: 'clipSound', label: 'HypeDrop Clip Sound', icon: Music2 }
+  { id: 'clipSound', label: 'Bragbolt Clip Sound', icon: Music2 }
 ];
 
 export default function AudioSettingsPanel({ settings, onChange }: Props) {
@@ -137,7 +137,7 @@ export default function AudioSettingsPanel({ settings, onChange }: Props) {
           Noise Threshold <span className="float-right text-cyan-300">{settings.noiseThreshold}%</span>
           <input type="range" min="0" max="100" value={settings.noiseThreshold} onChange={e => update({ ...settings, noiseThreshold: Number(e.target.value) })} className="mt-2 w-full accent-[#5C78F0]" />
         </label>
-        <Toggle label="Push To Talk" description="Mute the microphone until the key is held. Works only while the HypeDrop window is focused." value={settings.pushToTalk} onChange={value => update({ ...settings, pushToTalk: value })} />
+        <Toggle label="Push To Talk" description="Mute the microphone until the key is held. Works only while the Bragbolt window is focused." value={settings.pushToTalk} onChange={value => update({ ...settings, pushToTalk: value })} />
         <input
           value={settings.pushToTalkKey}
           onKeyDown={e => {
@@ -159,7 +159,7 @@ function Toggle({ label, description, value, onChange }: { label: string; descri
   return (
     <div className="mt-4 flex items-center justify-between gap-4 border-t border-line pt-4">
       <div><p className="text-xs font-bold">{label}</p><p className="text-xs text-soft">{description}</p></div>
-      <button onClick={() => onChange(!value)} className={`rounded-full px-3 py-1.5 text-2xs font-bold ${value ? 'bg-iris text-white ' : 'bg-raised text-soft'}`}>{value ? 'ON' : 'OFF'}</button>
+      <button onClick={() => onChange(!value)} className={`rounded px-3 py-1.5 text-2xs font-bold ${value ? 'bg-iris text-white ' : 'bg-raised text-soft'}`}>{value ? 'ON' : 'OFF'}</button>
     </div>
   );
 }

@@ -85,7 +85,7 @@ export function openHostSignaling(db: any, hostId: string, { onSignal, onEnded, 
     if (!closed) channel.subscribe((status: string) => {
       if (closed || warned || (status !== 'CHANNEL_ERROR' && status !== 'TIMED_OUT')) return;
       warned = true;
-      onProblem('Viewers cannot connect to your stream right now. HypeDrop keeps trying.');
+      onProblem('Viewers cannot connect to your stream right now. Bragbolt keeps trying.');
     });
   });
 

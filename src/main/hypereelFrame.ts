@@ -1,4 +1,4 @@
-// HypeTrim 9:16 reframing helpers (pure - no electron imports, unit-testable).
+// BoltCut 9:16 reframing helpers (pure - no electron imports, unit-testable).
 //
 // The saved LIVE Studio composition gives a normalized 0..1 focus point per
 // axis. Horizontal focus alone cannot reproduce every vertical composition:

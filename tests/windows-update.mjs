@@ -1,7 +1,8 @@
 // Windows only. Builds two versions, installs the older one and lets it update itself for real, while
 // tests/windows-update-watch.ps1 records the screen. Fails if the screen was ever empty, if a console
 // window appeared or if the app was started more than once.
-// It closes HypeDrop, clears its update cache and uninstalls it. That is why it refuses to run anywhere but on
+// The program file is still called HypeDrop.exe, see tests/brand.test.mjs.
+// It closes Bragbolt, clears its update cache and uninstalls it. That is why it refuses to run anywhere but on
 // a GitHub-hosted runner or in Windows Sandbox, and there is no switch to override that. Needs `npm run build` first.
 // Usage: node tests/windows-update.mjs [--old <project folder>] [--new <project folder>] [--out <folder>]
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
@@ -46,11 +47,12 @@ function build(project, version) {
 const HANDOVER_FILE = 'update-handover';
 const powershell = (...args) => execFileSync('powershell.exe', ['-NoProfile', ...args], { encoding: 'utf8' }).trim();
 const installedVersion = () => powershell('-Command',
-  "(Get-ItemProperty -ErrorAction SilentlyContinue 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' | Where-Object DisplayName -like 'HypeDrop*').DisplayVersion");
+  "(Get-ItemProperty -ErrorAction SilentlyContinue 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' | Where-Object DisplayName -match '^(HypeDrop|Bragbolt)').DisplayVersion");
 
 const alreadyThere = installedVersion();
 if (alreadyThere) { console.error(`Refused: HypeDrop ${alreadyThere} is installed here.`); process.exit(2); }
 
+const setup = files => fs.readdirSync(files).find(name => /^(HypeDrop|Bragbolt)-Setup\.exe$/i.test(name));
 const oldFiles = build(oldApp, OLD), newFiles = build(newApp, NEW);
 fs.rmSync(out, { recursive: true, force: true });
 fs.rmSync(cache, { recursive: true, force: true });
@@ -64,7 +66,7 @@ const server = http.createServer((request, response) => {
 
 // Version 1.7.5 and older sometimes crash during a first installation, hence the attempts.
 for (let attempt = 1; !installedVersion(); attempt++) {
-  try { execFileSync(path.join(oldFiles, 'HypeDrop-Setup.exe'), ['/S']); } catch (error) {
+  try { execFileSync(path.join(oldFiles, setup(oldFiles)), ['/S']); } catch (error) {
     console.log(`The installer crashed (${error.status.toString(16)})`);
     if (oldApp === newApp && attempt === 1) process.exitCode = 1;
     if (attempt > 15) throw error;
@@ -79,11 +81,11 @@ const lateProblems = [];
 if (oldApp === newApp) {
   const late = path.join(out, 'late');
   fs.mkdirSync(late);
-  fs.copyFileSync(path.join(newFiles, 'HypeDrop-Setup.exe'), path.join(late, 'HypeDrop-Setup.exe'));
+  fs.copyFileSync(path.join(newFiles, setup(newFiles)), path.join(late, setup(newFiles)));
   fs.writeFileSync(path.join(late, HANDOVER_FILE), 'cancelled');
   const running = spawn(path.join(appDir, 'HypeDrop.exe'), [], { detached: true, stdio: 'ignore' });
   await wait(6000);
-  const result = spawnSync(path.join(late, 'HypeDrop-Setup.exe'), ['--updated', '--force-run'], { timeout: 60000 });
+  const result = spawnSync(path.join(late, setup(newFiles)), ['--updated', '--force-run'], { timeout: 60000 });
   if (result.status !== 0) lateProblems.push(`A late installer ended with ${result.status}`);
   if (running.exitCode !== null || running.signalCode !== null) lateProblems.push('A late installer closed the running app');
   if (installedVersion() !== OLD) lateProblems.push('A late installer replaced the app');
@@ -91,6 +93,15 @@ if (oldApp === newApp) {
 }
 try { execFileSync('taskkill', ['/f', '/im', 'HypeDrop.exe'], { stdio: 'ignore' }); } catch { /* it was not started */ }
 await wait(1500);
+// What a player would miss: clips, settings, and the shortcuts to start the app with.
+const data = path.join(process.env.APPDATA, 'hypedrop-desktop');
+const kept = { 'clips/library.json': '[{"id":"1","title":"Keep me","filePath":"C:\\\\none.mp4","durationSec":5,"createdAt":"2027-01-01T00:00:00.000Z"}]', 'keep-me.txt': 'mine' };
+for (const [name, text] of Object.entries(kept)) {
+  fs.mkdirSync(path.dirname(path.join(data, name)), { recursive: true });
+  fs.writeFileSync(path.join(data, name), text);
+}
+const shortcuts = () => powershell('-Command', "$s=New-Object -ComObject WScript.Shell; foreach($d in [Environment]::GetFolderPath('Desktop'),[Environment]::GetFolderPath('Programs')){ Get-ChildItem $d -Filter *.lnk | Where-Object BaseName -match '^(HypeDrop|Bragbolt)' | ForEach-Object { $_.BaseName + '>' + (Test-Path $s.CreateShortcut($_.FullName).TargetPath) } }").split(/\r?\n/).filter(Boolean);
+console.log('Shortcuts before:', shortcuts().join(', '));
 // Only now, or the first start would already update itself.
 server.listen(PORT, '127.0.0.1');
 
@@ -107,7 +118,7 @@ const isMain = ([, , , size]) => Number(size?.split('x')[0]) > 900;
 let finished = false;
 for (const end = Date.now() + 240000; Date.now() < end && !finished; await wait(500)) {
   const lines = read();
-  const installer = lines.findLastIndex(line => line[1] === 'process' && /^HypeDrop-Setup/i.test(line[2]));
+  const installer = lines.findLastIndex(line => line[1] === 'process' && /^(HypeDrop|Bragbolt)-Setup/i.test(line[2]));
   finished = installer >= 0 && lines.slice(installer).some(line => line[1] === 'open' && line[2] === 'HypeDrop.exe' && isMain(line));
 }
 await wait(8000);
@@ -120,7 +131,7 @@ console.log(lines.map(line => line.join('  ')).join('\n'));
 const version = installedVersion();
 if (!finished) problems.push('The new version never showed its main window');
 if (version !== NEW) problems.push(`Version ${version} is installed instead of ${NEW}`);
-const installerAt = lines.findIndex(line => line[1] === 'process' && /^HypeDrop-Setup/i.test(line[2]));
+const installerAt = lines.findIndex(line => line[1] === 'process' && /^(HypeDrop|Bragbolt)-Setup/i.test(line[2]));
 const starts = lines.slice(installerAt).filter(line => line[1] === 'process' && line[2] === 'HypeDrop.exe' && line[3] !== 'from HypeDrop.exe');
 if (starts.length !== 1) problems.push(`The new version was started ${starts.length} times`);
 if (lines.slice(installerAt).some(line => line[1] === 'process' && line[2] === 'powershell.exe' && !/HypeDrop\.exe/.test(line[3]))) problems.push('The installer ran PowerShell');
@@ -138,12 +149,19 @@ for (let i = Math.max(first, 0); i < cover.length; i++) {
   empty += length;
   longest = Math.max(longest, length);
 }
-const places = new Set(lines.filter(line => ['open', 'change'].includes(line[1]) && /^HypeDrop/i.test(line[2]) && !isMain(line)).map(line => line[3]));
+const places = new Set(lines.filter(line => ['open', 'change'].includes(line[1]) && /^(HypeDrop|Bragbolt)/i.test(line[2]) && !isMain(line)).map(line => line[3]));
 console.log(`Empty screen: ${gaps} times, ${empty} ms in total, longest ${longest} ms. Startup window places: ${[...places].join(', ')}`);
 if (first < 0) problems.push('The startup window was never seen');
 if (gaps) problems.push(`The screen was empty ${gaps} times, up to ${longest} ms`);
 if (places.size > 1) problems.push(`The window jumped between ${[...places].join(' and ')}`);
 
+const links = shortcuts(), product = JSON.parse(fs.readFileSync(path.join(newApp, 'package.json'), 'utf8')).build.productName;
+console.log('Shortcuts after:', links.join(', '));
+if (links.length !== 2 || links.some(link => link !== `${product}>True`)) problems.push(`The shortcuts are ${links.join(', ') || 'gone'}`);
+for (const [name, text] of Object.entries(kept)) {
+  const now = fs.existsSync(path.join(data, name)) ? fs.readFileSync(path.join(data, name), 'utf8') : '';
+  if (name.endsWith('.json') ? !now.includes('Keep me') : now !== text) problems.push(`${name} did not survive the update`);
+}
 try { execFileSync('taskkill', ['/f', '/im', 'HypeDrop.exe'], { stdio: 'ignore' }); } catch { /* already closed */ }
 await wait(1500);
 execFileSync(path.join(appDir, 'Uninstall HypeDrop.exe'), ['/S', '/currentuser', `_?=${appDir}`]);

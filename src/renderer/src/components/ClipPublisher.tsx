@@ -70,26 +70,26 @@ export default function ClipPublisher({ video, form, onChange, publishing, onPub
           </p>
           <div className="rounded-xl border border-line bg-well p-3">
             <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2 text-xs font-bold text-white"><Clapperboard size={15} className="text-ice" /> HypeReel</div>
+              <div className="flex items-center gap-2 text-xs font-bold text-white"><Clapperboard size={15} className="text-ice" /> Sparks</div>
               {canPostToHypeReel ? (
                 <label className="flex cursor-pointer items-center gap-2 text-2xs font-semibold text-soft">
                   <input type="checkbox" checked={postToHypeReel} onChange={event => setPostToHypeReel(event.target.checked)} className="h-3.5 w-3.5 accent-[#5C78F0]" />
-                  Post to HypeReel
+                  Post to Sparks
                 </label>
               ) : (
-                <span className="text-2xs font-semibold text-amber-300">Clips must be 60s or shorter for HypeReel</span>
+                <span className="text-2xs font-semibold text-amber-300">Clips must be 60s or shorter for Sparks</span>
               )}
             </div>
-            <p className="mt-1.5 text-2xs text-dim">HypeReel highlights play in the vertical feed and must be 60 seconds or shorter.</p>
+            <p className="mt-1.5 text-2xs text-dim">Sparks play in the vertical feed and must be 60 seconds or shorter.</p>
             <div className="mt-2 flex flex-wrap gap-2">
               {clipSource === 'hypereel' && onHypeTrim && (
-                <button type="button" onClick={onHypeTrim} className="flex items-center gap-1.5 rounded-lg bg-iris/20 px-2.5 py-1.5 text-2xs font-bold text-white transition-colors hover:bg-iris/30"><Smartphone size={12} /> Open in HypeTrim</button>
+                <button type="button" onClick={onHypeTrim} className="flex items-center gap-1.5 rounded-lg bg-iris/20 px-2.5 py-1.5 text-2xs font-bold text-white transition-colors hover:bg-iris/30"><Smartphone size={12} /> Open in BoltCut</button>
               )}
               {canPostToHypeReel && clipSource !== 'hypereel' && onHypeTrim && (
-                <button type="button" onClick={onHypeTrim} className="flex items-center gap-1.5 rounded-lg bg-iris/20 px-2.5 py-1.5 text-2xs font-bold text-white transition-colors hover:bg-iris/30"><Smartphone size={12} /> Convert to 9:16 in HypeTrim</button>
+                <button type="button" onClick={onHypeTrim} className="flex items-center gap-1.5 rounded-lg bg-iris/20 px-2.5 py-1.5 text-2xs font-bold text-white transition-colors hover:bg-iris/30"><Smartphone size={12} /> Convert to 9:16 in BoltCut</button>
               )}
               {!canPostToHypeReel && onTrimToSixty && (
-                <button type="button" onClick={onTrimToSixty} className="flex items-center gap-1.5 rounded-lg bg-amber-300/15 px-2.5 py-1.5 text-2xs font-bold text-amber-200 transition-colors hover:bg-amber-300/25"><Scissors size={12} /> Trim to ≤ 60s in HypeTrim</button>
+                <button type="button" onClick={onTrimToSixty} className="flex items-center gap-1.5 rounded-lg bg-amber-300/15 px-2.5 py-1.5 text-2xs font-bold text-amber-200 transition-colors hover:bg-amber-300/25"><Scissors size={12} /> Trim to ≤ 60s in BoltCut</button>
               )}
             </div>
           </div>

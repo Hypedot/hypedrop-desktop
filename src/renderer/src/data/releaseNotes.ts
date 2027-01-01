@@ -9,6 +9,20 @@ export type ReleaseNote = {
 
 export const releaseNotes: ReleaseNote[] = [
   {
+    version: 'v1.9.0',
+    date: 'January 2027',
+    title: 'HypeDrop Is Now Bragbolt',
+    highlights: [
+      'A new name that is alive: 3D metal letters that breathe, with lightning running through them',
+      'Lightning strikes the name when you save a clip, start a recording or reach a new level',
+      'The name shows what the app is doing. Its bolt is white when calm, red while recording and violet while live',
+      'A new look on every screen, cut from the same sharp shapes as the letters',
+      'A new icon: a B with a bolt as its spine',
+      'New names to match: the vertical feed HypeReel is now Sparks, the vertical export HypeTrim is now BoltCut, and HypePoints are now Volts',
+      'Your clips, settings, level, points and account stay exactly as they were'
+    ]
+  },
+  {
     version: 'v1.8.4',
     date: 'January 2027',
     title: 'Safer Recordings',

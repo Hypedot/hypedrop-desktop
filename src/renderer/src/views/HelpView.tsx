@@ -6,7 +6,7 @@ export default function HelpView({ ctx }: { ctx: any }) {
   const questions = [
     ['Which keys do I press?', `${hotkeys.record} starts and stops a recording. ${hotkeys.replay} saves the instant replay. ${hotkeys.marker} marks a moment while you are live. You can change all three in Settings, under Keybinds.`],
     ['The picture is black or flickers', 'Choose the exact game window or display as the source, then start again.'],
-    ['There is no sound, or the mic is quiet', 'Turn on PC audio and the microphone in Settings, under Audio Sources, and check that Windows lets HypeDrop Studio use the microphone.'],
+    ['There is no sound, or the mic is quiet', 'Turn on PC audio and the microphone in Settings, under Audio Sources, and check that Windows lets Bragbolt use the microphone.'],
     ['My game is not found', 'Start the game first, then open the source list in the recorder and pick its window.'],
     ['Where are my clips?', 'On this PC, until you publish them. The folder is in Settings, under Replay & Game Detect. Uninstalling keeps your clips.']
   ];
