@@ -27,7 +27,7 @@ const bundle = (await build({
 
 async function stream(t, { bytes = 5000 } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hd-live-'));
-  const handlers = {}, world = { conversion: 'works', asked: [], answers: [], reviews: 0, stayed: 0 };
+  const handlers = {}, world = { conversion: 'works', asked: [], answers: [], reviews: 0, stayed: 0, saveLibraryFails: false };
   const ipcMain = { handle: (name, run) => { handlers[name] = run; }, on: (name, run) => { handlers[name] = run; } };
   const ffmpeg = () => {
     const events = {};
@@ -44,10 +44,10 @@ async function stream(t, { bytes = 5000 } = {}) {
   const module = { exports: {} };
   vm.runInThisContext(`(function (require, module, exports) {${bundle}\n})`)(name => stand[name] ?? require(name), module, module.exports);
   const main = module.exports, library = [];
-  main.registerMediaLibraryIpc({ getClipsDir: () => dir, getLibrary: () => library, saveLibrary() {}, supabase: {}, authorClient: () => ({}) });
+  main.registerMediaLibraryIpc({ getClipsDir: () => dir, getLibrary: () => library.slice(), saveLibrary(data) { if (world.saveLibraryFails) throw new Error('metadata failed'); library.length = 0; library.push(...data); }, supabase: {}, authorClient: () => ({}) });
 
   const guard = main.createQuitGuard({
-    state: () => ({ recording: false, live: false, saving: main.unsavedClips.any(), undecided: main.hasUndecidedLiveRecording() }),
+    state: () => ({ recording: false, live: false, saving: main.unsavedClips.pending(), undecided: main.hasUndecidedLiveRecording(), attention: main.unsavedClips.hasAttention() }),
     ask: question => { world.asked.push(question.title); return question.buttons.indexOf(world.answers.shift()); },
     whenSaved: options => main.unsavedClips.whenSaved(options),
     quit() {},
@@ -64,6 +64,7 @@ async function stream(t, { bytes = 5000 } = {}) {
     tempPath, library, main,
     save: () => handlers['live-recording:save'](null, { tempPath, title: 'stream', durationSec: 5 }),
     discard: () => handlers['live-recording:discard'](null, tempPath),
+    handlers, dir,
     tryQuit: (...answers) => { world.answers.push(...answers); return guard.mayQuit(); }
   });
 }
@@ -118,9 +119,72 @@ test('while it is being saved the saving question is asked instead', async t => 
   await saving;
 });
 
-test('nothing is asked for a recording too small to be offered, or once its window is gone', async t => {
+test('nothing is asked for a recording too small to be offered; a gone window leaves recovered footage', async t => {
   assert.equal((await stream(t, { bytes: 10 })).tryQuit(), true);
   const world = await stream(t);
   world.main.forgetLiveRecordingChoice();
-  assert.equal(world.tryQuit(), true);
+  assert.equal(world.tryQuit('Cancel'), false);
+  assert.deepEqual(world.asked, ['Recovered recording needs attention']);
+  assert.equal(fs.existsSync(world.tempPath), true);
+});
+
+test('starting a new stream cannot delete an undecided or saving recording', async t => {
+  const world = await stream(t);
+  await assert.rejects(world.handlers['live-recording:start'](null, { title: 'next' }), /previous stream recording/);
+  assert.equal(fs.existsSync(world.tempPath), true);
+  const saving = world.save();
+  await assert.rejects(world.handlers['live-recording:start'](null, { title: 'next' }), /previous stream recording/);
+  await saving;
+});
+
+test('renderer crash preserves recoverable live and capture footage', async t => {
+  const world = await stream(t);
+  const captureId = await world.handlers['capture-file:open']();
+  const capture = Buffer.alloc(12000, 1);
+  capture.set([0x1a, 0x45, 0xdf, 0xa3]);
+  await world.handlers['capture-file:write'](null, { id: captureId, bytes: capture });
+  await world.main.handleRendererGone();
+  assert.equal(fs.existsSync(world.tempPath), true);
+  assert.equal(world.main.unsavedClips.hasAttention(), true);
+  assert.equal(world.main.unsavedClips.attentionPaths().length, 2);
+  for (const file of world.main.unsavedClips.attentionPaths()) fs.rmSync(file, { force: true });
+});
+
+test('library metadata failure keeps the temporary source for retry', async t => {
+  const world = await stream(t);
+  const source = path.join(world.dir, 'source.mp4');
+  fs.writeFileSync(source, 'video');
+  world.saveLibraryFails = true;
+  await assert.rejects(world.handlers['library:save-clip'](null, { filePath: source, title: 'clip', durationSec: 1, temporary: true }), /metadata failed/);
+  assert.equal(fs.existsSync(source), true);
+  assert.deepEqual(fs.readdirSync(world.dir), ['source.mp4']);
+  world.saveLibraryFails = false;
+  await world.handlers['library:save-clip'](null, { filePath: source, title: 'clip', durationSec: 1, temporary: true });
+  assert.equal(fs.existsSync(source), false);
+  assert.equal(world.library.length, 1);
+});
+
+test('too-short capture is cleanup, not a failed save', async t => {
+  const world = await stream(t);
+  await world.discard();
+  const id = await world.handlers['capture-file:open']();
+  await world.handlers['capture-file:write'](null, { id, bytes: Buffer.from([0x1a, 0x45, 0xdf, 0xa3]) });
+  const waiting = world.main.unsavedClips.whenSaved();
+  await assert.rejects(world.handlers['capture-file:close'](null, { id }), /too short/);
+  assert.equal(await waiting, true);
+  assert.equal(world.main.unsavedClips.any(), false);
+});
+
+test('failed conversion keeps raw footage in needs-attention', async t => {
+  const world = await stream(t);
+  await world.discard();
+  const raw = path.join(world.dir, 'raw.webm');
+  fs.writeFileSync(raw, 'raw');
+  world.main.unsavedClips.add(raw);
+  world.conversion = 'fails';
+  // compress-video uses encodeWithFallback, whose ffmpeg stand-in is not the live-save command;
+  // exercise the same tracking transition through a missing input instead.
+  await assert.rejects(world.handlers['compress-video'](null, { inputPath: raw, outputPath: path.join(world.dir, 'raw.mp4'), duration: 5 }));
+  assert.equal(fs.existsSync(raw), true);
+  assert.equal(world.main.unsavedClips.hasAttention(), true);
 });

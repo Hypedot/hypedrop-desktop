@@ -90,3 +90,17 @@ test('a crashed window does not count as saved', async () => {
   clips.clear();
   assert.equal(await waiting, false);
 });
+
+
+test('recoverable failure remains needs-attention until done', async () => {
+  const clips = createUnsavedClips();
+  clips.add('raw.webm');
+  const waiting = clips.whenSaved();
+  clips.failed('raw.webm', true);
+  assert.equal(await waiting, false);
+  assert.equal(clips.pending(), false);
+  assert.equal(clips.hasAttention(), true);
+  assert.equal(clips.any(), true);
+  clips.done('raw.webm');
+  assert.equal(clips.any(), false);
+});
