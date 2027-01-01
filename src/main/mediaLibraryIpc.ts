@@ -18,6 +18,8 @@ let activeLiveFfmpeg: any = null;
 let liveSaveCancelled = false;
 // Moments marked in the current stream recording. They are saved with it.
 let liveMarkers: StreamMarker[] = [];
+// A finished stream recording the player was offered to save or discard.
+let offeredLiveRecording: string | null = null;
 
 // Recordings in progress. They go straight to disk, so length is limited by free space, not memory.
 const captureFiles = new Map<string, { path: string; stream: fs.WriteStream }>();
@@ -37,6 +39,17 @@ function hasWebmHeader(head: Uint8Array) {
 
 export function hasActiveLiveFfmpeg() {
   return !!activeLiveFfmpeg;
+}
+
+/** True while a stream recording still waits for "Save" or "Discard". Saving it is tracked in unsavedClips. */
+export function hasUndecidedLiveRecording() {
+  const path = offeredLiveRecording;
+  return !!path && path === liveRecordingTempPath && !unsavedClips.has(path) && fs.existsSync(path);
+}
+
+/** The window that offered the choice is gone. The file stays on disk. */
+export function forgetLiveRecordingChoice() {
+  offeredLiveRecording = null;
 }
 
 async function finishLiveRecordingStream() {
@@ -103,6 +116,8 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
     await finishLiveRecordingStream();
     if (!fs.existsSync(tempPath)) return { tempPath: null, size: 0 };
     const stat = fs.statSync(tempPath);
+    // The window offers nothing for a smaller file.
+    if (stat.size >= 1000) offeredLiveRecording = tempPath;
     return { tempPath, size: stat.size, incomplete: liveRecordingWriteFailed };
   });
 

@@ -39,6 +39,7 @@ export function createUnsavedClips() {
       settle();
     },
     any: () => pending.size > 0,
+    has: (path: string) => pending.has(path),
     /** Whether a clip is being saved, not counting one that is still being recorded. */
     saving: () => blocked(true),
     /**

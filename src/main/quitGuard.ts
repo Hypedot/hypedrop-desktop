@@ -2,7 +2,7 @@
  * Decides whether HypeDrop may quit, so nothing recorded is lost without the player knowing
  * (pure, so it can be tested without Electron).
  */
-export type QuitState = { recording: boolean; live: boolean; saving: boolean };
+export type QuitState = { recording: boolean; live: boolean; saving: boolean; undecided: boolean };
 
 export type QuitQuestion = {
   type: 'warning' | 'info';
@@ -22,6 +22,8 @@ type Deps = {
   quit: () => void;
   /** HypeDrop stays open after all, although it was about to quit. */
   onStay: () => void;
+  /** The player stayed to save or discard the stream recording. */
+  onReviewRecording: () => void;
   onSaveFailed: () => void;
 };
 
@@ -34,29 +36,46 @@ const activeWarning: QuitQuestion = {
   message: 'You are currently streaming or recording. Quit anyway? Anything not saved yet will be lost.'
 };
 
-const savingQuestion = ({ recording, live }: QuitState): QuitQuestion => ({
-  type: recording || live ? 'warning' : 'info',
-  buttons: ['Finish saving, then quit', 'Quit now', 'Cancel'],
+const undecidedQuestion: QuitQuestion = {
+  type: 'warning',
+  buttons: ['Cancel', 'Quit'],
   defaultId: 0,
-  cancelId: 2,
-  title: 'Your clip is still being saved',
-  message: recording || live
-    ? `HypeDrop is still saving a clip, and you are still ${live ? 'streaming' : 'recording'}. Quitting now would lose that clip. ` +
-      `The ${live ? 'stream ends and its recording' : 'current recording'} is not saved when HypeDrop quits.`
-    : 'HypeDrop is still saving your last clip. Quitting now would lose it.'
-});
+  cancelId: 0,
+  title: 'Stream recording not saved',
+  message: 'Your last stream recording has not been saved or discarded. If you quit now, you cannot save it from HypeDrop. ' +
+    'Choose Cancel to save or discard it first.'
+};
 
-const waitingQuestion = ({ recording, live }: QuitState): QuitQuestion => ({
+const alsoUndecided = ({ undecided }: QuitState) =>
+  (undecided ? ' Your last stream recording has also not been saved or discarded.' : '');
+
+const savingQuestion = (state: QuitState): QuitQuestion => {
+  const { recording, live } = state;
+  return {
+    type: recording || live ? 'warning' : 'info',
+    buttons: ['Finish saving, then quit', 'Quit now', 'Cancel'],
+    defaultId: 0,
+    cancelId: 2,
+    title: 'Your clip is still being saved',
+    message: (recording || live
+      ? `HypeDrop is still saving a clip, and you are still ${live ? 'streaming' : 'recording'}. Quitting now would lose that clip. ` +
+        `The ${live ? 'stream ends and its recording' : 'current recording'} is not saved when HypeDrop quits.`
+      : 'HypeDrop is still saving your last clip. Quitting now would lose it.') + alsoUndecided(state)
+  };
+};
+
+const waitingQuestion = (state: QuitState): QuitQuestion => ({
   type: 'info',
   buttons: ['Keep waiting', 'Quit now'],
   defaultId: 0,
   cancelId: 0,
   title: 'Still saving your clip',
   message: 'HypeDrop quits as soon as your clip is saved. Quitting now would lose it' +
-    `${recording || live ? `, and what you are ${live ? 'streaming' : 'recording'} is not saved` : ''}.`
+    `${state.recording || state.live ? `, and what you are ${state.live ? 'streaming' : 'recording'} is not saved` : ''}.` +
+    alsoUndecided(state)
 });
 
-export function createQuitGuard({ state, ask, whenSaved, quit, onStay, onSaveFailed }: Deps) {
+export function createQuitGuard({ state, ask, whenSaved, quit, onStay, onReviewRecording, onSaveFailed }: Deps) {
   // The wait that may still quit the app. Replacing or dropping it calls that off.
   let waiting: object | null = null;
   let approved = false;
@@ -64,6 +83,14 @@ export function createQuitGuard({ state, ask, whenSaved, quit, onStay, onSaveFai
   const stay = () => {
     waiting = null;
     onStay();
+    return false;
+  };
+
+  /** True when the player gives up the stream recording. */
+  const giveUpRecording = () => {
+    if (ask(undecidedQuestion) === 1) return true;
+    stay();
+    onReviewRecording();
     return false;
   };
 
@@ -79,6 +106,8 @@ export function createQuitGuard({ state, ask, whenSaved, quit, onStay, onSaveFai
       // A recording stopped during the wait may not have reached the disk yet.
     } while (state().saving);
     waiting = null;
+    // Waiting for one clip does not decide about a stream recording.
+    if (state().undecided && !giveUpRecording()) return;
     approved = true;
     quit();
   }
@@ -90,8 +119,8 @@ export function createQuitGuard({ state, ask, whenSaved, quit, onStay, onSaveFai
       const now = state();
       if (waiting) return ask(waitingQuestion(now)) === 1;
       if (!now.saving) {
-        if (!now.recording && !now.live) return true;
-        return ask(activeWarning) === 1 || stay();
+        if (now.recording || now.live) return ask(activeWarning) === 1 || stay();
+        return !now.undecided || giveUpRecording();
       }
       const choice = ask(savingQuestion(now));
       if (choice === 1) return true;

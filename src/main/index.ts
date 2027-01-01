@@ -13,7 +13,7 @@ import FormData from 'form-data';
 import { createClient } from '@supabase/supabase-js';
 import { autoUpdater } from 'electron-updater';
 import { spawn } from 'child_process';
-import { registerMediaLibraryIpc, hasActiveLiveFfmpeg } from './mediaLibraryIpc';
+import { registerMediaLibraryIpc, hasActiveLiveFfmpeg, hasUndecidedLiveRecording, forgetLiveRecordingChoice } from './mediaLibraryIpc';
 import { unsavedClips } from './unsavedClips';
 import { createQuitGuard } from './quitGuard';
 import { countdownPage } from './countdownPage';
@@ -544,6 +544,7 @@ function createWindow() {
   mainWindow.webContents.on('render-process-gone', (_event, details) => {
     console.error('[Main] Renderer process gone:', details);
     unsavedClips.clear();
+    forgetLiveRecordingChoice();
   });
   mainWindow.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
     console.error('[Main] Renderer failed to load:', {
@@ -1085,7 +1086,12 @@ function createWindow() {
 let pendingUninstaller: string | null = null;
 
 const quitGuard = createQuitGuard({
-  state: () => ({ recording: isRecording, live: isLive, saving: isRecording ? unsavedClips.saving() : unsavedClips.any() }),
+  state: () => ({
+    recording: isRecording,
+    live: isLive,
+    saving: isRecording ? unsavedClips.saving() : unsavedClips.any(),
+    undecided: hasUndecidedLiveRecording()
+  }),
   ask: question => dialog.showMessageBoxSync(question),
   whenSaved: options => unsavedClips.whenSaved(options),
   quit: () => app.quit(),
@@ -1093,6 +1099,7 @@ const quitGuard = createQuitGuard({
     isQuitting = false;
     pendingUninstaller = null;
   },
+  onReviewRecording: () => restoreMainWindow(),
   onSaveFailed: () => {
     restoreMainWindow();
     void dialog.showMessageBox({

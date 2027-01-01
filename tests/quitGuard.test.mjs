@@ -9,9 +9,9 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 5));
 /** The guard wired to real clip tracking the way the main process does it, with scripted answers. */
 function app(state = {}) {
   const clips = createUnsavedClips();
-  const world = { recording: false, live: false, ...state, clips, answers: [], asked: [], quits: 0, stayed: 0, failures: 0 };
+  const world = { recording: false, live: false, ...state, clips, answers: [], asked: [], quits: 0, stayed: 0, failures: 0, reviews: 0 };
   world.guard = createQuitGuard({
-    state: () => ({ recording: world.recording, live: world.live, saving: world.recording ? clips.saving() : clips.any() }),
+    state: () => ({ recording: world.recording, live: world.live, saving: world.recording ? clips.saving() : clips.any(), undecided: !!world.undecided }),
     ask: question => {
       world.asked.push(question);
       assert.ok(world.answers.length, `unexpected question: ${question.title}`);
@@ -21,6 +21,7 @@ function app(state = {}) {
     // app.quit() comes straight back to before-quit.
     quit: () => { assert.equal(world.guard.mayQuit(), true); world.quits++; },
     onStay: () => { world.stayed++; },
+    onReviewRecording: () => { world.reviews++; },
     onSaveFailed: () => { world.failures++; }
   });
   world.tryQuit = (...answers) => { world.answers.push(...answers); return world.guard.mayQuit(); };
@@ -134,4 +135,25 @@ test('the uninstaller starts only when the app really quits', () => {
   assert.doesNotMatch(handler, /spawn\(/);
   assert.match(main, /app\.on\('will-quit'[\s\S]{0,400}spawn\(uninstallerPath/);
   assert.match(main, /onStay: \(\) => \{\s*isQuitting = false;\s*pendingUninstaller = null;/);
+});
+
+test('finishing another save still asks about the stream recording', async () => {
+  for (const [answer, quits, reviews] of [['Cancel', 0, 1], ['Quit', 1, 0]]) {
+    const world = app({ undecided: true });
+    world.clips.add('a');
+    assert.equal(world.tryQuit('Finish saving, then quit'), false);
+    assert.match(world.asked[0].message, /also not been saved or discarded/);
+    world.answers.push(answer);
+    world.clips.done('a');
+    await settle();
+    assert.deepEqual([world.quits, world.reviews, world.answers.length], [quits, reviews, 0]);
+    assert.equal(world.asked.at(-1).title, 'Stream recording not saved');
+  }
+});
+
+test('an unsaved stream recording does not add a second dialog to the recording warning', () => {
+  const world = app({ recording: true, undecided: true });
+  world.clips.add('active', { recording: true });
+  assert.equal(world.tryQuit('Quit'), true);
+  assert.deepEqual(titles(world), ['Streaming/Recording Active']);
 });
