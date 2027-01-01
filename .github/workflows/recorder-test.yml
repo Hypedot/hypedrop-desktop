@@ -36,8 +36,9 @@ jobs:
           Copy-Item "$([Environment]::GetFolderPath('MyDocuments'))/HypeDrop Benchmark" report -Recurse -ErrorAction SilentlyContinue
           if ($code -eq 1) { exit 1 }
           exit 0
+      # bash, because PowerShell splits these options at the dots.
       - name: Test app
-        shell: pwsh
+        shell: bash
         run: |
           npx electron-builder --win dir --x64 --publish never -c.extraMetadata.name=hypedrop-recorder-test -c.extraMetadata.version=99.0.0 -c.productName="HypeDrop Recorder Test" -c.appId=com.hyped.hypedrop.recordertest -c.directories.output=dist/recorder-test
       - name: Benchmark without installing Node.js
