@@ -4,6 +4,7 @@ import { countdownEnabled, startCountdown } from "./lib/countdown";
 import { captureDesktop } from "./lib/desktopCapture";
 import { createLiveMixer, requestMicrophone } from "./lib/liveAudio";
 import { swapLiveCaptureSource } from "./lib/liveSourceSwap";
+import { MICROPHONE_LOST, microphoneProblem, microphoneWorkedBefore, rememberMicrophone } from "./lib/microphoneProblem";
 import { persistQualitySettings, type RecordingQualitySettings } from "./lib/recordingSettings";
 import type { AppBindings } from './useAppState';
 import { playCaptureChime } from "./utils/sound";
@@ -30,6 +31,9 @@ type CaptureBindings = Pick<AppBindings,
 >;
 
 import { NO_GAME_AUDIO, REPLAY_SPARE_CHUNKS } from './liveStudioActions';
+
+// Instant replay restarts often, so it mentions the same microphone problem once.
+let reportedMicrophoneProblem: string | null = null;
 
 /** Capture actions. Dependencies are listed in the binding type below. */
 export function createCaptureActions(getContext: () => CaptureBindings) {
@@ -182,6 +186,27 @@ export function createCaptureActions(getContext: () => CaptureBindings) {
     }
   }
 
+  /** Opens the microphone and says so when the player expects a voice that will not be there. */
+  async function openMicrophone(audioMissing: boolean, repeat: boolean) {
+    const { audioSettings, setErrorBanner } = getContext();
+    let problem: string | null = null;
+    const mic = await requestMicrophone(audioSettings, err => {
+      problem = microphoneProblem(audioSettings, err, microphoneWorkedBefore());
+    });
+    if (mic) {
+      rememberMicrophone();
+      reportedMicrophoneProblem = null;
+      const wanted = audioSettings.enabledSources.microphone !== false;
+      // Stopping a track ourselves does not fire this, only losing the device does.
+      mic.getAudioTracks().forEach(track => { track.onended = () => { if (wanted) setErrorBanner(MICROPHONE_LOST); }; });
+    }
+    const show = problem && (repeat || problem !== reportedMicrophoneProblem) ? problem : null;
+    if (problem) reportedMicrophoneProblem = problem;
+    const messages = [audioMissing ? NO_GAME_AUDIO : null, show].filter(Boolean);
+    if (messages.length) setErrorBanner(messages.join(' '));
+    return mic;
+  }
+
   async function startReplayBuffer() {
     const {
     replayRunRef, qualitySettings, systemAudioEnabled, setErrorBanner,
@@ -203,11 +228,10 @@ export function createCaptureActions(getContext: () => CaptureBindings) {
         stream.getTracks().forEach(track => track.stop());
         return;
       }
-      if (audioMissing) setErrorBanner(NO_GAME_AUDIO);
 
       replayStreamRef.current = stream;
       setPreviewStream(stream);
-      const mic = await requestMicrophone(audioSettings);
+      const mic = await openMicrophone(audioMissing, false);
       if (run !== replayRunRef.current) {
         [stream, mic].forEach(input => input?.getTracks().forEach(track => track.stop()));
         return;
@@ -487,8 +511,7 @@ export function createCaptureActions(getContext: () => CaptureBindings) {
       stream = captured.stream;
       streamRef.current = stream;
       setPreviewStream(stream);
-      if (captured.audioMissing) setErrorBanner(NO_GAME_AUDIO);
-      const mic = await requestMicrophone(audioSettings);
+      const mic = await openMicrophone(captured.audioMissing, true);
       const mixer = createLiveMixer(stream, mic, audioSettings);
       captureAudioMixerRef.current = mixer;
       file = await openCaptureFile();

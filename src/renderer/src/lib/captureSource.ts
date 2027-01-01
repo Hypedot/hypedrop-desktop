@@ -36,6 +36,30 @@ export interface ResolveCaptureSourceOptions {
   onFallbackDeclined?: () => void;
 }
 
+/** Programs that show other people's words in their title: "Rust - Wikipedia - Google Chrome". */
+const NOT_A_GAME = /(?:^|[-–—|]\s*)(?:google chrome|chrome|chromium|mozilla firefox|firefox|microsoft.?\s*edge|edge|opera(?: gx)?|brave|vivaldi|discord|slack|telegram|whatsapp|steam|visual studio code|notepad(?:\+\+)?|file explorer)\s*$/i;
+
+const clean = (value: string) => value.toLowerCase().replace(/[\u200b-\u200f\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+
+/** The title begins with the whole keyword: "rust" fits "Rust" but not "Trustpilot" or "Rusty Lake". */
+function startsWithName(title: string, keyword: string) {
+  if (!title.startsWith(keyword)) return false;
+  const next = title.slice(keyword.length, keyword.length + 1);
+  return !next || !/[\p{L}\p{N}]/u.test(next);
+}
+
+/**
+ * The window of the detected game, or undefined. A wrong guess records something the player never chose to
+ * share, so a title that only mentions the game somewhere is not enough.
+ */
+export function findGameWindow<T extends CaptureSourceLike>(sources: T[], keywords: string[]): T | undefined {
+  // Process names never appear in window titles.
+  const names = keywords.map(clean).filter(name => name && !name.endsWith('.exe'));
+  const windows = sources.filter(source => source.id.startsWith('window:') && source.name);
+  return windows.find(source => names.includes(clean(source.name!)))
+    ?? windows.find(source => !NOT_A_GAME.test(source.name!) && names.some(name => startsWithName(clean(source.name!), name)));
+}
+
 function sourceLabel(source: CaptureSourceLike): string {
   return source.name || source.id;
 }
@@ -85,12 +109,7 @@ export async function resolveCaptureSource(
   }
 
   if (options.autoGameCapture && options.detectedGameKeywords?.length) {
-    const gameWindow = latestSources.find(source =>
-      source.id.startsWith('window:') &&
-      options.detectedGameKeywords!.some(keyword =>
-        source.name?.toLowerCase().includes(keyword.toLowerCase())
-      )
-    );
+    const gameWindow = findGameWindow(latestSources, options.detectedGameKeywords);
     if (gameWindow) {
       if (!consent(gameWindow)) return declined();
       hooks.onSelect(gameWindow);

@@ -24,8 +24,10 @@ import { releaseNotes } from "./data/releaseNotes";
 import { markActivity } from "./lib/activity";
 import { createHealthMonitor } from "./lib/broadcastHealth";
 import { watchGoLiveAlerts } from "./lib/follows";
+import { findGameWindow } from "./lib/captureSource";
 import { formatProTimeLeft, isEffectivePro } from "./lib/profileProgress";
 import { pulse, revealFrom } from "./lib/pulse";
+import { bindPushToTalk } from "./lib/pushToTalk";
 import { supabase } from "./lib/supabase";
 import { ensureUsername } from "./lib/username";
 import HubViews from './views/HubViews';
@@ -606,35 +608,10 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!audioSettings.pushToTalk || !audioSettings.pushToTalkKey) {
-      liveMixerRef.current?.setPushToTalkPressed(true);
-      captureAudioMixerRef.current?.setPushToTalkPressed(true);
-      replayAudioMixerRef.current?.setPushToTalkPressed(true);
-      return;
-    }
-    const down = (event: KeyboardEvent) => {
-      if (event.code === audioSettings.pushToTalkKey) {
-        liveMixerRef.current?.setPushToTalkPressed(true);
-        captureAudioMixerRef.current?.setPushToTalkPressed(true);
-        replayAudioMixerRef.current?.setPushToTalkPressed(true);
-      }
-    };
-    const up = (event: KeyboardEvent) => {
-      if (event.code === audioSettings.pushToTalkKey) {
-        liveMixerRef.current?.setPushToTalkPressed(false);
-        captureAudioMixerRef.current?.setPushToTalkPressed(false);
-        replayAudioMixerRef.current?.setPushToTalkPressed(false);
-      }
-    };
-    liveMixerRef.current?.setPushToTalkPressed(false);
-    captureAudioMixerRef.current?.setPushToTalkPressed(false);
-    replayAudioMixerRef.current?.setPushToTalkPressed(false);
-    window.addEventListener('keydown', down);
-    window.addEventListener('keyup', up);
-  return () => {
-      window.removeEventListener('keydown', down);
-      window.removeEventListener('keyup', up);
-    };
+    const setPressed = (pressed: boolean) => [liveMixerRef, captureAudioMixerRef, replayAudioMixerRef]
+      .forEach(mixer => mixer.current?.setPushToTalkPressed(pressed));
+    if (!audioSettings.pushToTalk || !audioSettings.pushToTalkKey) return setPressed(true);
+    return bindPushToTalk(window, audioSettings.pushToTalkKey, setPressed);
   }, [audioSettings.pushToTalk, audioSettings.pushToTalkKey]);
 
   useEffect(() => {
@@ -682,11 +659,7 @@ export default function App() {
           try {
             const latest = await window.electronAPI?.getSources?.();
             const keywords: string[] = res.keywords || [];
-            const match = latest?.find((source: any) =>
-              source.id?.startsWith('window:') &&
-              keywords.some(keyword => source.name?.toLowerCase().includes(keyword.toLowerCase()))
-            );
-            thumbnail = match?.thumbnail;
+            thumbnail = findGameWindow<any>(latest || [], keywords)?.thumbnail;
           } catch {}
           if (alive) {
             window.electronAPI?.showReadyToClip?.({ game: res.game, thumbnail, icon: res.icon, bufferSeconds: replayDurationSecRef.current });

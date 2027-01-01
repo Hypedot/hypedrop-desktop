@@ -1,6 +1,7 @@
 import type { AudioSettings } from './recordingSettings';
 
-export async function requestMicrophone(settings?: Partial<AudioSettings>): Promise<MediaStream | null> {
+/** `onProblem` hears why the microphone could not be opened. */
+export async function requestMicrophone(settings?: Partial<AudioSettings>, onProblem?: (error: unknown) => void): Promise<MediaStream | null> {
   try {
     return await navigator.mediaDevices.getUserMedia({
       audio: {
@@ -10,12 +11,13 @@ export async function requestMicrophone(settings?: Partial<AudioSettings>): Prom
         ...(settings?.microphoneDeviceId && settings.microphoneDeviceId !== 'default'
           ? { deviceId: { exact: settings.microphoneDeviceId } }
           : {}),
-        ...(settings?.monoInput ? { channelCount: { exact: 1 }, channelInterpretation: 'speakers' } : {})
+        ...(settings?.monoInput ? { channelCount: { ideal: 1 }, channelInterpretation: 'speakers' } : {})
       } as MediaTrackConstraints,
       video: false
     });
   } catch (err) {
     console.warn('Microphone unavailable, streaming game audio only:', err);
+    onProblem?.(err);
     return null;
   }
 }

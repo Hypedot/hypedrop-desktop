@@ -138,11 +138,11 @@ $process=Get-Process -Id $ownerId -ErrorAction SilentlyContinue
             'r5apex.exe': { game: 'Apex Legends', keywords: ['r5apex.exe', 'apex'] },
             'rocketleague.exe': { game: 'Rocket League', keywords: ['rocketleague.exe', 'rocket league'] },
             'overwatch.exe': { game: 'Overwatch 2', keywords: ['overwatch.exe', 'overwatch'] },
-            'league of legends.exe': { game: 'League of Legends', keywords: ['league of legends.exe', 'league'] },
-            'gta5.exe': { game: 'GTA V / FiveM', keywords: ['gta5.exe', 'gta'] },
+            'league of legends.exe': { game: 'League of Legends', keywords: ['league of legends.exe', 'league of legends'] },
+            'gta5.exe': { game: 'GTA V / FiveM', keywords: ['gta5.exe', 'grand theft auto v', 'grand theft auto'] },
             'fivem.exe': { game: 'GTA V / FiveM', keywords: ['fivem.exe', 'fivem'] },
             'rustclient.exe': { game: 'Rust', keywords: ['rustclient.exe', 'rust'] },
-            'deadbydaylight-win64-shipping.exe': { game: 'Dead by Daylight', keywords: ['deadbydaylight-win64-shipping.exe', 'dead by daylight'] },
+            'deadbydaylight-win64-shipping.exe': { game: 'Dead by Daylight', keywords: ['deadbydaylight-win64-shipping.exe', 'dead by daylight', 'deadbydaylight'] },
             'tslgame.exe': { game: 'PUBG', keywords: ['tslgame.exe', 'pubg'] },
             'cod.exe': { game: 'Call of Duty', keywords: ['cod.exe', 'call of duty'] },
             'osu!.exe': { game: 'osu!', keywords: ['osu!.exe', 'osu'] },
@@ -161,7 +161,7 @@ $process=Get-Process -Id $ownerId -ErrorAction SilentlyContinue
               return;
             }
             if (processName.endsWith('-win64-shipping.exe')) {
-              resolve({ detected: true, game: 'Unreal Engine Game', keywords: [processName, 'unreal'] });
+              resolve({ detected: true, game: 'Unreal Engine Game', keywords: [processName, processName.replace('-win64-shipping.exe', '')] });
               return;
             }
           }

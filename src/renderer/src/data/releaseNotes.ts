@@ -11,8 +11,12 @@ export const releaseNotes: ReleaseNote[] = [
   {
     version: 'v1.8.4',
     date: 'January 2027',
-    title: 'Public Streams Only for Now',
+    title: 'Safer Recordings',
     highlights: [
+      'Quitting or updating while a clip is still being saved no longer loses it. HypeDrop can finish saving first',
+      'Auto game capture only picks the window of your game, never a browser tab or chat that mentions it',
+      'Push to talk closes your microphone when you switch to another window',
+      'HypeDrop tells you when your microphone is missing, blocked or unplugged, instead of recording without your voice',
       'Private streams are switched off for now while we improve them. Public streams work as before'
     ]
   },

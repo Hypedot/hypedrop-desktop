@@ -14,6 +14,7 @@ import { createClient } from '@supabase/supabase-js';
 import { autoUpdater } from 'electron-updater';
 import { spawn } from 'child_process';
 import { registerMediaLibraryIpc, hasActiveLiveFfmpeg } from './mediaLibraryIpc';
+import { unsavedClips } from './unsavedClips';
 import { countdownPage } from './countdownPage';
 import { createHotkeys, type HotkeyAction } from './hotkeys';
 import { readyToastPage } from './readyToastPage';
@@ -532,6 +533,7 @@ function createWindow() {
   mainWindow.webContents.on('will-navigate', event => event.preventDefault());
   mainWindow.webContents.on('render-process-gone', (_event, details) => {
     console.error('[Main] Renderer process gone:', details);
+    unsavedClips.clear();
   });
   mainWindow.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
     console.error('[Main] Renderer failed to load:', {
@@ -776,7 +778,7 @@ function createWindow() {
   const installUpdate = (automatic = false) => {
     if (!canInstallUpdate({
       automatic, userSessionStarted, recording: isRecording, live: isLive,
-      rendererBusy: rendererUpdateBusy, activeEncoder: hasActiveLiveFfmpeg(),
+      rendererBusy: rendererUpdateBusy, activeEncoder: hasActiveLiveFfmpeg() || unsavedClips.any(),
       installing: isQuittingForUpdate, downloaded: lastUpdateStatus.state === 'downloaded',
       packaged: app.isPackaged
     })) return;
@@ -902,8 +904,13 @@ function createWindow() {
       return { ok: false, message };
     }
   });
-  ipcMain.on('updater:install', () => installUpdate());
-  ipcMain.on('update:install-now', () => installUpdate());
+  // A clip that is still being saved goes first. A recording that is running refuses the update, as before.
+  const installWhenSaved = () => {
+    if (isRecording) return;
+    void unsavedClips.whenSaved().then(() => installUpdate());
+  };
+  ipcMain.on('updater:install', installWhenSaved);
+  ipcMain.on('update:install-now', installWhenSaved);
   ipcMain.on('updater:activity', (_event, busy: boolean) => { rendererUpdateBusy = !!busy; });
 
   ipcMain.on('shell:open-external', (_e, url: string) => openExternalSafely(url));
@@ -1068,6 +1075,7 @@ function createWindow() {
 
 app.on('will-quit', () => { globalShortcut.unregisterAll(); });
   let quitApproved = false;
+  let quitWhenSaved = false;
   app.on('before-quit', event => {
     if (quitApproved || isQuittingForUpdate) {
       prepareForQuit();
@@ -1086,6 +1094,24 @@ app.on('will-quit', () => { globalShortcut.unregisterAll(); });
       if (response === 0) {
         event.preventDefault();
         isQuitting = false;
+        return;
+      }
+    } else if (unsavedClips.any()) {
+      const response = quitWhenSaved ? 0 : dialog.showMessageBoxSync({
+        type: 'info',
+        buttons: ['Finish saving, then quit', 'Quit now', 'Cancel'],
+        defaultId: 0,
+        cancelId: 2,
+        title: 'Your clip is still being saved',
+        message: 'HypeDrop is still saving your last clip. Quitting now would lose it.'
+      });
+      if (response !== 1) {
+        event.preventDefault();
+        isQuitting = false;
+        if (response === 0 && !quitWhenSaved) {
+          quitWhenSaved = true;
+          void unsavedClips.whenSaved().then(() => { quitWhenSaved = false; app.quit(); });
+        }
         return;
       }
     }
