@@ -918,12 +918,31 @@ function createWindow() {
   });
   // A clip that is still being saved goes first. A recording that is running refuses the update, as before.
   const installWhenSaved = () => {
-    if (isRecording || isLive || hasUndecidedLiveRecording() || unsavedClips.hasAttention()) return;
+    const blocked = isRecording ? 'a recording is still running'
+      : isLive ? 'you are still live'
+      : hasUndecidedLiveRecording() ? 'your stream recording has not been saved or discarded'
+      : unsavedClips.hasAttention() ? `a recovered recording still needs attention:\n${unsavedClips.attentionPaths().join('\n')}`
+      : null;
+    if (blocked) {
+      void dialog.showMessageBox({
+        type: 'warning', title: 'Restart to update is not ready',
+        message: `HypeDrop cannot restart to update because ${blocked}. Save or discard it first, then try again.`
+      });
+      return;
+    }
     const wait = pendingUpdateInstall = {};
     void unsavedClips.whenSaved().then(saved => {
       if (pendingUpdateInstall !== wait) return;
       pendingUpdateInstall = null;
-      if (saved && !hasUndecidedLiveRecording() && !unsavedClips.hasAttention()) installUpdate();
+      if (!saved || hasUndecidedLiveRecording() || unsavedClips.hasAttention()) {
+        void dialog.showMessageBox({
+          type: 'error', title: 'Restart to update cancelled',
+          message: 'Your clip could not be saved, so HypeDrop did not restart to update. Check the recording message in the app, save or discard the recording, then try again.' +
+            (unsavedClips.hasAttention() ? `\n\nRecovered recording:\n${unsavedClips.attentionPaths().join('\n')}` : '')
+        });
+        return;
+      }
+      installUpdate();
     });
   };
   ipcMain.on('updater:install', installWhenSaved);
@@ -1119,7 +1138,8 @@ const quitGuard = createQuitGuard({
     live: isLive,
     saving: isRecording ? unsavedClips.saving() : unsavedClips.pending(),
     undecided: hasUndecidedLiveRecording(),
-    attention: unsavedClips.hasAttention()
+    attention: unsavedClips.hasAttention(),
+    attentionPaths: unsavedClips.attentionPaths()
   }),
   ask: question => dialog.showMessageBoxSync(question),
   whenSaved: options => unsavedClips.whenSaved(options),
@@ -1163,8 +1183,9 @@ app.on('will-quit', () => {
         message: 'HypeDrop is marking your stream as ended before quitting.'
       });
       if (response === 0) {
+        // Only block this second quit attempt. The approved stream shutdown continues:
+        // the stream may already be marked ended, so do not cancel its approved state.
         event.preventDefault();
-        quitGuard.cancelApproved();
         return;
       }
       cancelLiveQuitDelay();
