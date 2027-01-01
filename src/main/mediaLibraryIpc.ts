@@ -268,7 +268,8 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
     } catch (err: any) {
       // Cancelling the save removes the recording on purpose.
       if (liveSaveCancelled || !fs.existsSync(tempPath)) unsavedClips.done(tempPath);
-      else unsavedClips.failed(tempPath, fs.existsSync(tempPath));
+      // An offered stream recording is already handled by the undecided prompt; do not also mark it needs-attention.
+      else unsavedClips.failed(tempPath, tempPath !== offeredLiveRecording && fs.existsSync(tempPath));
       throw new Error(err?.message || 'Could not save live recording.');
     } finally {
       activeLiveFfmpeg = null;

@@ -2,7 +2,7 @@
  * Decides whether HypeDrop may quit, so nothing recorded is lost without the player knowing
  * (pure, so it can be tested without Electron).
  */
-export type QuitState = { recording: boolean; live: boolean; saving: boolean; undecided: boolean; attention?: boolean };
+export type QuitState = { recording: boolean; live: boolean; saving: boolean; undecided: boolean; attention?: boolean; attentionPaths?: string[] };
 
 export type QuitQuestion = {
   type: 'warning' | 'info';
@@ -50,14 +50,15 @@ const alsoUndecided = ({ undecided, attention }: QuitState) =>
   (undecided ? ' Your last stream recording has also not been saved or discarded.' : '') +
   (attention ? ' A recovered recording also still needs attention.' : '');
 
-const attentionQuestion: QuitQuestion = {
+const attentionQuestion = (state: QuitState): QuitQuestion => ({
   type: 'warning',
   buttons: ['Cancel', 'Quit'],
   defaultId: 0,
   cancelId: 0,
   title: 'Recovered recording needs attention',
-  message: 'A recording was recovered on disk but is not in your library yet. If you quit now, HypeDrop may not be able to reopen it.'
-};
+  message: 'A recording was recovered on disk but is not in your library yet. If you quit now, HypeDrop may not be able to reopen it.' +
+    (state.attentionPaths?.length ? `\n\nRecovered recording location:\n${state.attentionPaths.join('\n')}` : '')
+});
 
 const savingQuestion = (state: QuitState): QuitQuestion => {
   const { recording, live } = state;
@@ -97,7 +98,7 @@ export function createQuitGuard({ state, ask, whenSaved, quit, onStay, onReviewR
     return false;
   };
 
-  const giveUpAttention = () => ask(attentionQuestion) === 1 || stay();
+  const giveUpAttention = () => ask(attentionQuestion(state())) === 1 || stay();
 
   /** True when the player gives up the stream recording. */
   const giveUpRecording = () => {

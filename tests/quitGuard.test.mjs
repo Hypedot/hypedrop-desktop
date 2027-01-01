@@ -11,7 +11,7 @@ function app(state = {}) {
   const clips = createUnsavedClips();
   const world = { recording: false, live: false, ...state, clips, answers: [], asked: [], quits: 0, stayed: 0, failures: 0, reviews: 0 };
   world.guard = createQuitGuard({
-    state: () => ({ recording: world.recording, live: world.live, saving: world.recording ? clips.saving() : clips.pending(), undecided: !!world.undecided, attention: clips.hasAttention() }),
+    state: () => ({ recording: world.recording, live: world.live, saving: world.recording ? clips.saving() : clips.pending(), undecided: !!world.undecided, attention: clips.hasAttention(), attentionPaths: clips.attentionPaths() }),
     ask: question => {
       world.asked.push(question);
       assert.ok(world.answers.length, `unexpected question: ${question.title}`);
@@ -171,12 +171,13 @@ test('new activity cancels an approved quit', () => {
 
 test('recovered footage warns on every quit until resolved', () => {
   const world = app();
-  world.clips.add('recovered.webm');
-  world.clips.failed('recovered.webm', true);
+  world.clips.add('C:/Temp/recovered.webm');
+  world.clips.failed('C:/Temp/recovered.webm', true);
   assert.equal(world.tryQuit('Cancel'), false);
   assert.equal(world.tryQuit('Cancel'), false);
   assert.deepEqual(titles(world), ['Recovered recording needs attention', 'Recovered recording needs attention']);
-  world.clips.done('recovered.webm');
+  assert.match(world.asked[0].message, /C:\/Temp\/recovered\.webm/);
+  world.clips.done('C:/Temp/recovered.webm');
   assert.equal(world.tryQuit(), true);
 });
 
@@ -185,4 +186,20 @@ test('window close and update wait are tied to finalizing/activity state', () =>
   assert.match(main, /mainWindow\.on\('close'[\s\S]{0,160}!quitFinalizing/);
   assert.match(main, /function noteActivityStarted\(\) \{[\s\S]{0,220}pendingUpdateInstall = null;[\s\S]{0,220}cancelLiveQuitDelay\(\)/);
   assert.match(main, /hasUndecidedLiveRecording\(\) \|\| unsavedClips\.hasAttention\(\)/);
+});
+
+
+test('Keep waiting during live shutdown does not cancel approved quit', () => {
+  const main = fs.readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8');
+  const block = main.slice(main.indexOf("if (quitApproved && liveQuitFinish)"), main.indexOf("if (quitApproved || isQuittingForUpdate)"));
+  assert.match(block, /response === 0[\s\S]{0,260}event\.preventDefault\(\);\s*return;/);
+  assert.doesNotMatch(block, /cancelApproved/);
+});
+
+test('restart to update explains failed-save and recovered-recording blocks', () => {
+  const main = fs.readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8');
+  assert.match(main, /Restart to update is not ready/);
+  assert.match(main, /Restart to update cancelled/);
+  assert.match(main, /clip could not be saved, so HypeDrop did not restart to update/);
+  assert.match(main, /attentionPaths\(\)\.join/);
 });

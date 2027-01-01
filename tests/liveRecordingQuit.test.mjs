@@ -47,7 +47,7 @@ async function stream(t, { bytes = 5000 } = {}) {
   main.registerMediaLibraryIpc({ getClipsDir: () => dir, getLibrary: () => library.slice(), saveLibrary(data) { if (world.saveLibraryFails) throw new Error('metadata failed'); library.length = 0; library.push(...data); }, supabase: {}, authorClient: () => ({}), probeVideo: async () => 1, publishJournalFile: path.join(dir, 'publishing.json') });
 
   const guard = main.createQuitGuard({
-    state: () => ({ recording: false, live: false, saving: main.unsavedClips.pending(), undecided: main.hasUndecidedLiveRecording(), attention: main.unsavedClips.hasAttention() }),
+    state: () => ({ recording: false, live: false, saving: main.unsavedClips.pending(), undecided: main.hasUndecidedLiveRecording(), attention: main.unsavedClips.hasAttention(), attentionPaths: main.unsavedClips.attentionPaths() }),
     ask: question => { world.asked.push(question.title); return question.buttons.indexOf(world.answers.shift()); },
     whenSaved: options => main.unsavedClips.whenSaved(options),
     quit() {},
@@ -107,8 +107,9 @@ test('a save that fails leaves the recording undecided', async t => {
   const world = await stream(t);
   world.conversion = 'fails';
   await assert.rejects(world.save(), /disk full/);
-  assert.equal(world.tryQuit('Cancel'), false);
-  assert.deepEqual(world.asked, [ASKS]);
+  assert.equal(world.main.unsavedClips.hasAttention(), false);
+  assert.equal(world.tryQuit('Quit'), true);
+  assert.deepEqual(world.asked, [ASKS], 'one prompt for the same failed stream save');
 });
 
 test('while it is being saved the saving question is asked instead', async t => {
