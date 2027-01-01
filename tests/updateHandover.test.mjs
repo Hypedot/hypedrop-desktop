@@ -66,3 +66,11 @@ test('the installer script and the app agree', () => {
   const used = [...script.matchAll(/updatePixels \$\d (\d+)/g)].map(match => match[1]);
   assert.deepEqual(used.slice(-4), [left, top, width, height], 'the bar must stay in the same place');
 });
+
+
+test('an all-users update claims handover only after UAC elevation', () => {
+  const script = fs.readFileSync(new URL('../build/installer.nsh', import.meta.url), 'utf8');
+  const init = script.slice(script.indexOf('!macro customInit'), script.indexOf('!macro customInstallMode'));
+  assert.match(init, /if \\?\$?\{UAC_IsInnerInstance\}[\\s\\S]*?Call claimHandover/);
+  assert.doesNotMatch(init, /ifNot \\?\$?\{UAC_IsInnerInstance\}[\\s\\S]*?Call claimHandover/);
+});
