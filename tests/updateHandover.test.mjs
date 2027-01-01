@@ -129,14 +129,15 @@ test('another-user check searches all sessions and both executable names', () =>
   assert.match(script, /findProcessOfAnyUser "\$\{OLD_EXECUTABLE\}"/);
   const search = script.slice(script.indexOf('!macro findProcessOfAnyUser'));
   assert.doesNotMatch(search.slice(0, search.indexOf('!macroend')), /USERNAME/);
-  // It did not see the app of another user in a real update.
-  assert.doesNotMatch(script, /\$\{nsProcess::/);
+  // electron-builder leaves out customCheckAppRunning in the copy with administrator rights, so the check must be in customInit.
+  const init = script.slice(script.indexOf('!macro customInit'), script.indexOf('!macroend', script.indexOf('!macro customInit')));
+  assert.equal(init.match(/Call waitForOldAppToExit\s+Call stopForOtherUser/g)?.length, 2);
 });
 
 test('whenever an update stops, the version that is still installed opens again', () => {
   const script = fs.readFileSync(new URL('../build/installer.nsh', import.meta.url), 'utf8');
   const part = (from, to) => script.slice(script.indexOf(from), script.indexOf(to, script.indexOf(from)));
-  for (const body of [part('Function .onInstFailed', 'FunctionEnd'), part('Function checkOldUninstaller', 'FunctionEnd'), part('still running for another Windows user', '${endIf}')])
+  for (const body of [part('Function .onInstFailed', 'FunctionEnd'), part('Function checkOldUninstaller', 'FunctionEnd'), part('Function stopForOtherUser', 'FunctionEnd')])
     assert.match(body, /Call reopenInstalledApp/);
   // Before 1.8.4 the program had another name and folder.
   assert.match(part('Function reopenInstalledApp', 'FunctionEnd'), /\$oldFolder\\\$\{OLD_EXECUTABLE\}/);

@@ -88,6 +88,31 @@ ManifestDPIAware true
       ${endIf}
     FunctionEnd
 
+    ; Another Windows user has the app open. Its files are in use, and it is never closed from here, so stop.
+    ; Called from customInit: electron-builder leaves out customCheckAppRunning in the copy of the installer that
+    ; Windows started with administrator rights.
+    Function stopForOtherUser
+      ; Finds the old folder, for reopenInstalledApp.
+      !insertmacro setInstallModePerAllUsers
+      StrCpy $R1 0
+      ${do}
+        !insertmacro findProcessOfAnyUser "${APP_EXECUTABLE_FILENAME}" $R0
+        ${if} $R0 != 0
+          !insertmacro findProcessOfAnyUser "${OLD_EXECUTABLE}" $R0
+        ${endIf}
+        ${if} $R0 != 0
+          Return
+        ${endIf}
+        ; The player's own app may still be closing.
+        Sleep 100
+        IntOp $R1 $R1 + 1
+      ${loopUntil} $R1 > 100
+      MessageBox MB_OK|MB_ICONEXCLAMATION "Bragbolt is still running for another Windows user. Ask that user to close it, then update again. Their process was not closed.$\r$\n$\r$\nYour current version opens now. If Windows asks for permission again, choose No to keep using it."
+      Call reopenInstalledApp
+      SetErrorLevel 1
+      Quit
+    FunctionEnd
+
     ; The old uninstaller could not finish, usually because a file is in use. It has put its files back then.
     ; This replaces the check of electron-builder 24, which ends here and leaves the player without the app.
     Function checkOldUninstaller
@@ -271,6 +296,7 @@ ManifestDPIAware true
       ${if} ${UAC_IsAdmin}
         Call claimHandover
         Call waitForOldAppToExit
+        Call stopForOtherUser
       ${else}
         StrCpy $R5 0
         elevationRetry:
@@ -289,6 +315,7 @@ ManifestDPIAware true
           ; Already running at HighIL despite the earlier IsAdmin check.
           Call claimHandover
           Call waitForOldAppToExit
+          Call stopForOtherUser
           Goto elevationDone
         ${endIf}
         ${if} $R6 = 1223
@@ -356,30 +383,7 @@ ManifestDPIAware true
     !insertmacro askToCloseOldApp
     ${if} ${isUpdated}
     ${andIf} $hasPerMachineInstallation == "1"
-      ; FIND_PROCESS filters by the current Windows user, which is the separate
-      ; administrator here. Search every session and both executable names.
-      ; Not with nsProcess: in a real update it did not find the app of another user.
-      StrCpy $R1 0
-      ${do}
-        !insertmacro findProcessOfAnyUser "${APP_EXECUTABLE_FILENAME}" $R0
-        ${if} $R0 != 0
-          !insertmacro findProcessOfAnyUser "${OLD_EXECUTABLE}" $R0
-        ${endIf}
-        ${if} $R0 != 0
-          ${exitDo}
-        ${endIf}
-        Sleep 100
-        IntOp $R1 $R1 + 1
-      ${loopUntil} $R1 > 100
-      ${if} $R0 == 0
-        ; The initiating process already exited. Anything left belongs to another
-        ; session/user; never kill it automatically during an all-users update.
-        MessageBox MB_OK|MB_ICONEXCLAMATION "Bragbolt is still running for another Windows user. Ask that user to close it, then update again. Their process was not closed.$\r$\n$\r$\nYour current version opens now. If Windows asks for permission again, choose No to keep using it."
-        Call reopenInstalledApp
-        ; Not Abort, which would show the message of .onInstFailed as well.
-        SetErrorLevel 1
-        Quit
-      ${endIf}
+      ; Checked in customInit already, see stopForOtherUser.
     ${else}
       !insertmacro _CHECK_APP_RUNNING
     ${endIf}
