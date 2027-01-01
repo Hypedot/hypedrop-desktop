@@ -13,7 +13,8 @@
     },
     "jsx": "react-jsx",
     "outDir": "out",
-    "types": ["electron", "node", "vite/client"]
+    "types": ["electron", "node", "vite/client"],
+    "allowImportingTsExtensions": true
   },
   "include": ["src/**/*"]
 }

@@ -6,20 +6,42 @@ import { captureDesktop } from '../src/renderer/src/lib/desktopCapture.ts';
 
 function fakeScreen({ audio = 'live', constraintsFail = false, noVideo = false } = {}) {
   const calls = { setSource: [], getDisplayMedia: [], getUserMedia: [], constraints: [], stopped: [] };
-  const track = (kind, state = {}) => ({
-    kind,
-    readyState: state.readyState ?? 'live',
-    muted: state.muted ?? false,
-    stop() { this.stopped = true; calls.stopped.push(this); },
-    async applyConstraints(constraints) {
-      calls.constraints.push(constraints);
-      if (constraintsFail) throw new Error('Constraint not supported');
-    }
-  });
+  const track = (kind, state = {}) => {
+    const listeners = new Map();
+    return {
+      kind,
+      readyState: state.readyState ?? 'live',
+      muted: state.muted ?? false,
+      enabled: true,
+      addEventListener(type, listener) {
+        if (!listeners.has(type)) listeners.set(type, new Set());
+        listeners.get(type).add(listener);
+      },
+      removeEventListener(type, listener) {
+        listeners.get(type)?.delete(listener);
+      },
+      emit(type) {
+        listeners.get(type)?.forEach(listener => listener());
+      },
+      stop() { this.stopped = true; calls.stopped.push(this); },
+      async applyConstraints(constraints) {
+        calls.constraints.push(constraints);
+        if (constraintsFail) throw new Error('Constraint not supported');
+      }
+    };
+  };
   const tracks = [...(noVideo ? [] : [track('video')])];
   if (audio === 'live') tracks.push(track('audio'));
   if (audio === 'ended') tracks.push(track('audio', { readyState: 'ended' }));
   if (audio === 'muted') tracks.push(track('audio', { muted: true }));
+  if (audio === 'muted-then-live') {
+    const audioTrack = track('audio', { muted: true });
+    tracks.push(audioTrack);
+    setTimeout(() => {
+      audioTrack.muted = false;
+      audioTrack.emit('unmute');
+    }, 5);
+  }
   const stream = {
     getTracks: () => tracks,
     getVideoTracks: () => tracks.filter(item => item.kind === 'video'),
@@ -85,6 +107,17 @@ test('audioMissing is set when sound was asked for but no live, unmuted track ex
     } finally {
       screen.restore();
     }
+  }
+});
+
+test('temporarily muted desktop audio is kept when it unmutes during the grace period', async () => {
+  const screen = fakeScreen({ audio: 'muted-then-live' });
+  try {
+    const result = await captureDesktop({ sourceId: 'window:7:0', width: 1920, height: 1080, fps: 60, audio: true });
+    assert.equal(result.audioMissing, false);
+    assert.equal(screen.stream.getAudioTracks()[0].stopped, undefined);
+  } finally {
+    screen.restore();
   }
 });
 
