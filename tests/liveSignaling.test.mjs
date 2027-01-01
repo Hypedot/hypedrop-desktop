@@ -64,7 +64,7 @@ test('signals keep their order while calls overlap, and are sent together', asyn
 test('a lost request is repeated, a refusal is not', async () => {
   let calls = 0, reasons = [];
   createSignalQueue(async () => { if (++calls < 3) throw new Error('offline'); return { error: null }; }, reason => reasons.push(reason), 1).push({ type: 'offer' });
-  await settle(20);
+  await settle(200); // Windows counts time in steps of up to 16 ms.
   assert.equal(calls, 3);
   assert.deepEqual(reasons, []);
   calls = 0;

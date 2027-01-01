@@ -217,6 +217,7 @@ ManifestDPIAware true
 !macroend
 
 !macro customInstall
+  !insertmacro removeOldFolder
   ${if} $updateWindow == "1"
     ${StdUtils.ExecShellAsUser} $0 "$launchLink" "open" "--updated"
     ; Stay until the new version is on screen, 20 seconds at most.
