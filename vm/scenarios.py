@@ -47,16 +47,27 @@ def round_tests(letter, disk, exe, version):
         switch_to(vm, 'Player', t); start_update(vm, t, exe, version); vm.type(PASSWORD); vm.key('ret')
         for i, s in enumerate((6, 8, 10, 15)): time.sleep(s); vm.photo(f'{t}-after-{sum((6, 8, 10, 15)[:i+1])}s')
         state(vm, t); vm.key('ret'); time.sleep(5); vm.photo(f'{t}-message-closed'); vm.key('ret'); time.sleep(15); vm.photo(f'{t}-end'); state(vm, t); timeline(vm, t)
-    names = {'t1': t1, 't2': t2, 't3': t3, 't5': t5, 't7': t7}
+        offer(None); run_as(vm, 'Player', NEW if 'Bragbolt.exe' in vm.ps("gci 'C:\\Program Files\\Bragbolt' -Name -ea 0") else OLD, name='by-hand'); time.sleep(20); vm.photo(f'{t}-opened-by-hand'); note(t, 'after opening by hand: ' + str(processes(vm)))
+    def t4(vm):
+        t = f'T4{L}'; start_update(vm, t, exe, version); vm.type('wrong-1'); vm.key('ret'); time.sleep(4); vm.photo(f'{t}-wrong-password'); note(t, 'prompt still open after a wrong password: ' + str(prompt(vm, 4)))
+        say_no(vm, t, 'then No'); state(vm, t); close_app(vm)
+        # By default Windows only offers the administrator here. This Windows policy lets the player type any account.
+        vm.ps(r"New-Item HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\CredUI -Force | Out-Null; sp HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\CredUI EnumerateAdministrators 0 -Type DWord")
+        t += '-account'; start_update(vm, t, exe, version)
+        for i in range(1, 6):
+            if not prompt(vm, 8): break
+            vm.type('Player2'); vm.key('tab'); vm.type(PASSWORD); vm.photo(f'{t}-{i}-typed'); vm.key('ret'); time.sleep(5); vm.photo(f'{t}-{i}-answer'); note(t, f'try {i}: prompt open {prompt(vm, 1)}, ' + vm.ps("(Get-Process consent, *-Setup* -ea 0 | % { \"$($_.ProcessName) $($_.Id)\" }) -join ', '"))
+            if i == 3: break
+        say_no(vm, t, 'then No'); time.sleep(5); state(vm, t); timeline(vm, t)
+    names = {'t4': t4, 't1': t1, 't2': t2, 't3': t3, 't5': t5, 't7': t7}
     for name in RUN[L]: attempt(name.upper() + L, disk, names[name])
 
-RUN = {'A': ['t1', 't2', 't7'], 'B': ['t1', 't3', 't5', 't7']}
+RUN = {'A': [], 'B': []}
 def main():
     subprocess.check_call('ffmpeg -loglevel error -y -f lavfi -i testsrc=size=640x360:rate=30 -f lavfi -i sine=440 -t 5 -c:v libx264 -pix_fmt yuv420p -c:a aac clip.mp4', shell=True)
     subprocess.check_call('curl -fsSL -o hd183.exe https://github.com/Hypedot/hypedrop-desktop/releases/download/v1.8.3/HypeDrop-Setup.exe', shell=True)
     assert sha512('hd183.exe') == SHA_183
-    if len(sys.argv) > 1:
-        for k in RUN: RUN[k] = RUN[k] if k == sys.argv[1] else []
+    RUN[sys.argv[1][0]] = ['t' + sys.argv[1][1:]]
     log(open('installers/SHA256.txt').read())
     if RUN['A']: before['roundA.qcow2'] = prepare('roundA.qcow2', 'base.qcow2', OLD, 'hd183.exe', 'HypeDrop', 'hypedrop-desktop-updater'); round_tests('A', 'roundA.qcow2', OLD, '1.8.4')
     if RUN['B']: before['roundB.qcow2'] = prepare('roundB.qcow2', 'base.qcow2', NEW, 'installers/Bragbolt-1.8.4-test.exe', 'Bragbolt', 'bragbolt-updater'); round_tests('B', 'roundB.qcow2', NEW, '1.8.5')

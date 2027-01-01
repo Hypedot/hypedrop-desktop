@@ -121,7 +121,7 @@ New-NetFirewallRule -DisplayName dbg -Direction Inbound -Protocol TCP -LocalPort
  localStorage.setItem('hd_audio_settings', JSON.stringify({...JSON.parse(localStorage.getItem('hd_audio_settings')||'{}'), pushToTalk:true, testMark:'microphone'}));
  localStorage.setItem('hd_countdown','false'); localStorage.setItem('discordHandle','vm-test-player');
  const r = await electronAPI.setHotkey('record','Control+Shift+F7'); return JSON.stringify(r); })()"""))
-    time.sleep(4); close_app(vm)
+    time.sleep(25); close_app(vm)
     (FEED / 'library.json').write_text(json.dumps([{'id': '1', 'title': 'My recognizable clip', 'filePath': 'C:\\Users\\Player\\Videos\\My test clips\\mine.mp4', 'durationSec': 5, 'createdAt': '2027-01-01T00:00:00.000Z', 'favorite': True}]))
     data = {'Bragbolt': 'bragbolt', 'HypeDrop': 'hypedrop-desktop'}[folder]; name = {'Bragbolt': 'bragbolt', 'HypeDrop': 'hypedrop'}[folder]
     vm.ps(f"""$d='C:\\Users\\Player\\AppData\\Roaming\\{data}'; $f='C:\\Users\\Player\\Videos\\My test clips'; mkdir $f -Force | Out-Null; iwr {HOST}/clip.mp4 -OutFile "$f\\mine.mp4" -UseBasicParsing

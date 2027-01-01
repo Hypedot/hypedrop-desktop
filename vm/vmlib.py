@@ -52,6 +52,14 @@ class VM:
         log('photo', name)
     def ps(self, script, timeout=120, quiet=False):
         session = winrm.Session('http://127.0.0.1:5985/wsman', auth=('Admin', PASSWORD), transport='ntlm', operation_timeout_sec=timeout, read_timeout_sec=timeout + 20)
+        # Right after a start Windows sometimes refuses to open the remote shell. The script has not run then.
+        for left in range(8, -1, -1):
+            try: shell = session.protocol.open_shell(); break
+            except winrm.exceptions.WSManFaultError:
+                if not left: raise
+                time.sleep(2)
+        import types
+        session.protocol.open_shell = lambda *a, **k: shell
         answer = session.run_ps('$ProgressPreference="SilentlyContinue"\n' + script)
         out = answer.std_out.decode(errors='replace').strip()
         if answer.status_code and not quiet: log('PowerShell problem:', answer.std_err.decode(errors='replace')[:800])

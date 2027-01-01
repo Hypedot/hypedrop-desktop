@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: uac-vm
+  group: uac-vm-parallel
   cancel-in-progress: true
 env:
   COMMIT: 3c2444869484fdaef8dad916d4608e80fa79b7c4
@@ -50,7 +50,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        round: [A, B]
+        round: [A1, A2, A4, A7, B1, B3, B4, B5, B7]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
