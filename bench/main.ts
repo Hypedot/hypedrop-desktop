@@ -9,8 +9,8 @@ import ffmpegPath from 'ffmpeg-static';
 import ffprobeStatic from 'ffprobe-static';
 import { registerMediaLibraryIpc } from '../src/main/mediaLibraryIpc';
 import { analyzeRecording, probe, savePicture } from './analyze.mjs';
-import { gameFps, gpuUsage, known, parseSample, processTree, processUsage, samplerScript, systemUsage, unavailable } from './metrics.mjs';
-import { DIFFERENCES, findMissing, findWarnings, MODES, renderHtml, runOrder, sceneProblem, summarize } from './report.mjs';
+import { frameTimeStats, gameFps, gpuUsage, known, noFrameTimes, parseSample, processTree, processUsage, samplerScript, systemUsage, unavailable } from './metrics.mjs';
+import { ENCODER_IN_USE, DIFFERENCES, findMissing, findWarnings, MODES, renderHtml, runOrder, sceneProblem, summarize } from './report.mjs';
 
 const job = JSON.parse(process.env.HYPE_BENCH_JOB!);
 const { dir, options } = job;
@@ -63,8 +63,10 @@ const sceneStates = () => (fs.existsSync(sceneLog) ? fs.readFileSync(sceneLog, '
 /** The scene counts its own frames, so its FPS needs no outside tool. */
 function sceneFps(from: number, to: number) {
   const states = sceneStates().filter(state => state.t >= from && state.t <= to);
-  if (states.length < 3) return { fps: unavailable('The scene did not report its frames'), low: unavailable('Only measured in real games') };
-  return { fps: known(((states.at(-1).frame - states[0].frame) * 1000) / (states.at(-1).t - states[0].t)), low: unavailable('Only measured in real games') };
+  if (states.length < 3) return noFrameTimes('The step was too short to measure the scene');
+  // The first report also holds frames from before the step.
+  const stats = frameTimeStats(states.slice(1).flatMap(state => state.times));
+  return { ...stats, fps: known(((states.at(-1).frame - states[0].frame) * 1000) / (states.at(-1).t - states[0].t)) };
 }
 
 // ---------------------------------------------------------------- the recorder
@@ -92,6 +94,19 @@ function registerProductionHandlers(clips: string) {
   (ipcMain as any).handle = register;
   ipcMain.handle('get-sources', async () =>
     (await desktopCapturer.getSources({ types: ['window', 'screen'], thumbnailSize: { width: 0, height: 0 } })).map(({ id, name }) => ({ id, name })));
+}
+
+/** Answers the page's request for a picture the way the app's main window does. */
+function answerCaptureRequests() {
+  let wanted = '';
+  ipcMain.on('capture:set-source', (_event, id: string) => { wanted = id; });
+  session.defaultSession.setDisplayMediaRequestHandler(async (request, callback) => {
+    const source = (await desktopCapturer.getSources({ types: ['window', 'screen'], thumbnailSize: { width: 0, height: 0 } })).find(item => item.id === wanted);
+    // @ts-expect-error Electron accepts null, its types do not say so.
+    if (!source) return callback(null);
+    // Only Windows can hand out the PC sound this way.
+    callback({ video: source, ...(request.audioRequested && process.platform === 'win32' ? { audio: 'loopback' } : {}) });
+  });
 }
 
 async function openRecorder(source: { id: string; name: string }) {
@@ -124,6 +139,7 @@ async function runBenchmark() {
   const clips = path.join(dir, 'clips');
   fs.mkdirSync(clips);
   registerProductionHandlers(clips);
+  answerCaptureRequests();
 
   const children: ChildProcess[] = [];
   const stopChildren = () => children.forEach(child => child.kill());
@@ -194,21 +210,63 @@ async function runBenchmark() {
   }, 1000);
 
   const gamePid = options.scene || !options.presentmon ? '' : await ask(`$w = [IntPtr]${Number(source.id.split(':')[1])}; Get-Process | Where-Object { $_.MainWindowHandle -eq $w } | Select-Object -First 1 -ExpandProperty Id`);
-  async function measureGame(file: string) {
-    const no = (reason: string) => () => ({ fps: unavailable(reason), low: unavailable(reason) });
+  async function measureGame(file: string, seconds = options.measure) {
+    const no = (reason: string) => () => noFrameTimes(reason);
     if (!options.presentmon) return no('PresentMon was not given. See the README');
     if (!/^\d+$/.test(gamePid)) return no('Windows did not say which program the window belongs to');
     let output = '';
-    const tool = spawn(options.presentmon, ['--process_id', gamePid, '--output_file', file, '--timed', String(options.measure), '--terminate_after_timed',
+    const tool = spawn(options.presentmon, ['--process_id', gamePid, '--output_file', file, '--timed', String(seconds), '--terminate_after_timed',
       '--stop_existing_session', '--session_name', 'HypeDropBenchmark', '--no_console_stats'], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     children.push(tool);
     const ended = new Promise<void>(resolve => { tool.on('exit', () => resolve()); tool.on('error', error => { output += error.message; resolve(); }); });
     [tool.stdout, tool.stderr].forEach(stream => stream!.on('data', data => { output = (output + data).slice(-300); }));
-    return async () => {
-      await Promise.race([ended, wait(8000)]);
+    const begun = Date.now();
+    return async (first = seconds) => {
+      await Promise.race([ended, wait(Math.max(0, begun + seconds * 1000 - Date.now()) + 8000)]);
       tool.kill();
       if (!fs.existsSync(file)) return no(/access|denied|privilege|admin/i.test(output) ? 'PresentMon has no permission. Run the benchmark as administrator' : 'PresentMon did not write a result')();
-      return gameFps(fs.readFileSync(file, 'utf8'), options.measure);
+      return gameFps(fs.readFileSync(file, 'utf8'), seconds, { first });
+    };
+  }
+
+  // What the graphics card can really do. isTypeSupported says yes on every PC.
+  const notes: string[] = [];
+  let hardware: any = null;
+  if (options.modes.some((mode: string) => MODES[mode as keyof typeof MODES].hardware)) {
+    const tester = await openRecorder(source);
+    hardware = await tester.call('checkHardware()');
+    tester.window.destroy();
+    say(hardware.ok ? 'The graphics card can encode H.264.' : `H.264 is skipped. ${hardware.why}.`);
+    if (!hardware.ok) {
+      notes.push(`H.264 on the graphics card was not tested. ${hardware.why}. The app records with VP8 on this computer, with the test on or off.`);
+      options.modes = options.modes.filter((mode: string) => !MODES[mode as keyof typeof MODES].hardware);
+    }
+  }
+
+  /** Another recorder, with the same picture. The README describes what the program has to understand. */
+  async function startPrototype(file: string) {
+    let output = '', started!: () => void, failed!: (error: Error) => void;
+    const ready = new Promise<void>((resolve, reject) => { started = resolve; failed = reject; });
+    const askedAt = Date.now();
+    const tool = spawn(options.prototype, ['--window', source.id.split(':')[1], '--output', file, '--width', '1920', '--height', '1080', '--fps', '60',
+      '--bitrate-kbps', String(options.bitrateKbps)], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    const ended = new Promise<number | null>(resolve => { tool.on('exit', code => { resolve(code); failed(new Error(`The prototype stopped. ${output.trim()}`)); }); });
+    tool.on('error', error => failed(error));
+    tool.stdin.on('error', () => {});
+    tool.stderr.on('data', data => { output = (output + data).slice(-300); });
+    tool.stdout.on('data', data => { if (/^started/im.test(String(data))) started(); });
+    const tooLate = setTimeout(() => { failed(new Error('The prototype did not say that it started')); tool.kill(); }, 15000);
+    try { await ready; } finally { clearTimeout(tooLate); }
+    return {
+      askedAt, startedAt: Date.now(), mimeType: 'prototype', problems: [],
+      async stop() {
+        tool.stdin.end('stop\n');
+        const tooLong = setTimeout(() => tool.kill(), 30000);
+        const code = await ended;
+        clearTimeout(tooLong);
+        if (code !== 0 || !fs.existsSync(file)) throw new Error(`The prototype did not finish its file. ${output.trim()}`);
+        return { path: file, problems: [] };
+      }
     };
   }
 
@@ -225,8 +283,12 @@ async function runBenchmark() {
       cases.push(item);
       const recorder = await openRecorder(source);
       try {
-        const records = mode === 'B' || mode === 'D', replays = mode === 'C' || mode === 'D';
+        const kind = MODES[mode as keyof typeof MODES];
+        const records = mode === 'B' || mode === 'D' || mode === 'E', replays = mode === 'C' || mode === 'D' || mode === 'F';
         const started: any = {};
+        await recorder.call(`useHardware(${kind.hardware})`);
+        const raw = path.join(dir, `${caseName}-prototype.mkv`);
+        if (mode === 'G') started.recording = await startPrototype(raw);
         if (replays) started.replay = await recorder.call('startReplay()');
         if (records) started.recording = await recorder.call('startRecording()');
         item.mimeType = (started.recording || started.replay)?.mimeType;
@@ -239,13 +301,25 @@ async function runBenchmark() {
         const problem = options.scene && sceneProblem(sceneStates().at(-1));
         if (problem) throw new Error(problem);
         item.game = readGame ? await readGame() : sceneFps(item.from, item.to);
+        item.choice = records || replays ? await recorder.call('choice()') : null;
+        if (kind.hardware && !item.choice?.hardware) throw new Error(`The app went back to VP8. ${item.choice?.why}`);
+        // The game goes on while the clip is saved, which is when the recorder works hardest.
+        const readSave = records || replays ? options.scene ? null : await measureGame(path.join(dir, `${caseName}-save.csv`), 15) : null;
+        const saveFrom = Date.now();
+        const range = started.recording && { from: (item.from - started.recording.startedAt) / 1000, to: (item.to - started.recording.startedAt) / 1000 };
+        if (mode === 'G') item.files.push({ kind: 'prototype', ...(await started.recording.stop()), range });
         if (records) {
-          item.files.push({ kind: 'recording', ...(await recorder.call('stopRecording()')),
-            range: { from: (item.from - started.recording.startedAt) / 1000, to: (item.to - started.recording.startedAt) / 1000 } });
+          const { chunks, ...file } = await recorder.call('stopRecording()');
+          item.files.push({ kind: 'recording', ...file, range });
+          item.timing = { chunks, askedAt: started.recording.askedAt, from: item.from, to: item.to };
         }
         if (replays) item.files.push({ kind: 'replay', ...(await recorder.call('saveReplay()')), range: { last: Math.min(30, options.warmup + options.measure) } });
         item.exports = exportsOfCase;
-        await wait(1200); // one more sample after the conversion
+        const saved = Date.now() - saveFrom;
+        // Too short to judge on its own, so it always covers at least four seconds.
+        await wait(Math.max(1200, 4000 - saved)); // also one more sample after the conversion
+        if (readSave) item.save = await readSave(Math.max(4, saved / 1000));
+        else if (records || replays) item.save = sceneFps(saveFrom, Date.now());
         if (replays) await recorder.call('stopReplay()');
       } catch (error: any) {
         item.failed = error?.message || String(error);
@@ -279,23 +353,37 @@ async function runBenchmark() {
     if (item.failed) continue;
     const during = usage(item.from, item.to);
     item.breakdown = during.own.breakdown;
+    const silent = (MODES[item.mode as keyof typeof MODES].hardware) && (during.ownGpu.encode as any).value < ENCODER_IN_USE;
+    if (silent) notes.push(`Round ${item.round}, ${MODES[item.mode as keyof typeof MODES].name}: the graphics card's video encoder was idle. Chromium most likely encoded on the processor without saying so, so this is not a result for the graphics card.`);
     item.metrics = {
       systemCpu: during.all.cpu, systemMemory: during.all.memoryMb, systemGpu: during.gpu.gpu, systemEncode: during.gpu.encode,
-      recorderCpu: during.own.cpu, recorderMemory: during.own.memoryMb, recorderGpu: during.ownGpu.gpu,
-      gameFps: item.game.fps, gameLow: item.game.low
+      recorderCpu: during.own.cpu, recorderMemory: during.own.memoryMb, recorderGpu: during.ownGpu.gpu, recorderEncode: during.ownGpu.encode,
+      gameFps: item.game.fps, gameLow: item.game.low, gameTime99: item.game.time99, gameStutters: item.game.stutters,
+      ...(item.save ? { saveFps: item.save.fps, saveLow: item.save.low, saveTime99: item.save.time99, saveStutters: item.save.stutters } : {})
     };
     // With both running, the file numbers are those of the recording.
     const file = item.files[0], done = item.exports?.find((entry: Exported) => entry.kind === file?.kind);
-    if (!file || !done) continue;
+    if (!file || (!done && file.kind !== 'prototype')) continue;
     try {
-      const raw = await analyzeRecording(tools, done.raw, { scene: options.scene, pcSound: !file.problems?.some((text: string) => /game audio/i.test(text)), ...file.range });
+      const raw = await analyzeRecording(tools, done?.raw ?? file.path, { timing: item.timing && { ...item.timing, states: sceneStates().filter(state => state.frameAt) }, scene: options.scene, pcSound: !file.problems?.some((text: string) => /game audio/i.test(text)), ...file.range });
+      if (!done) {
+        Object.assign(item.metrics, {
+          fps: raw.frames.fps, uniqueFps: raw.frames.uniqueFps, dropped: raw.frames.dropped, droppedPercent: raw.frames.droppedPercent,
+          longestGapMs: raw.frames.longestGapMs, gap99Ms: raw.frames.gap99Ms, startMs: unavailable('Not comparable with another program'),
+          behindMs: unavailable('Not comparable with another program'), syncOffset: raw.sync.offsetMs, syncDrift: raw.sync.driftMs, syncJitter: raw.sync.jitterMs,
+          rawMbPerMinute: raw.info.duration ? known(raw.info.size / 1048576 / (raw.info.duration / 60)) : unavailable('The file has no length')
+        });
+        item.video = { raw: raw.info };
+        continue;
+      }
       const minutes = (kindSeconds(item, file) || 1) / 60;
       const mp4 = await probe(tools, file.path);
       const after = usage(done.from, done.to);
       const seconds = (done.to - done.from) / 1000;
       Object.assign(item.metrics, {
         fps: raw.frames.fps, uniqueFps: raw.frames.uniqueFps,
-        dropped: raw.frames.dropped, droppedPercent: raw.frames.droppedPercent, longestGapMs: raw.frames.longestGapMs,
+        dropped: raw.frames.dropped, droppedPercent: raw.frames.droppedPercent, longestGapMs: raw.frames.longestGapMs, gap99Ms: raw.frames.gap99Ms,
+        startMs: raw.delay.startMs, behindMs: raw.delay.behindMs,
         rawMbPerMinute: known(raw.info.size / 1048576 / minutes),
         syncOffset: raw.sync.offsetMs, syncDrift: raw.sync.driftMs, syncJitter: raw.sync.jitterMs,
         exportSeconds: known(seconds), exportSpeed: mp4.duration ? known(seconds / (mp4.duration / 60)) : unavailable('The MP4 has no length'),
@@ -311,7 +399,7 @@ async function runBenchmark() {
       environment.convertedWith ||= mp4.video?.encoder || mp4.video?.codec;
     } catch (error: any) {
       item.analysisError = error?.message || String(error);
-      for (const key of ['fps', 'uniqueFps', 'dropped', 'droppedPercent', 'longestGapMs', 'rawMbPerMinute', 'syncOffset', 'syncDrift', 'syncJitter',
+      for (const key of ['fps', 'uniqueFps', 'dropped', 'droppedPercent', 'longestGapMs', 'gap99Ms', 'startMs', 'behindMs', 'rawMbPerMinute', 'syncOffset', 'syncDrift', 'syncJitter',
         'exportSeconds', 'exportSpeed', 'exportCpu', 'exportCpuSeconds', 'exportMemoryPeak', 'exportGpu', 'exportEncode', 'mp4MbPerMinute']) {
         item.metrics[key] ||= unavailable('The recording could not be read');
       }
@@ -321,12 +409,13 @@ async function runBenchmark() {
 
   const summary = summarize(cases, options.modes);
   // Folders hold the Windows user name, and a window title can hold a player name.
-  const { output: _output, window: _window, presentmon: _presentmon, ...shown } = options;
+  const { output: _output, window: _window, presentmon: _presentmon, prototype: _prototype, ...shown } = options;
   const report: any = { options: shown, environment, summary, differences: DIFFERENCES, breakdown };
   report.missing = findMissing({ options, cases });
   report.complete = !report.missing.length;
-  report.warnings = findWarnings({ options, environment, cases, summary });
-  report.cases = cases.map(({ files, exports: _exports, ...item }) => ({ ...item, files: files.map(({ path: _path, ...file }: any) => file) }));
+  report.warnings = [...notes, ...findWarnings({ options, environment, cases, summary })];
+  report.hardware = hardware;
+  report.cases = cases.map(({ files, exports: _exports, timing: _timing, ...item }) => ({ ...item, files: files.map(({ path: _path, ...file }: any) => file) }));
   const folder = path.join(options.output, `${environment.date.replace(/[: ]/g, '-')} ${options.profile}`);
   fs.mkdirSync(folder, { recursive: true });
   // One recorded frame of the test scene per run, to see what was really captured. Never of a real game.

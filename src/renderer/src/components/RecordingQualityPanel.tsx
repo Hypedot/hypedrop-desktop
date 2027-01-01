@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Cpu, Gauge } from 'lucide-react';
+import { hardwareTestEnabled, probeHardwareH264, setHardwareTest } from '../lib/recorderCodec';
 import { applyRecordingPreset, persistQualitySettings, type RecordingPreset, type RecordingQualitySettings } from '../lib/recordingSettings';
 
 type Props = {
@@ -66,8 +67,35 @@ export default function RecordingQualityPanel({ settings, onChange, gpus }: Prop
             <select value={settings.codec} onChange={e => update({ ...settings, codec: e.target.value as 'h264' | 'h265' | 'av1' })} className="mt-1 block w-full rounded-lg bg-well px-2 py-2 text-xs"><option value="h264">H264</option><option value="h265">H265</option><option value="av1">AV1</option></select>
           </label>
         </div>
+        <HardwareTest settings={settings} />
       </section>
     </div>
   );
 }
 
+/** Off for everyone until the numbers from real PCs are in. See docs/recorder-h264-experiment.md. */
+function HardwareTest({ settings }: { settings: RecordingQualitySettings }) {
+  const [on, setOn] = useState(hardwareTestEnabled);
+  const [result, setResult] = useState('');
+  const change = async (next: boolean) => {
+    setHardwareTest(next);
+    setOn(next);
+    setResult('');
+    if (!next) return;
+    setResult('Testing your graphics card…');
+    const probe = await probeHardwareH264({ width: settings.width, height: settings.height, bitrateKbps: settings.bitrateKbps });
+    setResult(probe.ok
+      ? 'Your graphics card passed. New recordings use it. Turn instant replay off and on to use it there too.'
+      : `Not possible here, so recording stays as it was. ${probe.why}.`);
+  };
+  return (
+    <div className="mt-4 border-t border-line pt-4">
+      <label className="flex items-start gap-3 text-xs">
+        <input type="checkbox" checked={on} onChange={event => void change(event.target.checked)} className="mt-0.5" />
+        <span><span className="font-semibold">Test: let the graphics card encode while you play</span>
+          <span className="mt-0.5 block text-2xs text-soft">Can cost fewer FPS. If it does not work on your PC, recording continues the normal way.</span></span>
+      </label>
+      {on && result && <p role="status" className="mt-2 text-2xs text-soft">{result}</p>}
+    </div>
+  );
+}

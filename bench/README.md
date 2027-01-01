@@ -8,7 +8,7 @@ You need Windows 10 or 11, Node.js, a main screen of at least 1920x1080 and 4 GB
 
 ```
 git fetch
-git checkout dev/recording-benchmark
+git checkout feat/recorder-h264-experiment
 npm install
 node bench/run.mjs --check
 ```
@@ -18,8 +18,11 @@ node bench/run.mjs --check
 ```
 node bench/run.mjs            full run, about 15 minutes
 node bench/run.mjs --quick    one round, about 3 minutes, not for comparing
+node bench/run.mjs --h264     also H.264 on the graphics card, about 10 minutes more
 node bench/run.mjs --with-d   also recording and replay together
 ```
+
+Without Node.js: open the `HypeDrop-Benchmark` download of the "Recorder test builds" workflow and double-click `Start benchmark.cmd`.
 
 Before you start:
 
@@ -54,6 +57,11 @@ Chromium prints this when it asks Windows for a new picture before there is one.
 | B. Recording | Yes |
 | C. Replay buffer | Yes |
 | D. Recording + replay | No. The app stops the buffer while recording. Only with `--with-d` |
+| E. Recording, H.264 test | Only with the test switched on in Settings. `--h264` |
+| F. Replay buffer, H.264 test | Only with the test switched on in Settings. `--h264` |
+| G. Recording, prototype | No. Another program, see below. `--prototype` |
+
+E and F are skipped when the graphics card does not pass a real encoding test, and the report says why. They fail when the app went back to VP8 during the run. When they ran but the graphics card's encoder was idle, the report warns that the processor did the work.
 
 A full run has 3 rounds, each in a different order: 20 s warm-up, 60 s measured, 15 s rest.
 
@@ -74,12 +82,31 @@ Game FPS needs the [PresentMon console program](https://github.com/GameTechDev/P
 | Recorder CPU and memory | Windows process data for the recorder and everything it starts: main process, page, GPU process, capture and audio services, FFmpeg. Memory is private memory |
 | Whole-PC CPU and memory | Node.js `os` |
 | GPU and video encoder | Windows GPU engine counters. The busiest engine, like Task Manager |
+| Time per frame, stutters | The scene notes the time between its own frames. In a real game, PresentMon does. A stutter took more than twice as long as the middle frame |
+| Saving a clip while playing | The same numbers from the moment the clip is saved until it is converted, at least 4 seconds |
+| Delay to the first picture | From asking for a recording until the first recorded frame was on the screen. Without the app's countdown |
+| Delay from the screen to the app | How old the newest frame is when a piece of the recording arrives. Counted from the start of the screen refresh |
 | Recording FPS, pauses | Frame times in the raw recording |
 | Dropped frames | Every scene frame carries a number. Missing numbers between the first and last are dropped frames |
 | Sound sync | A beep starts with every 120th frame. Offset, drift and variation between the two |
 | Conversion | From the moment FFmpeg is asked to convert until the MP4 is ready. Never mixed with the numbers during play |
 
 A number that cannot be measured says "Unavailable" with the reason. It is never shown as 0.
+
+## Testing another recorder
+
+`--prototype "C:\path\recorder.exe"` adds mode G. The program is started like this:
+
+```
+recorder.exe --window 1234567 --output "C:\...\file.mkv" --width 1920 --height 1080 --fps 60 --bitrate-kbps 12000
+```
+
+- `--window` is the Windows handle (HWND) of the window to record.
+- It prints a line that begins with `started` once it records.
+- It stops when it reads `stop` from its input, finishes the file and ends with exit code 0 within 30 seconds.
+- Any file FFmpeg can read is fine. For sound sync it needs the PC sound in it.
+
+Its processor, memory and graphics card use is counted like the app's own. Start and screen delay are left out, because they depend on how a program reports them.
 
 ## Same as the app
 

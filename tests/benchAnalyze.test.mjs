@@ -6,8 +6,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { analyzeRecording, decodeFrameId, encodeFrameId, findBeeps, frameStats, LAYOUT } from '../bench/analyze.mjs';
-import { gameFps, gpuUsage, parseSample, processTree, processUsage, samplerScript, systemUsage } from '../bench/metrics.mjs';
+import { analyzeRecording, decodeFrameId, delayStats, encodeFrameId, findBeeps, frameStats, LAYOUT, shownAt } from '../bench/analyze.mjs';
+import { frameTimeStats, gameFps, gpuUsage, parseSample, processTree, processUsage, samplerScript, systemUsage } from '../bench/metrics.mjs';
 
 const require = createRequire(import.meta.url);
 const tools = { ffmpeg: require('ffmpeg-static'), ffprobe: require('ffprobe-static').path };
@@ -176,6 +176,42 @@ test('PresentMon files', () => {
   }
   assert.ok(gameFps('Application,Something\na,1', 10).fps.unavailable);
   assert.ok(gameFps('SwapChainAddress,FrameTime\n0xA,16', 10).fps.unavailable);
+});
+
+test('stutters show even when the average looks fine', () => {
+  const smooth = frameTimeStats(Array(600).fill(16.7)), rough = frameTimeStats([...Array(594).fill(15.9), ...Array(6).fill(96)]);
+  assert.ok(Math.abs(smooth.fps.value - rough.fps.value) < 0.5, 'the same average');
+  assert.deepEqual([smooth.stutters.value, rough.stutters.value], [0, 1]);
+  assert.equal(smooth.time99.value, 16.7);
+  assert.equal(rough.time99.value, 96);
+  assert.ok(rough.low.value < 11);
+});
+
+test('a short step uses only its own part of a PresentMon file', () => {
+  for (const [name, unit] of [['TimeInSeconds', 1], ['CPUStartTime', 1000]]) {
+    const rows = Array.from({ length: 1500 }, (_, index) => `0xA,${(5 + index / 100) * unit},${index < 400 ? 20 : 10}`);
+    const csv = `SwapChainAddress,${name},FrameTime\n${rows.join('\n')}`;
+    assert.ok(Math.abs(gameFps(csv, 15, { first: 4 }).fps.value - 50) < 0.5, name);
+    assert.ok(gameFps(csv, 15).fps.value > 70);
+  }
+});
+
+test('the delay is counted from the moment a frame was on the screen', () => {
+  // Frame 100 was shown at 10 s, then 60 a second.
+  const states = [0, 1, 2, 3, 4, 5].map(second => ({ frame: 100 + second * 60, frameAt: 10000 + second * 1000 }));
+  assert.equal(shownAt(states, 130), 10500);
+  assert.equal(shownAt(states, 100), 10000);
+  assert.equal(shownAt(states, 99), null);
+  assert.equal(shownAt(states, 999), null);
+  // Every frame has 10 bytes. A piece arrives every second and its newest frame is 80 ms old.
+  const ids = Array.from({ length: 240 }, (_, index) => 112 + index), ends = ids.map((_, index) => (index + 1) * 10);
+  const chunks = [1, 2, 3, 4].map(piece => ({ size: 600, t: shownAt(states, 112 + piece * 60 - 1) + 80 }));
+  const result = delayStats({ ids, ends, chunks, states, askedAt: 9900 });
+  assert.ok(Math.abs(result.startMs.value - 300) < 1e-6, 'asked at 9.9 s, first picture from 10.2 s');
+  assert.ok(Math.abs(result.behindMs.value - 80) < 1e-6);
+  // An unreadable frame at the end of a piece is skipped, not guessed.
+  assert.ok(delayStats({ ids: ids.map((id, index) => (index % 60 === 59 ? null : id)), ends, chunks, states, askedAt: 0 }).behindMs.value > 90);
+  assert.ok(delayStats({ ids: ids.map(() => null), ends, chunks, states, askedAt: 0 }).startMs.unavailable);
 });
 
 test('the Windows collector ends with the benchmark and changes nothing', () => {

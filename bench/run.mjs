@@ -15,6 +15,7 @@ const documents = command('powershell.exe', ['-NoProfile', '-Command', "[Console
 let options;
 try { options = parseOptions(process.argv.slice(2), documents); } catch (error) { stop(`${error.message}\n\n${HELP}`); }
 if (options.help) { console.log(HELP); process.exit(0); }
+if (options.prototype && !existsSync(options.prototype)) stop(`The prototype is not at ${options.prototype}`);
 if (options.presentmon && !existsSync(options.presentmon)) stop(`PresentMon is not at ${options.presentmon}`);
 
 const PREFIX = '.bench-';

@@ -78,11 +78,11 @@ export function frameStats(times, ids, { from = -Infinity, to = Infinity, target
   const inside = times.map((time, index) => ({ time, id: ids ? ids[index] : null })).filter(frame => frame.time >= from && frame.time <= to);
   if (inside.length < 10) {
     const why = unavailable('The recording has too few frames in the measured time');
-    return { fps: why, uniqueFps: why, dropped: why, droppedPercent: why, longestGapMs: why };
+    return { fps: why, uniqueFps: why, dropped: why, droppedPercent: why, longestGapMs: why, gap99Ms: why };
   }
   const gaps = inside.slice(1).map((frame, index) => frame.time - inside[index].time);
   const span = inside.at(-1).time - inside[0].time;
-  const result = { fps: known((inside.length - 1) / span), longestGapMs: known(Math.max(...gaps) * 1000) };
+  const result = { fps: known((inside.length - 1) / span), longestGapMs: known(Math.max(...gaps) * 1000), gap99Ms: known(percentile(gaps, 0.99) * 1000) };
 
   if (ids) {
     const readable = inside.filter(frame => frame.id !== null);
@@ -106,6 +106,45 @@ export function frameStats(times, ids, { from = -Infinity, to = Infinity, target
   }
   const missing = gaps.reduce((sum, gap) => sum + Math.max(0, Math.round(gap * targetFps) - 1), 0);
   return { ...result, uniqueFps: unavailable('A real game has no frame numbers'), dropped: known(missing), droppedPercent: known((missing / (missing + inside.length)) * 100), estimated: true };
+}
+
+/** Where every video packet ends in the file, in the order of the frames. */
+export async function packetEnds(tools, file) {
+  const text = String(await run(tools.ffprobe, ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'packet=pos,size', '-of', 'json', file]));
+  return JSON.parse(text).packets.map(packet => Number(packet.pos) + Number(packet.size));
+}
+
+/** When the scene showed a frame, from the moments it reported once a second. Null outside of them. */
+export function shownAt(states, id) {
+  const after = states.findIndex(state => state.frame >= id);
+  if (after < 1) return after === 0 && states[0].frame === id ? states[0].frameAt : null;
+  const a = states[after - 1], b = states[after];
+  return a.frameAt + ((id - a.frame) / (b.frame - a.frame)) * (b.frameAt - a.frameAt);
+}
+
+/**
+ * `startMs`: from asking for a recording until the first recorded picture was on the screen.
+ * `behindMs`: how old the newest picture is when a piece of the recording reaches the app. This is what would be
+ * missing if the computer stopped right then, on top of the pieces being a second long.
+ */
+export function delayStats({ ids, ends, chunks, states, askedAt, from = -Infinity, to = Infinity }) {
+  const first = ids.find(id => id !== null);
+  const begin = first === undefined ? null : shownAt(states, first);
+  const behind = [];
+  let received = 0;
+  for (const chunk of chunks) {
+    received += chunk.size;
+    if (chunk.t < from || chunk.t > to) continue;
+    let last = -1;
+    while (last + 1 < ends.length && ends[last + 1] <= received) last++;
+    while (last >= 0 && ids[last] === null) last--;
+    const shown = last < 0 ? null : shownAt(states, ids[last]);
+    if (shown !== null) behind.push(chunk.t - shown);
+  }
+  return {
+    startMs: begin === null ? unavailable('The first recorded frame could not be read') : known(begin - askedAt),
+    behindMs: behind.length >= 3 ? known(median(behind)) : unavailable('Too few pieces of the recording could be matched with the scene')
+  };
 }
 
 const RATE = 48000;
@@ -172,7 +211,7 @@ async function readAudio(tools, file) {
  * Everything the report says about one raw recording.
  * `scene` is false for a real game, which has no frame numbers and no beeps. `last` measures only the newest seconds.
  */
-export async function analyzeRecording(tools, file, { scene, from, to, last, pcSound = true }) {
+export async function analyzeRecording(tools, file, { scene, from, to, last, pcSound = true, timing }) {
   const info = await probe(tools, file);
   const times = await frameTimes(tools, file, info.startTime);
   const range = last ? { from: (times.at(-1) ?? 0) - last } : { from, to };
@@ -196,5 +235,9 @@ export async function analyzeRecording(tools, file, { scene, from, to, last, pcS
     picture.beeps = beeps.length;
     sync = !beeps.length && !pcSound ? no('Windows did not provide the PC sound to the recorder') : syncStats(times, ids, beeps, range);
   }
-  return { info, frames, sync, picture };
+  const noDelay = reason => ({ startMs: unavailable(reason), behindMs: unavailable(reason) });
+  const delay = !scene ? noDelay('A real game has no frame numbers')
+    : !timing ? noDelay('Only measured for a recording')
+      : delayStats({ ids, ends: await packetEnds(tools, file), ...timing });
+  return { info, frames, sync, picture, delay };
 }

@@ -5,6 +5,7 @@
  */
 import { createCaptureActions } from '../src/renderer/src/captureActions';
 import { createClipLibraryActions } from '../src/renderer/src/clipLibraryActions';
+import { lastRecorderChoice, probeHardwareH264, setHardwareTest } from '../src/renderer/src/lib/recorderCodec';
 import { defaultAudioSettings, defaultQualitySettings } from '../src/renderer/src/lib/recordingSettings';
 
 const ref = (current: any = null) => ({ current });
@@ -18,6 +19,17 @@ navigator.mediaDevices.getUserMedia = async (constraints?: MediaStreamConstraint
   // Only the microphone request says `video: false`. The app continues without one, as on a PC that has none.
   if (constraints?.video === false) throw new Error('The benchmark records without a microphone');
   return realGetUserMedia(constraints);
+};
+
+// Notes when each piece of a recording arrives. The app's own handlers run as always.
+let chunks: { t: number; size: number }[] = [];
+const RealRecorder = window.MediaRecorder;
+window.MediaRecorder = class extends RealRecorder {
+  constructor(stream: MediaStream, options?: MediaRecorderOptions) {
+    super(stream, options);
+    const mine: typeof chunks = chunks = [];
+    this.addEventListener?.('dataavailable', event => { if (event.data.size) mine.push({ t: Date.now(), size: event.data.size }); });
+  }
 };
 
 const problems: string[] = [];
@@ -102,17 +114,22 @@ const finished = () => {
 (window as any).hypedropBench = {
   context,
   selectSource(source: { id: string; name: string }) { context.selectedSourceRef.current = source; },
+  /** Chooses the recorder for this window: the app's own VP8, or the H.264 test. */
+  useHardware(on: boolean) { setHardwareTest(on); },
+  checkHardware: () => probeHardwareH264({ width: defaultQualitySettings.width, height: defaultQualitySettings.height, bitrateKbps: defaultQualitySettings.bitrateKbps }),
+  choice: () => lastRecorderChoice(),
   async startRecording() {
+    const askedAt = Date.now();
     await capture.startRecording();
     if (!context.isRecordingRef.current) throw new Error(problems.at(-1) || 'Recording did not start.');
-    return { startedAt: context.startTimeRef.current, mimeType: context.mediaRecorderRef.current.mimeType, problems: [...problems] };
+    return { askedAt, startedAt: context.startTimeRef.current, mimeType: context.mediaRecorderRef.current.mimeType, problems: [...problems] };
   },
   async stopRecording() {
     const before = saving;
     capture.stopRecording();
     await until(() => saving !== before, 15000, 'The recorder did not stop.');
     await saving;
-    return finished();
+    return { ...finished(), chunks };
   },
   async startReplay() {
     context.replayEnabledRef.current = true;
