@@ -99,9 +99,9 @@ DEBUG = '--remote-debugging-port=9222 --remote-allow-origins=*'
 def close_app(vm):
     vm.ps("Get-Process HypeDrop, Bragbolt -ea 0 | Stop-Process -Force; Start-Sleep 2")
 READ = """(async()=>({version: await electronAPI.getAppVersion(), hotkeys: await electronAPI.getHotkeys(), folder: await electronAPI.getClipsLocation(),
- clips: (await electronAPI.listLibrary()).map(c=>({title:c.title,filePath:c.filePath,favorite:c.favorite})),
+ clips: (await electronAPI.listLibrary()).clips.map(c=>({title:c.title,filePath:c.filePath,favorite:c.favorite})),
  quality: localStorage.getItem('hd_recording_quality'), audio: localStorage.getItem('hd_audio_settings'), countdown: localStorage.getItem('hd_countdown'), name: localStorage.getItem('discordHandle'),
- clipOpens: await (async()=>{ const c=(await electronAPI.listLibrary())[0]; if(!c) return 'no clip'; const p=c.filePath.replaceAll('\\\\','/'); for (const scheme of ['hype-media','bragbolt-media']) { const r=await new Promise(done=>{ const v=document.createElement('video'); v.muted=true; v.onloadeddata=()=>done(scheme+' '+v.videoWidth+'x'+v.videoHeight+' '+v.duration.toFixed(1)+'s'); v.onerror=()=>done(null); setTimeout(()=>done(null),8000); v.src='file:///'+p; }); if(r) return r.replace(scheme,'plays'); } return 'does not play'; })() }))()"""
+ clipOpens: await (async()=>{ const c=(await electronAPI.listLibrary()).clips[0]; if(!c) return 'no clip'; const p=c.filePath.replaceAll('\\\\','/'); for (const scheme of ['hype-media','bragbolt-media']) { const r=await new Promise(done=>{ const v=document.createElement('video'); v.muted=true; v.onloadeddata=()=>done(scheme+' '+v.videoWidth+'x'+v.videoHeight+' '+v.duration.toFixed(1)+'s'); v.onerror=()=>done(null); setTimeout(()=>done(null),8000); v.src='file:///'+p; }); if(r) return r.replace(scheme,'plays'); } return 'does not play'; })() }))()"""
 
 def prepare(disk, base, exe, installer, folder, cache):
     overlay(disk, base); offer(None); vm = boot(disk)
