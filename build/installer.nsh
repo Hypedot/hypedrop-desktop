@@ -94,7 +94,7 @@ ManifestDPIAware true
     Function stopForOtherUser
       ; Finds the old folder, for reopenInstalledApp.
       !insertmacro setInstallModePerAllUsers
-      StrCpy $R1 0
+      System::Call 'kernel32::GetTickCount()i.R1'
       ${do}
         !insertmacro findProcessOfAnyUser "${APP_EXECUTABLE_FILENAME}" $R0
         ${if} $R0 != 0
@@ -103,11 +103,12 @@ ManifestDPIAware true
         ${if} $R0 != 0
           Return
         ${endIf}
-        ; The player's own app may still be closing.
+        ; The player's own app may still be closing. By the clock, because one search can take half a second.
         Sleep 100
-        IntOp $R1 $R1 + 1
-      ${loopUntil} $R1 > 100
-      MessageBox MB_OK|MB_ICONEXCLAMATION "Bragbolt is still running for another Windows user. Ask that user to close it, then update again. Their process was not closed.$\r$\n$\r$\nYour current version opens now. If Windows asks for permission again, choose No to keep using it."
+        System::Call 'kernel32::GetTickCount()i.R2'
+        IntOp $R2 $R2 - $R1
+      ${loopUntil} $R2 > 10000
+      MessageBox MB_OK|MB_ICONEXCLAMATION|MB_TOPMOST|MB_SETFOREGROUND "Bragbolt is still running for another Windows user. Ask that user to close it, then update again. Their process was not closed.$\r$\n$\r$\nYour current version opens now. If Windows asks for permission again, choose No to keep using it."
       Call reopenInstalledApp
       SetErrorLevel 1
       Quit
