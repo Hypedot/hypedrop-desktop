@@ -23,6 +23,8 @@ let liveSaveCancelled = false;
 let liveMarkers: StreamMarker[] = [];
 // A finished stream recording the player was offered to save or discard.
 let offeredLiveRecording: string | null = null;
+let rendererGone = false;
+const activeMainSaves = new Set<string>();
 
 // Recordings in progress. They go straight to disk, so length is limited by free space, not memory.
 const captureFiles = new Map<string, { path: string; stream: fs.WriteStream }>();
@@ -52,7 +54,42 @@ export function hasUndecidedLiveRecording() {
 
 /** The window that offered the choice is gone. The file stays on disk. */
 export function forgetLiveRecordingChoice() {
+  if (offeredLiveRecording && fs.existsSync(offeredLiveRecording)) unsavedClips.markAttention(offeredLiveRecording);
   offeredLiveRecording = null;
+}
+
+function recoverableCapture(filePath: string) {
+  try {
+    if (!fs.existsSync(filePath) || fs.statSync(filePath).size < MIN_CAPTURE_BYTES) return false;
+    const head = Buffer.alloc(4);
+    const fd = fs.openSync(filePath, 'r');
+    try { fs.readSync(fd, head, 0, 4, 0); } finally { fs.closeSync(fd); }
+    return hasWebmHeader(head);
+  } catch { return false; }
+}
+
+/** Renderer loss must not leave writers open or silently discard footage already on disk. */
+export async function handleRendererGone() {
+  rendererGone = true;
+  const captures = [...captureFiles.values()];
+  captureFiles.clear();
+  await Promise.all(captures.map(async file => {
+    if (!file.stream.destroyed && !file.stream.writableFinished) {
+      await new Promise<void>(resolve => {
+        file.stream.once('close', resolve);
+        file.stream.once('error', () => resolve());
+        file.stream.end();
+      });
+    }
+    if (recoverableCapture(file.path)) unsavedClips.markAttention(file.path);
+    else { fs.rmSync(file.path, { force: true }); unsavedClips.done(file.path); }
+  }));
+  await finishLiveRecordingStream();
+  if (liveRecordingTempPath && fs.existsSync(liveRecordingTempPath) && fs.statSync(liveRecordingTempPath).size >= 1000) {
+    if (!activeMainSaves.has(liveRecordingTempPath)) unsavedClips.markAttention(liveRecordingTempPath);
+  }
+  offeredLiveRecording = null;
+  unsavedClips.attentionExcept(activeMainSaves);
 }
 
 async function finishLiveRecordingStream() {
@@ -83,11 +120,14 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
   const publishing = new Set<string>();
 
   ipcMain.handle('live-recording:start', async (_event, { title }: { title: string }) => {
-    if (liveRecordingWriteStream) {
-      liveRecordingWriteStream.close();
-      liveRecordingWriteStream = null;
+    rendererGone = false;
+    if (liveRecordingWriteStream || hasUndecidedLiveRecording() ||
+        (liveRecordingTempPath && unsavedClips.has(liveRecordingTempPath))) {
+      throw new Error('The previous stream recording still needs to be saved or discarded.');
     }
-    if (liveRecordingTempPath && fs.existsSync(liveRecordingTempPath)) fs.unlinkSync(liveRecordingTempPath);
+    // A recovered recording is detached, never deleted, so a new stream can start.
+    liveRecordingTempPath = null;
+    offeredLiveRecording = null;
     const safeTitle = String(title || 'live').replace(/[^a-z0-9_-]+/gi, '-').replace(/^-+|-+$/g, '').slice(0, 80);
     liveRecordingTempPath = join(os.tmpdir(), `hypedrop-live-${Date.now()}-${safeTitle || 'stream'}.webm`);
     liveRecordingWriteFailed = false;
@@ -138,6 +178,8 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
     }
     if (typeof tempPath === 'string' && tempPath && fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
     if (tempPath === liveRecordingTempPath) liveRecordingTempPath = null;
+    offeredLiveRecording = null;
+    unsavedClips.done(tempPath);
     return { success: true };
   });
 
@@ -154,6 +196,8 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
     }
     if (typeof tempPath === 'string' && tempPath && fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
     if (tempPath === liveRecordingTempPath) liveRecordingTempPath = null;
+    offeredLiveRecording = null;
+    unsavedClips.done(tempPath);
     return { success: true };
   });
 
@@ -163,6 +207,7 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
         throw new Error('The temporary stream recording is missing.');
       }
       unsavedClips.add(tempPath);
+      activeMainSaves.add(tempPath);
       await finishLiveRecordingStream();
 
       const id = `${Date.now()}-live`;
@@ -217,19 +262,22 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
       saveLibrary(library);
       if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
       if (tempPath === liveRecordingTempPath) liveRecordingTempPath = null;
+      offeredLiveRecording = null;
       unsavedClips.done(tempPath);
       return entry;
     } catch (err: any) {
       // Cancelling the save removes the recording on purpose.
       if (liveSaveCancelled || !fs.existsSync(tempPath)) unsavedClips.done(tempPath);
-      else unsavedClips.failed(tempPath);
+      else unsavedClips.failed(tempPath, fs.existsSync(tempPath));
       throw new Error(err?.message || 'Could not save live recording.');
     } finally {
       activeLiveFfmpeg = null;
+      activeMainSaves.delete(tempPath);
     }
   });
 
   ipcMain.handle('capture-file:open', async () => {
+    rendererGone = false;
     const id = `${Date.now()}-${++captureCounter}`;
     const path = join(os.tmpdir(), `raw_${id}.webm`);
     const stream = fs.createWriteStream(path, { flags: 'w' });
@@ -275,13 +323,14 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
       }
       if (discard || size < MIN_CAPTURE_BYTES || !hasWebmHeader(head)) {
         fs.rmSync(file.path, { force: true });
-        if (!discard) throw new Error(TOO_SHORT);
         unsavedClips.done(file.path);
+        if (!discard) throw new Error(TOO_SHORT);
         return null;
       }
       return { filePath: file.path, size };
-    } catch (err) {
-      unsavedClips.failed(file.path);
+    } catch (err: any) {
+      if (err?.message === TOO_SHORT) unsavedClips.done(file.path);
+      else unsavedClips.failed(file.path, fs.existsSync(file.path));
       throw err;
     }
   });
@@ -291,12 +340,14 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
     if (buf.length < MIN_CAPTURE_BYTES || !hasWebmHeader(buf)) throw new Error(TOO_SHORT);
     const filePath = join(os.tmpdir(), `raw_${Date.now()}-${++captureCounter}.webm`);
     unsavedClips.add(filePath);
+    activeMainSaves.add(filePath);
     try {
       await fs.promises.writeFile(filePath, buf);
     } catch (err) {
-      unsavedClips.failed(filePath);
+      unsavedClips.failed(filePath, fs.existsSync(filePath));
       throw err;
-    }
+    } finally { activeMainSaves.delete(filePath); }
+    if (rendererGone) unsavedClips.markAttention(filePath);
     return { filePath, duration };
   });
 
@@ -316,6 +367,7 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
       if (start > 0) trim.push('-ss', start.toFixed(3));
     }
 
+    activeMainSaves.add(inputPath);
     try {
       await encodeWithFallback({
         inputPath,
@@ -339,12 +391,16 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
       });
     } catch (err: any) {
       // Never throw away footage because a conversion failed.
-      unsavedClips.failed(inputPath);
+      unsavedClips.failed(inputPath, fs.existsSync(inputPath));
+      activeMainSaves.delete(inputPath);
       throw new Error(`Could not convert the clip. The raw recording is kept at ${inputPath}. ${err?.message || ''}`);
     }
     unsavedClips.replace(inputPath, outputPath);
     if (isTempCapture(inputPath)) fs.rmSync(inputPath, { force: true });
-    return { path: outputPath, size: fs.statSync(outputPath).size };
+    const size = fs.statSync(outputPath).size;
+    activeMainSaves.delete(inputPath);
+    if (rendererGone) unsavedClips.markAttention(outputPath);
+    return { path: outputPath, size };
   });
 
   ipcMain.handle('publish-clip', async (_, { filePath, title, discordHandle, region, mode, category, webhookUrl, clipId, userId, accessToken, durationSec, isHypereel, aspectRatio }) => {
@@ -454,12 +510,15 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
   });
 
   ipcMain.handle('library:save-clip', async (_, { filePath, title, durationSec, source, temporary, pendingReview, studioLayout }) => {
+    // An export can be made again from its clip, so a failed save of one is no lost footage.
+    const isExport = fileJobs.holds(filePath);
     const taken = fileJobs.claim(filePath);
+    const id = Date.now().toString();
+    const destPath = join(getClipsDir(), `${id}.mp4`);
+    let metadataSaved = false;
+    activeMainSaves.add(filePath);
     try {
-      const id = Date.now().toString();
-      const destPath = join(getClipsDir(), `${id}.mp4`);
       await fs.promises.copyFile(filePath, destPath);
-      if (temporary) await fs.promises.rm(filePath, { force: true }).catch(() => {});
       const entry = {
         id,
         title,
@@ -476,14 +535,17 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
       const library = getLibrary();
       library.push(entry);
       saveLibrary(library);
+      metadataSaved = true;
+      if (temporary) await fs.promises.rm(filePath, { force: true }).catch(() => {});
       unsavedClips.done(filePath);
       taken(true);
       return entry;
     } catch (err) {
       taken(false);
-      unsavedClips.failed(filePath);
+      if (!metadataSaved) await fs.promises.rm(destPath, { force: true }).catch(() => {});
+      unsavedClips.failed(filePath, !isExport && fs.existsSync(filePath));
       throw err;
-    }
+    } finally { activeMainSaves.delete(filePath); }
   });
 
   ipcMain.handle('library:toggle-favorite', async (_, id) => {

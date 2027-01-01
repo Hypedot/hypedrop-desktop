@@ -2,7 +2,7 @@
  * Decides whether HypeDrop may quit, so nothing recorded is lost without the player knowing
  * (pure, so it can be tested without Electron).
  */
-export type QuitState = { recording: boolean; live: boolean; saving: boolean; undecided: boolean };
+export type QuitState = { recording: boolean; live: boolean; saving: boolean; undecided: boolean; attention?: boolean };
 
 export type QuitQuestion = {
   type: 'warning' | 'info';
@@ -46,8 +46,18 @@ const undecidedQuestion: QuitQuestion = {
     'Choose Cancel to save or discard it first.'
 };
 
-const alsoUndecided = ({ undecided }: QuitState) =>
-  (undecided ? ' Your last stream recording has also not been saved or discarded.' : '');
+const alsoUndecided = ({ undecided, attention }: QuitState) =>
+  (undecided ? ' Your last stream recording has also not been saved or discarded.' : '') +
+  (attention ? ' A recovered recording also still needs attention.' : '');
+
+const attentionQuestion: QuitQuestion = {
+  type: 'warning',
+  buttons: ['Cancel', 'Quit'],
+  defaultId: 0,
+  cancelId: 0,
+  title: 'Recovered recording needs attention',
+  message: 'A recording was recovered on disk but is not in your library yet. If you quit now, HypeDrop may not be able to reopen it.'
+};
 
 const savingQuestion = (state: QuitState): QuitQuestion => {
   const { recording, live } = state;
@@ -82,9 +92,12 @@ export function createQuitGuard({ state, ask, whenSaved, quit, onStay, onReviewR
 
   const stay = () => {
     waiting = null;
+    approved = false;
     onStay();
     return false;
   };
+
+  const giveUpAttention = () => ask(attentionQuestion) === 1 || stay();
 
   /** True when the player gives up the stream recording. */
   const giveUpRecording = () => {
@@ -108,6 +121,7 @@ export function createQuitGuard({ state, ask, whenSaved, quit, onStay, onReviewR
     waiting = null;
     // Waiting for one clip does not decide about a stream recording.
     if (state().undecided && !giveUpRecording()) return;
+    if (state().attention && !giveUpAttention()) return;
     approved = true;
     quit();
   }
@@ -117,20 +131,35 @@ export function createQuitGuard({ state, ask, whenSaved, quit, onStay, onReviewR
     mayQuit(): boolean {
       if (approved) return true;
       const now = state();
-      if (waiting) return ask(waitingQuestion(now)) === 1;
+      if (waiting) {
+        if (ask(waitingQuestion(now)) !== 1) return false;
+        waiting = null;
+        approved = true;
+        return true;
+      }
       if (!now.saving) {
-        if (now.recording || now.live) return ask(activeWarning) === 1 || stay();
-        return !now.undecided || giveUpRecording();
+        if (now.recording || now.live) {
+          if (ask(activeWarning) !== 1) return stay();
+          approved = true;
+          return true;
+        }
+        if (now.undecided && !giveUpRecording()) return false;
+        if (now.attention && !giveUpAttention()) return false;
+        approved = true;
+        return true;
       }
       const choice = ask(savingQuestion(now));
-      if (choice === 1) return true;
+      if (choice === 1) { approved = true; return true; }
       if (choice !== 0) return stay();
       void finishThenQuit();
       return false;
     },
     /** A new recording or stream means the player carries on, so a quit that is still waiting is called off. */
     activityStarted() {
-      if (waiting) stay();
+      if (waiting || approved) stay();
+    },
+    cancelApproved() {
+      if (waiting || approved) stay();
     }
   };
 }

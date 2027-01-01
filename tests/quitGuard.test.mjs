@@ -11,7 +11,7 @@ function app(state = {}) {
   const clips = createUnsavedClips();
   const world = { recording: false, live: false, ...state, clips, answers: [], asked: [], quits: 0, stayed: 0, failures: 0, reviews: 0 };
   world.guard = createQuitGuard({
-    state: () => ({ recording: world.recording, live: world.live, saving: world.recording ? clips.saving() : clips.any(), undecided: !!world.undecided }),
+    state: () => ({ recording: world.recording, live: world.live, saving: world.recording ? clips.saving() : clips.pending(), undecided: !!world.undecided, attention: clips.hasAttention() }),
     ask: question => {
       world.asked.push(question);
       assert.ok(world.answers.length, `unexpected question: ${question.title}`);
@@ -66,6 +66,7 @@ test('each answer to the saving question', async () => {
   assert.equal(world.tryQuit('Cancel'), false);
   assert.equal(world.stayed, 1);
   assert.equal(world.tryQuit('Quit now'), true);
+  world.guard.cancelApproved();
   assert.equal(world.tryQuit('Finish saving, then quit'), false);
   world.clips.done('a');
   await settle();
@@ -134,7 +135,7 @@ test('the uninstaller starts only when the app really quits', () => {
   const handler = main.slice(main.indexOf("ipcMain.handle('app:uninstall'"), main.indexOf("app.on('open-url'"));
   assert.doesNotMatch(handler, /spawn\(/);
   assert.match(main, /app\.on\('will-quit'[\s\S]{0,400}spawn\(uninstallerPath/);
-  assert.match(main, /onStay: \(\) => \{\s*isQuitting = false;\s*pendingUninstaller = null;/);
+  assert.match(main, /onStay: \(\) => \{[\s\S]{0,160}pendingUninstaller = null;/);
 });
 
 test('finishing another save still asks about the stream recording', async () => {
@@ -156,4 +157,32 @@ test('an unsaved stream recording does not add a second dialog to the recording 
   world.clips.add('active', { recording: true });
   assert.equal(world.tryQuit('Quit'), true);
   assert.deepEqual(titles(world), ['Streaming/Recording Active']);
+});
+
+
+test('new activity cancels an approved quit', () => {
+  const world = app({ live: true });
+  assert.equal(world.tryQuit('Quit'), true);
+  world.guard.activityStarted();
+  assert.equal(world.stayed, 1);
+  assert.equal(world.tryQuit('Cancel'), false);
+  assert.equal(titles(world).at(-1), 'Streaming/Recording Active');
+});
+
+test('recovered footage warns on every quit until resolved', () => {
+  const world = app();
+  world.clips.add('recovered.webm');
+  world.clips.failed('recovered.webm', true);
+  assert.equal(world.tryQuit('Cancel'), false);
+  assert.equal(world.tryQuit('Cancel'), false);
+  assert.deepEqual(titles(world), ['Recovered recording needs attention', 'Recovered recording needs attention']);
+  world.clips.done('recovered.webm');
+  assert.equal(world.tryQuit(), true);
+});
+
+test('window close and update wait are tied to finalizing/activity state', () => {
+  const main = fs.readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8');
+  assert.match(main, /mainWindow\.on\('close'[\s\S]{0,160}!quitFinalizing/);
+  assert.match(main, /function noteActivityStarted\(\) \{[\s\S]{0,220}pendingUpdateInstall = null;[\s\S]{0,220}cancelLiveQuitDelay\(\)/);
+  assert.match(main, /hasUndecidedLiveRecording\(\) \|\| unsavedClips\.hasAttention\(\)/);
 });

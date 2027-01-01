@@ -11,7 +11,7 @@ import { fakeIpc, mainBundle, until } from './helpers/mainBundle.mjs';
 const require = createRequire(import.meta.url);
 const ffmpeg = require('ffmpeg-static');
 const load = await mainBundle(`export { registerClipUtilsIpc } from './src/main/clipUtilsIpc'; export { registerMediaLibraryIpc } from './src/main/mediaLibraryIpc';
-  export { fileJobs } from './src/main/fileJobs';`);
+  export { fileJobs } from './src/main/fileJobs'; export { unsavedClips } from './src/main/unsavedClips';`);
 const source = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'hd-export-src-')), 'source.mp4');
 execFileSync(ffmpeg, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=30', '-t', '20', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', source]);
 test.after(() => fs.rmSync(path.dirname(source), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
@@ -30,6 +30,7 @@ function app(t) {
   world.input = path.join(dir, '1000.mp4');
   fs.copyFileSync(source, world.input);
   world.jobs = main.fileJobs;
+  world.unsaved = main.unsavedClips;
   world.files = () => fs.readdirSync(dir).filter(name => name !== '1000.mp4').sort();
   world.save = filePath => call('library:save-clip', { filePath, title: 'x', durationSec: 1, source: 'import', temporary: true });
   return world;
@@ -96,6 +97,7 @@ test('when the library cannot take an export, trying again works and does not pi
   world.libraryFails = true;
   await assert.rejects(once());
   assert.equal(world.jobs.any(), false);
+  assert.equal(world.unsaved.any(), false, 'the clip is still there, so nothing needs attention');
   world.libraryFails = false;
   await once();
   assert.equal(world.library.length, 1);
