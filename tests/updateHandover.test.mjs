@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { handOverToInstaller, HANDOVER_FILE } from '../src/main/updateHandover.ts';
+import { handOverToInstaller, HANDOVER_FILE, CANCELLED_FILE } from '../src/main/updateHandover.ts';
 
 async function handOver(make = () => ({})) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hd-update-'));
   const file = path.join(dir, HANDOVER_FILE);
   // What the installer does: create the file, or learn that it exists.
-  const claim = () => { try { fs.writeFileSync(file, '', { flag: 'wx' }); return true; } catch { return false; } };
+  const claim = () => { if (fs.existsSync(path.join(dir, CANCELLED_FILE))) return false; try { fs.writeFileSync(file, '', { flag: 'wx' }); return true; } catch { return false; } };
   try {
     const result = await handOverToInstaller({
       installerPath: path.join(dir, 'Bragbolt-Setup.exe'), startInstaller: () => true, failed: () => false,
@@ -68,9 +68,27 @@ test('the installer script and the app agree', () => {
 });
 
 
-test('an all-users update claims handover only after UAC elevation', () => {
+test('an all-users update claims handover only with administrator privileges', () => {
   const script = fs.readFileSync(new URL('../build/installer.nsh', import.meta.url), 'utf8');
   const init = script.slice(script.indexOf('!macro customInit'), script.indexOf('!macro customInstallMode'));
-  assert.match(init, /\$\{if\}\s+\$\{UAC_IsInnerInstance\}[\s\S]*?Call claimHandover/);
-  assert.doesNotMatch(init, /\$\{ifNot\}\s+\$\{UAC_IsInnerInstance\}[\s\S]*?Call claimHandover/);
+  assert.match(init, /\$\{if\}\s+\$\{UAC_IsAdmin\}[\s\S]*?Call claimHandover[\s\S]*?Call waitForOldAppToExit/);
+  assert.match(init, /UAC_RunElevated[\s\S]*?update-cancelled/);
+  assert.doesNotMatch(init, /UAC_IsInnerInstance/);
+});
+
+test('UAC cancellation is signalled promptly and the lock is kept while waiting', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hd-update-'));
+  try {
+    const started = Date.now();
+    const result = await handOverToInstaller({
+      installerPath: path.join(dir, 'Bragbolt-Setup.exe'),
+      startInstaller: () => { setTimeout(() => fs.writeFileSync(path.join(dir, CANCELLED_FILE), 'cancelled'), 30); return true; },
+      failed: () => false, timeoutMs: 5000, pollMs: 5
+    });
+    assert.equal(result, 'cancelled');
+    assert.ok(Date.now() - started < 1000);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  const main = fs.readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8');
+  const body = main.slice(main.indexOf('const replaceApp'), main.indexOf("autoUpdater.on('checking-for-update'"));
+  assert.doesNotMatch(body, /releaseSingleInstanceLock|requestSingleInstanceLock/);
 });

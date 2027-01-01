@@ -43,6 +43,10 @@ ManifestDPIAware true
     ; Tells the running app that it can close now, or quits when the app has called the update off.
     ; Whoever creates the file first decides. See src/main/updateHandover.ts.
     Function claimHandover
+      ${if} ${FileExists} "$EXEDIR\update-cancelled"
+        SetErrorLevel 0
+        Quit
+      ${endIf}
       System::Store S
       System::Call 'kernel32::CreateFile(t"$EXEDIR\update-handover", i0x40000000, i0, p0, i1, i0x80, p0)p.r0 ?e'
       Pop $1
@@ -54,6 +58,23 @@ ManifestDPIAware true
         Quit
       ${endIf}
       System::Store L
+    FunctionEnd
+
+    Function waitForOldAppToExit
+      StrCpy $R1 0
+      ${do}
+        Sleep 100
+        !insertmacro FIND_PROCESS "${APP_EXECUTABLE_FILENAME}" $R0
+        ${if} $R0 != 0
+          !insertmacro FIND_PROCESS "${OLD_EXECUTABLE}" $R0
+        ${endIf}
+        ${if} $R0 != 0
+          Return
+        ${endIf}
+        IntOp $R1 $R1 + 1
+      ${loopUntil} $R1 > 100
+      SetErrorLevel 1
+      Quit
     FunctionEnd
 
     Function updateWindowInit
@@ -170,10 +191,19 @@ ManifestDPIAware true
     ${if} $hasPerMachineInstallation == "1"
       ; Needs administrator rights, and Windows asks for those in a window of its own.
       SetSilent silent
-      ; The outer, unelevated installer must not close the app before the user accepts UAC.
-      ; Only the elevated inner instance exists after consent and may claim the handover.
-      ${if} ${UAC_IsInnerInstance}
+      ; Claim only with administrator privileges: the elevated inner instance after UAC consent,
+      ; or an already-elevated installer for which no inner instance is created.
+      ${if} ${UAC_IsAdmin}
         Call claimHandover
+        Call waitForOldAppToExit
+      ${else}
+        !insertmacro UAC_RunElevated
+        ${ifNot} ${FileExists} "$EXEDIR\update-handover"
+          FileOpen $0 "$EXEDIR\update-cancelled" w
+          FileWrite $0 "cancelled"
+          FileClose $0
+        ${endIf}
+        Quit
       ${endIf}
     ${else}
       StrCpy $updateWindow "1"

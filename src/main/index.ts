@@ -816,8 +816,7 @@ function createWindow() {
     const cover = startupWindow ?? openStartupWindow();
     await cover.show({ state: 'installing' });
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.hide();
-    // The new version must be able to start as soon as the installer opens it.
-    app.releaseSingleInstanceLock();
+    // Keep the single-instance lock while UAC is pending; process exit releases it on ready.
     const updater = autoUpdater as unknown as { installerPath: string | null; install(isSilent: boolean, isForceRunAfter: boolean): boolean };
     let result: Awaited<ReturnType<typeof handOverToInstaller>> = 'cancelled';
     try {
@@ -835,7 +834,6 @@ function createWindow() {
     }
     // The current version is untouched, so carry on with it.
     isQuittingForUpdate = false;
-    app.requestSingleInstanceLock();
     if (lastUpdateStatus.state !== 'error') sendUpdateStatus({ state: 'error', message: 'The installer did not start' });
     if (userSessionStarted) restoreMainWindow();
     else openWithoutWaiting();
