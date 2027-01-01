@@ -10,7 +10,7 @@ import { buildBenchmark, buildRecorder, root } from '../bench/build.mjs';
 
 const source = file => readFileSync(join(root, 'src', file), 'utf8');
 
-async function loadRecorder() {
+async function loadRecorder({ encoder = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'bench-recorder-'));
   await buildRecorder(join(dir, 'recorder.js'));
   const code = readFileSync(join(dir, 'recorder.js'), 'utf8');
@@ -50,7 +50,7 @@ async function loadRecorder() {
     compressVideo: async data => ({ path: data.outputPath, size: 5 }), saveClip: async data => ({ id: '1', filePath: 'clip.mp4', title: data.title }), listLibrary: async () => []
   };
   const window = {
-    localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
+    localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) },
     navigator: { mediaDevices: {
       async getDisplayMedia(constraints) { log.captures.push(constraints); return new MediaStream([track('video'), track('audio')]); },
       async getUserMedia(constraints) { return new MediaStream([track('video')]); }
@@ -58,6 +58,14 @@ async function loadRecorder() {
     electronAPI: new Proxy({}, { get: (_target, name) => (...args) => { log.api.push([name, ...args]); return answers[name]?.(...args); } }),
     MediaStream, AudioContext, MediaRecorder, Blob, Uint8Array, performance, setTimeout, clearTimeout, setInterval, clearInterval, console: { ...console, warn() {} }
   };
+  if (encoder) Object.assign(window, {
+    VideoFrame: class { close() {} },
+    VideoEncoder: class {
+      static async isConfigSupported() { return { supported: true }; }
+      constructor(handlers) { this.handlers = handlers; }
+      configure() {} encode() { this.handlers.output({ byteLength: 1 }); } async flush() {} close() {}
+    }
+  });
   window.window = window;
   vm.runInNewContext(code, window);
   await window.hypedropBench.selectSource({ id: 'window:7:0', name: 'Benchmark reference scene' });
@@ -96,6 +104,30 @@ test('the replay buffer runs and saves the way the app does it', async () => {
   assert.equal(log.recorders[0].state, 'inactive');
 });
 
+test('the H.264 test records through the same code, with the graphics card checked first', async () => {
+  const { bench, log } = await loadRecorder({ encoder: true });
+  assert.equal((await bench.checkHardware()).ok, true);
+  await bench.useHardware(true);
+  await bench.startRecording();
+  assert.deepEqual(plain(log.recorders[0].options), { mimeType: 'video/webm;codecs=avc1.64002a,opus', videoBitsPerSecond: 12000000 });
+  assert.equal(bench.choice().hardware, true);
+  await pause(20);
+  await bench.stopRecording();
+  await bench.startReplay();
+  assert.deepEqual(plain(log.recorders[1].options), { mimeType: 'video/webm;codecs=avc1.64002a,opus', videoBitsPerSecond: 12000000, videoKeyFrameIntervalDuration: 1000 });
+  bench.stopReplay();
+  await bench.useHardware(false);
+  await bench.startRecording();
+  assert.equal(log.recorders[2].options.mimeType, 'video/webm;codecs=vp8,opus', 'the baseline stays the app as it is');
+});
+
+test('without an encoder the benchmark is told so', async () => {
+  const { bench } = await loadRecorder();
+  const result = await bench.checkHardware();
+  assert.equal(result.ok, false);
+  assert.ok(result.why);
+});
+
 test('recording and replay can run together in the experiment', async () => {
   const { bench, log } = await loadRecorder();
   await bench.startReplay();
@@ -128,6 +160,9 @@ test('the app still behaves the way the benchmark assumes', () => {
   assert.match(app, /if \(replayEnabled && !isRecording\) \{\s*startReplayBuffer\(\);\s*\} else \{\s*stopReplayBuffer\(\);/, 'recording and replay may now run together: mode D is no longer an experiment');
   assert.match(state, /replayDurationSec, setReplayDurationSec\] = useState<number>\(30\)/, 'the default replay length changed');
   assert.match(source('renderer/src/components/CaptureFrame.tsx'), /const picture = focused \? stream : null/, 'the preview may now run behind a game');
+  assert.match(main, /callback\(\{ video: source, \.\.\.\(request\.audioRequested \? \{ audio: 'loopback' \} : \{\}\) \}\)/, 'the app answers capture requests differently: update answerCaptureRequests in bench/main.ts');
+  // Without an answer the benchmark cannot record anything. That was the case from v1.8.2 on.
+  assert.match(readFileSync(join(root, 'bench/main.ts'), 'utf8'), /setDisplayMediaRequestHandler/);
   assert.match(main, /contextIsolation: true,\s*nodeIntegration: false,[\s\S]{0,160}backgroundThrottling: false/, 'the main window settings changed');
   assert.doesNotMatch(main, /commandLine\.appendSwitch/, 'the app now starts with switches that the benchmark does not use');
 });

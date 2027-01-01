@@ -65,6 +65,8 @@
   }
 
   let frame = 0, vsync = 1000 / 60, last = 0, next = 0;
+  // Time between the frames that were drawn, since the last report, and when the newest one was.
+  let drawn = 0, times = [];
   const cellWidth = layout.width * 1920, cellHeight = layout.height * 1080;
   function cell(index, on) {
     gl.scissor(index * cellWidth, 0, cellWidth, cellHeight);
@@ -78,6 +80,8 @@
     // Sixty frames a second, on whichever screen refresh is closest.
     if (now + vsync / 2 < next) return;
     next = next && now - next < 1000 / 60 ? next + 1000 / 60 : now + 1000 / 60;
+    if (drawn) times.push(Math.round((now - drawn) * 100) / 100);
+    drawn = now;
     frame++;
     const flash = frame % layout.syncEvery < 6;
     gl.disable(gl.SCISSOR_TEST);
@@ -91,7 +95,7 @@
     if (frame % layout.syncEvery === 0) beep();
   }
   requestAnimationFrame(draw);
-  window.sceneState = () => ({ frame, page: [innerWidth, innerHeight, devicePixelRatio], visible: document.visibilityState, lost: lost || gl.isContextLost(), vsyncMs: vsync, soundDelayMs: ((audio.baseLatency || 0) + (audio.outputLatency || 0)) * 1000, sound: audio.state });
+  window.sceneState = () => ({ frame, frameAt: performance.timeOrigin + drawn, times: times.splice(0), page: [innerWidth, innerHeight, devicePixelRatio], visible: document.visibilityState, lost: lost || gl.isContextLost(), vsyncMs: vsync, soundDelayMs: ((audio.baseLatency || 0) + (audio.outputLatency || 0)) * 1000, sound: audio.state });
 </script>
 </body>
 </html>

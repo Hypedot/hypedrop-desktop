@@ -3,11 +3,16 @@ import { median } from './analyze.mjs';
 import { unavailable } from './metrics.mjs';
 
 export const MODES = {
-  A: { name: 'Game only', inApp: true },
-  B: { name: 'Recording', inApp: true },
-  C: { name: 'Replay buffer', inApp: true },
-  D: { name: 'Recording + replay', inApp: false }
+  A: { name: 'Game only', inApp: true, hardware: false },
+  B: { name: 'Recording', inApp: true, hardware: false },
+  C: { name: 'Replay buffer', inApp: true, hardware: false },
+  D: { name: 'Recording + replay', inApp: false, hardware: false },
+  E: { name: 'Recording, H.264 test', inApp: false, hardware: true },
+  F: { name: 'Replay buffer, H.264 test', inApp: false, hardware: true },
+  G: { name: 'Recording, prototype', inApp: false, hardware: false }
 };
+/** Below this share of its time, the graphics card's encoder did not do the work. */
+export const ENCODER_IN_USE = 0.5;
 
 /** Changes the order every round, so no mode always runs on the warmest computer. */
 export const runOrder = (modes, rounds) =>
@@ -23,8 +28,17 @@ const DURING = [
   ['recorderCpu', 'Recorder with child processes: CPU', '%', 1, true],
   ['recorderMemory', 'Recorder with child processes: memory', 'MB', 0, true],
   ['recorderGpu', 'Recorder with child processes: GPU', '%', 1, true],
+  ['recorderEncode', 'Recorder: GPU video encoder', '%', 1, true],
   ['gameFps', 'Game FPS', 'fps', 1, true],
-  ['gameLow', 'Game FPS, slowest 1%', 'fps', 1, true]
+  ['gameLow', 'Game FPS, slowest 1%', 'fps', 1, true],
+  ['gameTime99', 'Time per game frame, 99% are faster', 'ms', 1, true],
+  ['gameStutters', 'Stutters: game frames that took over twice as long as usual', '%', 2, true]
+];
+const SAVE = [
+  ['saveFps', 'Game FPS', 'fps', 1],
+  ['saveLow', 'Game FPS, slowest 1%', 'fps', 1],
+  ['saveTime99', 'Time per game frame, 99% are faster', 'ms', 1],
+  ['saveStutters', 'Stutters: game frames that took over twice as long as usual', '%', 2]
 ];
 const FILE = [
   ['fps', 'Recording FPS', 'fps', 1],
@@ -32,6 +46,9 @@ const FILE = [
   ['dropped', 'Dropped frames', '', 0],
   ['droppedPercent', 'Dropped frames, share', '%', 2],
   ['longestGapMs', 'Longest pause between frames', 'ms', 0],
+  ['gap99Ms', 'Time between recorded frames, 99% are shorter', 'ms', 1],
+  ['startMs', 'Delay from asking for a recording to its first picture', 'ms', 0],
+  ['behindMs', 'Delay from the screen to the app, newest picture', 'ms', 0],
   ['rawMbPerMinute', 'Raw file size per minute', 'MB', 1],
   ['syncOffset', 'Sound offset (positive: sound is late)', 'ms', 0],
   ['syncDrift', 'Sound drift from start to end', 'ms', 0],
@@ -53,7 +70,7 @@ export function summarize(cases, modes) {
   for (const mode of modes) {
     result[mode] = {};
     const runs = cases.filter(item => item.mode === mode);
-    for (const [key] of [...DURING, ...FILE, ...EXPORT]) {
+    for (const [key] of [...DURING, ...SAVE, ...FILE, ...EXPORT]) {
       const cells = runs.map(item => item.metrics?.[key] || unavailable(item.failed ? `The run failed: ${item.failed}` : mode === 'A' ? NO_FILE : 'Not measured'));
       const values = cells.filter(cell => typeof cell.value === 'number' && Number.isFinite(cell.value)).map(cell => cell.value);
       result[mode][key] = values.length
@@ -89,7 +106,7 @@ const ESSENTIAL_SCENE = ['syncOffset', 'syncDrift'];
 
 /** Every essential number that is missing in any round, in words. Empty when the run is complete. */
 export function findMissing({ options, cases }) {
-  const names = Object.fromEntries([...DURING, ...FILE, ...EXPORT].map(([key, label]) => [key, label]));
+  const names = Object.fromEntries([...DURING, ...SAVE, ...FILE, ...EXPORT].map(([key, label]) => [key, label]));
   const reasons = new Map();
   for (const mode of options.modes) {
     const runs = cases.filter(item => item.mode === mode);
@@ -101,7 +118,7 @@ export function findMissing({ options, cases }) {
         reasons.get(id).rounds.push(item.round);
       };
       if (item.failed) { add('failed', `the run failed. ${item.failed}`); continue; }
-      const keys = [...ESSENTIAL_ALWAYS, ...(options.scene ? ['gameFps'] : []), ...(mode === 'A' ? [] : [...ESSENTIAL_FILE, ...(options.scene ? ESSENTIAL_SCENE : [])])];
+      const keys = [...ESSENTIAL_ALWAYS, ...(options.scene ? ['gameFps'] : []), ...(mode === 'A' ? [] : [...ESSENTIAL_FILE.filter(key => mode !== 'G' || !['exportSeconds', 'mp4MbPerMinute'].includes(key)), ...(options.scene ? ESSENTIAL_SCENE : [])])];
       for (const key of keys) {
         const metric = item.metrics?.[key];
         if (!Number.isFinite(metric?.value)) add(key, `${names[key]}. ${metric?.unavailable || 'Not measured'}`);
@@ -191,6 +208,9 @@ ${warnings.length ? `<div class="warn">${list(warnings)}</div>` : ''}
 <h2>While playing</h2>
 <p>The cost during the game. Converting the video afterwards is not part of these numbers.</p>
 ${table(DURING, options.modes, summary)}
+<h2>Saving a clip while playing</h2>
+<p>The game keeps running while the clip is saved and converted. Compare these with the same numbers above.</p>
+${table(SAVE, recorded, summary)}
 <h2>The recorded video</h2>
 <p>Measured in the raw recording, before conversion.${options.scene ? '' : ' Dropped frames are <b>estimated</b> from pauses, because a real game has no frame numbers.'}${options.modes.includes('C') ? ' For the replay buffer, this is the saved replay.' : ''}</p>
 ${table(FILE, options.modes, summary)}

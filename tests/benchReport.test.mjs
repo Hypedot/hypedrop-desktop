@@ -55,6 +55,8 @@ test('real games are marked as estimates', () => {
 test('options', () => {
   assert.deepEqual(options.modes, ['A', 'B', 'C']);
   assert.deepEqual(parseOptions(['--with-d', '--quick'], 'D').modes, ['A', 'B', 'C', 'D']);
+  assert.deepEqual(parseOptions(['--h264'], 'D').modes, ['A', 'B', 'C', 'E', 'F']);
+  assert.deepEqual(parseOptions(['--prototype', 'x.exe'], 'D').modes, ['A', 'B', 'C', 'G']);
   assert.equal(options.rounds * options.measure, 180);
   assert.throws(() => parseOptions(['--window'], 'D'), /needs a value/);
   assert.throws(() => parseOptions(['--presentmon', 'x'], 'D'), /--window/);
@@ -76,6 +78,23 @@ test('a run is complete only when every essential number is there', () => {
   assert.equal(findMissing({ options: check, cases: run({}).slice(0, 2) }).length, 1, 'a mode that never ran');
   assert.match(findMissing({ options: check, cases: [...run({}).slice(0, 2), { mode: 'C', round: 1, failed: 'It broke' }] })[0], /It broke/);
   assert.equal(findMissing({ options: { ...check, scene: false }, cases: run({ syncOffset: unavailable('Real game'), syncDrift: unavailable('Real game'), gameFps: unavailable('No PresentMon') }) }).length, 0);
+});
+
+test('a prototype needs no conversion, everything else does', () => {
+  const check = parseOptions(['--check', '--prototype', 'x.exe'], 'D');
+  const metrics = { ...full() };
+  delete metrics.exportSeconds; delete metrics.mp4MbPerMinute;
+  const list = ['A', 'B', 'C', 'G'].map(mode => ({ mode, round: 1, metrics: mode === 'G' ? metrics : full() }));
+  assert.deepEqual(findMissing({ options: check, cases: list }), []);
+  assert.equal(findMissing({ options: check, cases: list.map(item => ({ ...item, metrics })) }).length, 4);
+});
+
+test('the report shows playing and saving next to each other', () => {
+  const set = parseOptions(['--h264'], 'D');
+  const list = set.modes.map(mode => ({ mode, round: 1, metrics: { ...full(), saveFps: known(51.5), gameTime99: known(21), gameStutters: known(0.4) } }));
+  const html = renderHtml({ options: set, environment, summary: summarize(list, set.modes), warnings: ['The encoder was idle'], differences: [], breakdown: {} });
+  for (const text of ['Saving a clip while playing', '51.5 fps', 'Recording, H.264 test', 'Experimental, not in the app', 'The encoder was idle', 'Time per game frame']) assert.ok(html.includes(text), text);
+  assert.doesNotMatch(html, /NaN|undefined/);
 });
 
 test('one bad round makes a full run incomplete', () => {

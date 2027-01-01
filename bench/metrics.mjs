@@ -156,24 +156,51 @@ export function systemUsage(samples, { from, to }) {
   };
 }
 
-/** Frame times from a PresentMon file. Uses the swap chain that showed the most frames. */
-export function gameFps(csv, seconds) {
+/**
+ * What a player feels, from the time between frames. An average hides a stutter: 59 quick frames and one of
+ * a quarter second still make 48 FPS.
+ */
+export function frameTimeStats(times) {
+  const sorted = [...times].sort((a, b) => a - b);
+  const slowest = sorted.slice(-Math.max(1, Math.round(sorted.length / 100)));
+  const usual = sorted[sorted.length >> 1];
+  return {
+    fps: known(1000 / mean(sorted)),
+    low: known(1000 / mean(slowest)),
+    time99: known(sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.99))]),
+    stutters: known((sorted.filter(time => time > usual * 2).length / sorted.length) * 100)
+  };
+}
+export const noFrameTimes = reason => ({ fps: unavailable(reason), low: unavailable(reason), time99: unavailable(reason), stutters: unavailable(reason) });
+
+/**
+ * Frame times from a PresentMon file. Uses the swap chain that showed the most frames.
+ * `first` keeps only the first seconds, for a step that was shorter than the PresentMon run.
+ */
+export function gameFps(csv, seconds, { first = Infinity } = {}) {
   const lines = String(csv).trim().split(/\r?\n/);
   const header = lines[0]?.split(',').map(name => name.trim().toLowerCase()) || [];
   const column = ['msbetweenpresents', 'frametime', 'msbetweenappstart'].map(name => header.indexOf(name)).find(index => index >= 0);
-  if (column === undefined) return { fps: unavailable('This PresentMon version writes an unknown format'), low: unavailable('This PresentMon version writes an unknown format') };
+  if (column === undefined) return noFrameTimes('This PresentMon version writes an unknown format');
+  // Version 1 counts in seconds, version 2 in milliseconds.
+  const clock = ['timeinseconds', 'cpustarttime'].map((name, index) => ({ at: header.indexOf(name), unit: index ? 1000 : 1 })).find(item => item.at >= 0);
+  let begin = null;
   const chain = header.indexOf('swapchainaddress');
   const chains = new Map();
   for (const line of lines.slice(1)) {
     const cells = line.split(',');
     const ms = parseFloat(cells[column]);
     if (!(ms > 0)) continue;
+    if (clock) {
+      const now = parseFloat(cells[clock.at]) / clock.unit;
+      begin ??= now;
+      if (now - begin > first) continue;
+    }
     const id = chain < 0 ? '' : cells[chain];
     if (!chains.has(id)) chains.set(id, []);
     chains.get(id).push(ms);
   }
   const times = [...chains.values()].sort((a, b) => b.length - a.length)[0] || [];
-  if (times.length < Math.max(30, seconds * 5)) return { fps: unavailable('PresentMon saw too few frames of this window'), low: unavailable('PresentMon saw too few frames of this window') };
-  const slowest = [...times].sort((a, b) => b - a).slice(0, Math.max(1, Math.round(times.length / 100)));
-  return { fps: known(1000 / mean(times)), low: known(1000 / mean(slowest)) };
+  if (times.length < Math.max(30, Math.min(seconds, first) * 5)) return noFrameTimes('PresentMon saw too few frames of this window');
+  return frameTimeStats(times);
 }
