@@ -47,6 +47,10 @@ jobs:
     needs: installers
     runs-on: ubuntu-latest
     timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      matrix:
+        round: [A, B]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
@@ -79,10 +83,10 @@ jobs:
           key: windows-base-v1
       - name: Tests
         if: hashFiles('vm/scenarios.py') != ''
-        run: python3 -u vm/scenarios.py
+        run: python3 -u vm/scenarios.py ${{ matrix.round }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: results
+          name: results-${{ matrix.round }}
           path: results
           if-no-files-found: ignore

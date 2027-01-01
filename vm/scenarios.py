@@ -55,6 +55,8 @@ def main():
     subprocess.check_call('ffmpeg -loglevel error -y -f lavfi -i testsrc=size=640x360:rate=30 -f lavfi -i sine=440 -t 5 -c:v libx264 -pix_fmt yuv420p -c:a aac clip.mp4', shell=True)
     subprocess.check_call('curl -fsSL -o hd183.exe https://github.com/Hypedot/hypedrop-desktop/releases/download/v1.8.3/HypeDrop-Setup.exe', shell=True)
     assert sha512('hd183.exe') == SHA_183
+    if len(sys.argv) > 1:
+        for k in RUN: RUN[k] = RUN[k] if k == sys.argv[1] else []
     log(open('installers/SHA256.txt').read())
     if RUN['A']: before['roundA.qcow2'] = prepare('roundA.qcow2', 'base.qcow2', OLD, 'hd183.exe', 'HypeDrop', 'hypedrop-desktop-updater'); round_tests('A', 'roundA.qcow2', OLD, '1.8.4')
     if RUN['B']: before['roundB.qcow2'] = prepare('roundB.qcow2', 'base.qcow2', NEW, 'installers/Bragbolt-1.8.4-test.exe', 'Bragbolt', 'bragbolt-updater'); round_tests('B', 'roundB.qcow2', NEW, '1.8.5')
