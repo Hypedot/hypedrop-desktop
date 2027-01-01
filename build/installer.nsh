@@ -320,7 +320,12 @@ ManifestDPIAware true
     !insertmacro askToCloseOldApp
     ${if} ${isUpdated}
     ${andIf} $hasPerMachineInstallation == "1"
-      !insertmacro FIND_PROCESS "${APP_EXECUTABLE_FILENAME}" $R0
+      ; FIND_PROCESS filters by the current Windows user, which is the separate
+      ; administrator here. Search every session and both executable names.
+      ${nsProcess::FindProcess} "${APP_EXECUTABLE_FILENAME}" $R0
+      ${if} $R0 != 0
+        ${nsProcess::FindProcess} "${OLD_EXECUTABLE}" $R0
+      ${endIf}
       ${if} $R0 == 0
         ; The initiating process already exited. Anything left belongs to another
         ; session/user; never kill it automatically during an all-users update.

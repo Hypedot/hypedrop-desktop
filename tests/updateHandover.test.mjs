@@ -121,3 +121,10 @@ test('installer failure after handover offers a recovery path', () => {
   assert.match(script, /Function \.onInstFailed/);
   assert.match(script, /If files were already replaced, reinstall Bragbolt to recover/);
 });
+
+
+test('another-user check searches all sessions and both executable names', () => {
+  const script = fs.readFileSync(new URL('../build/installer.nsh', import.meta.url), 'utf8');
+  assert.match(script, /nsProcess::FindProcess\} "\$\{APP_EXECUTABLE_FILENAME\}"/);
+  assert.match(script, /nsProcess::FindProcess\} "\$\{OLD_EXECUTABLE\}"/);
+});
