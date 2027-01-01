@@ -530,7 +530,7 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
         favorite: false,
         source, // 'capture' | 'replay' | 'auto' | 'import' | 'live' | 'hypereel'
         ...(pendingReview ? { pendingReview: true } : {}),
-        // Saved HypeDrop LIVE Studio 9:16 composition, used by HypeTrim exports.
+        // Saved Bragbolt LIVE Studio 9:16 composition, used by HypeTrim exports.
         ...(Array.isArray(studioLayout) && studioLayout.length ? { studioLayout } : {})
       };
       const library = getLibrary();

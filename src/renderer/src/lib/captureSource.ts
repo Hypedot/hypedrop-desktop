@@ -1,6 +1,6 @@
 // Capture source resolution.
 //
-// Picks which screen/window HypeDrop records or streams. The privacy rule:
+// Picks which screen/window Bragbolt records or streams. The privacy rule:
 // when the previously selected source has disappeared, silently widening the
 // capture (e.g. a missing game window -> the entire screen) must never happen
 // without explicit user consent - the fallback could record windows the user
@@ -22,7 +22,7 @@ export interface CaptureSourceHooks {
 export interface CaptureSourceConsentRequest {
   /** Name (or id) of the source the user had selected. */
   selected: string;
-  /** Name (or id) of the fallback HypeDrop wants to use instead. */
+  /** Name (or id) of the fallback Bragbolt wants to use instead. */
   fallback: string;
 }
 

@@ -12,9 +12,9 @@ export const countdownPage = (started: number) => `<!doctype html>
   @keyframes hit { 0% { transform: scale(2.2); opacity: 0; } 20% { transform: scale(.94); opacity: 1; } 34% { transform: scale(1); } 100% { transform: scale(.88); opacity: .35; } }
 </style>
 <svg viewBox="0 0 232 232" fill="none" stroke-width="6">
-  <rect class="plate" x="10" y="10" width="212" height="212" rx="48" />
-  <rect class="off" x="3" y="3" width="226" height="226" rx="55" pathLength="600" stroke-dasharray="7.6 2.4" />
-  <rect class="on" x="3" y="3" width="226" height="226" rx="55" pathLength="600" />
+  <path class="plate" d="M10 10H168L222 64V222H64L10 168Z" />
+  <path class="off" d="M3 3H171L229 61V229H61L3 171Z" pathLength="600" stroke-dasharray="7.6 2.4" />
+  <path class="on" d="M3 3H171L229 61V229H61L3 171Z" pathLength="600" />
 </svg>
 <p></p>
 <script>

@@ -1,0 +1,16 @@
+/* The flat name is alive too: its letters rise one after another and current runs round the bolt. */
+.bb { display: inline-block; line-height: 0; }
+.bb svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.bb-letter { animation: bb-breathe 3.6s ease-in-out infinite; }
+@keyframes bb-breathe { 0%, 100% { transform: translateY(.3px); } 50% { transform: translateY(-.5px); } }
+.bb-run { stroke-dasharray: 16 34; animation: bb-run 2.2s linear infinite; }
+@keyframes bb-run { to { stroke-dashoffset: -100; } }
+.bb-fill { transition: fill .4s; }
+.bb[data-mood='recording'] .bb-fill { fill: #FF5B6B; }
+.bb[data-mood='recording'] .bb-run { stroke: #FFD9DD; animation-duration: 1.1s; }
+.bb[data-mood='live'] .bb-fill { fill: #C9B2FF; }
+.bb[data-mood='live'] .bb-run { stroke: #fff; animation-duration: .8s; }
+.bb-struck { animation: bb-struck .7s ease-out; }
+@keyframes bb-struck { 0% { filter: brightness(1); scale: 1; } 14% { filter: brightness(2.6) drop-shadow(0 0 10px #8FA6FF); scale: 1.09; } 30% { filter: brightness(1.2); scale: .98; } 44% { filter: brightness(1.9) drop-shadow(0 0 6px #8FA6FF); } 100% { filter: brightness(1); scale: 1; } }
+/* Nothing moves while the game is in front. */
+.away .bb-letter, .away .bb-run { animation-play-state: paused; }

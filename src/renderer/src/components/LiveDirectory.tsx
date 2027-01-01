@@ -1,11 +1,13 @@
 import React from 'react';
+import LivingName from '../brand/LivingName';
 import { UserAnimatedBadge } from './AnimatedIcon';
 
 /** Everyone who is live. Each stream is known by its title, since no preview picture exists yet. */
 export default function LiveDirectory({ streams, onWatch, onGoLive }: { streams: any[]; onWatch: (stream: any) => void; onGoLive: () => void }) {
   if (!streams.length) {
     return (
-      <div className="py-24 text-center">
+      <div className="pb-16 text-center">
+        <LivingName mood="live" className="melt mx-auto h-[300px] w-full max-w-[920px]" />
         <p className="display text-3xl">Nobody is live yet</p>
         <p className="mx-auto mt-3 max-w-[44ch] text-soft">Start a stream and be the first one people see here.</p>
         <button onClick={onGoLive} className="btn-signal mt-7 px-8">Set up a stream</button>
@@ -17,7 +19,7 @@ export default function LiveDirectory({ streams, onWatch, onGoLive }: { streams:
       {streams.map(stream => {
         const party = stream.stream_mode === 'watch_together';
         return (
-          <button key={stream.user_id} onClick={() => onWatch(stream)} className="glass group flex min-h-[250px] flex-col p-6 text-left transition-colors hover:bg-raised">
+          <button key={stream.user_id} onClick={() => onWatch(stream)} className="glass group flex min-h-[250px] flex-col p-6 text-left">
             <span className="flex w-full items-center justify-between text-sm">
               <span className={`flex items-center gap-2 font-semibold ${party ? 'text-cyan-300' : 'text-red-400'}`}>
                 <span className="h-2 w-2 rounded-full bg-current" /> {party ? 'Watch party' : 'Live'}

@@ -40,10 +40,10 @@ export default function QuestsShop({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="display text-4xl">Quests & Shop</h1>
-          <p className="mt-2 text-sm text-soft">Finish quests to earn HypePoints, then spend them on rewards.</p>
+          <p className="mt-2 text-sm text-soft">Finish quests to earn Volts, then spend them on rewards.</p>
         </div>
         <div className="flex items-end gap-6">
-          <p className="text-right"><span className="numerals text-5xl text-amber-300">{hypePoints.toLocaleString()}</span><span className="ml-2 text-sm text-soft">HypePoints</span></p>
+          <p className="text-right"><span className="numerals text-5xl text-amber-300">{hypePoints.toLocaleString()}</span><span className="ml-2 text-sm text-soft">Volts</span></p>
           <button onClick={onRefresh} disabled={loading} className="btn-glass">{loading ? 'Refreshing…' : 'Refresh'}</button>
         </div>
       </div>
@@ -138,7 +138,7 @@ export default function QuestsShop({
                                     <div className="p-6">
                     <div className="flex items-start justify-between gap-2">
                       <h4 className="text-lg font-semibold">{reward.name}</h4>
-                      <span className={`shrink-0 rounded-full px-2 py-0.5 text-2xs font-bold ${reward.permanent ? 'bg-cyan-500/10 text-cyan-300' : 'bg-amber-500/10 text-amber-300'}`}>
+                      <span className={`shrink-0 rounded px-2 py-0.5 text-2xs font-bold ${reward.permanent ? 'bg-cyan-500/10 text-cyan-300' : 'bg-amber-500/10 text-amber-300'}`}>
                         {reward.permanent ? 'Yours to keep' : reward.durationLabel}
                       </span>
                     </div>

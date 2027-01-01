@@ -363,7 +363,7 @@ export function createLiveStudioActions(getContext: () => LiveStudioBindings) {
   } = getContext();
     if (!session || isGuest) {
       setShowProModal(false);
-      requireAccount('Going live on HypeDrop LIVE');
+      requireAccount('Going live on Bragbolt LIVE');
       return;
     }
     if (isBroadcasting || isStartingStream) return;

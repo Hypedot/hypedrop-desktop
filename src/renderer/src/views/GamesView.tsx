@@ -31,7 +31,7 @@ export default function GamesView({ ctx }: { ctx: any }) {
         <aside className="glass h-fit p-7 lg:sticky lg:top-0">
           <h2 className="display text-2xl">{any ? 'Any game' : featuredGame}</h2>
           <p className="mt-3 text-sm text-soft">
-            {any ? 'HypeDrop Studio finds whichever game fills your screen and records it.' : 'Recorded automatically when it is running. You can also pick its window in the recorder.'}
+            {any ? 'Bragbolt finds whichever game fills your screen and records it.' : 'Recorded automatically when it is running. You can also pick its window in the recorder.'}
           </p>
           <p className="mt-6 text-sm">{detectedGame?.detected ? `${detectedGame.game} is running now` : 'No game is running'}</p>
           <p className="mt-1 text-sm text-soft">{count} {count === 1 ? 'clip' : 'clips'} in your library</p>

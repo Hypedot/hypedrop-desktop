@@ -1,16 +1,16 @@
 ; MUI2 paints the installer and uninstaller pages with these two colors. Always define both, or the
 ; text turns up light on a light background.
-!define MUI_BGCOLOR "0B0F19"
-!define MUI_TEXTCOLOR "F1F5F9"
+!define MUI_BGCOLOR "050A28"
+!define MUI_TEXTCOLOR "F6F8FF"
 
 ; Without this Windows stretches the installer on scaled displays, which blurs it.
 ManifestDPIAware true
 
 ; Updates
-; An update started by HypeDrop shows one window that looks like the app's own startup window
+; An update started by Bragbolt shows one window that looks like the app's own startup window
 ; (src/main/splash.html) in the same place. The app closes only when this window is on screen, and this
 ; window closes only when the new version is on screen, so there is never a gap.
-; Nothing here may start HypeDrop a second time: a second start pushes the unfinished main window forward.
+; Nothing here may start Bragbolt a second time: a second start pushes the unfinished main window forward.
 
 !ifndef BUILD_UNINSTALLER
   !define MUI_CUSTOMFUNCTION_GUIINIT updateWindowInit
@@ -86,7 +86,7 @@ ManifestDPIAware true
       System::Call 'user32::SetWindowPos(p$HWNDPARENT, p-1, ir3, ir4, ir5, ir6, i0x30)'
       ; Rounded corners on Windows 11, ignored by older versions.
       System::Call 'dwmapi::DwmSetWindowAttribute(p$HWNDPARENT, i33, *i2, i4)'
-      SetCtlColors $HWNDPARENT "" "040A26"
+      SetCtlColors $HWNDPARENT "" "050A28"
 
       ; Hide everything a normal installer page has, and let the page fill the window.
       StrCpy $0 0
@@ -111,7 +111,7 @@ ManifestDPIAware true
       !insertmacro updatePixels $6 400
       FindWindow $1 "#32770" "" $HWNDPARENT
       System::Call 'user32::SetWindowPos(pr1, p0, i0, i0, ir5, ir6, i0x10)'
-      SetCtlColors $1 "" "040A26"
+      SetCtlColors $1 "" "050A28"
       GetDlgItem $0 $1 1006
       ShowWindow $0 ${SW_HIDE}
       GetDlgItem $0 $1 1016
@@ -219,7 +219,7 @@ ManifestDPIAware true
     ${do}
       Sleep 50
       IntOp $R1 $R1 + 1
-      FindWindow $R0 "Chrome_WidgetWin_1" "HypeDrop Studio"
+      FindWindow $R0 "Chrome_WidgetWin_1" "Bragbolt"
       System::Call 'user32::IsWindowVisible(p$R0)i.r0'
       ${if} $0 <> 0
         Sleep 250

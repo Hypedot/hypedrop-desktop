@@ -12,7 +12,7 @@ type Props = {
   onDownloadInstaller: () => void;
 };
 
-const base = 'flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-2xs font-bold';
+const base = 'flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded border px-2.5 py-0.5 text-2xs font-bold';
 
 export default function UpdatePill({ state, version, percent, blocked, error, onDownload, onInstall, onDownloadInstaller }: Props) {
   if (state === 'available') {
@@ -50,7 +50,7 @@ export default function UpdatePill({ state, version, percent, blocked, error, on
         <AlertTriangle size={12} /> Update failed
         <button
           onClick={onDownloadInstaller}
-          className="ml-1 flex items-center gap-1 rounded-full border border-red-400/50 bg-red-500/20 px-2 py-0.5 hover:bg-red-500/30"
+          className="ml-1 flex items-center gap-1 rounded border border-red-400/50 bg-red-500/20 px-2 py-0.5 hover:bg-red-500/30"
         >
           <ExternalLink size={11} /> Download Installer
         </button>

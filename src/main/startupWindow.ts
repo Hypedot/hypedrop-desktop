@@ -9,7 +9,7 @@ type StartupStatus = { state: string } & Record<string, unknown>;
 type Options = { file: string; updated: boolean };
 
 /**
- * The window shown while HypeDrop starts, downloads an update and hands over to the installer.
+ * The window shown while Bragbolt starts, downloads an update and hands over to the installer.
  * It keeps one size and place, and it only appears once its first picture is ready.
  */
 export function createStartupWindow({ file, updated }: Options) {
@@ -22,7 +22,7 @@ export function createStartupWindow({ file, updated }: Options) {
     maximizable: false,
     fullscreenable: false,
     skipTaskbar: true,
-    backgroundColor: '#040A26',
+    backgroundColor: '#050A28',
     webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true }
   });
   let shownAt = 0;

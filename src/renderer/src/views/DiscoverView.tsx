@@ -21,7 +21,7 @@ export default function DiscoverView({ ctx }: { ctx: any }) {
   return (
     <div className="w-full space-y-12">
       <div className="grid gap-6 md:grid-cols-[minmax(0,1.6fr)_minmax(270px,1fr)] xl:grid-cols-[minmax(0,1.75fr)_minmax(300px,1fr)] 2xl:gap-10">
-        <section className="relative aspect-video overflow-hidden rounded-3xl bg-well">
+        <section className="cut relative aspect-video overflow-hidden bg-well" style={{ '--cut': '30px' } as React.CSSProperties}>
           {latest ? (
             <>
               <ClipThumbnail filePath={latest.filePath} />
@@ -91,7 +91,7 @@ export default function DiscoverView({ ctx }: { ctx: any }) {
           <h3 className="text-sm font-medium text-soft">Level</h3>
           <button onClick={() => setActiveView('challenges')} aria-label={`Level ${profileProgress.level}. Open your medals`} className="-my-1 mt-1 block h-[68px] w-[68px]"><LevelMedal level={profileProgress.level} /></button>
           <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-raised"><div className="h-full rounded-full bg-beam" style={{ width: `${(xp / 250) * 100}%` }} /></div>
-          <p className="mt-2 text-xs text-soft">{250 - xp} XP to the next level, <span className="text-amber-300">{profileProgress.hypePoints} HypePoints</span></p>
+          <p className="mt-2 text-xs text-soft">{250 - xp} XP to the next level, <span className="text-amber-300">{profileProgress.hypePoints} Volts</span></p>
         </div>
         <div>
           <h3 className="text-sm font-medium text-soft">Clips kept</h3>
@@ -107,7 +107,7 @@ export default function DiscoverView({ ctx }: { ctx: any }) {
         </div>
         <div className="flex flex-wrap gap-2">
           {GAMES.map(game => (
-            <button key={game} onClick={() => { setFeaturedGame(game); setActiveView('games'); }} className="rounded-xl bg-surface px-5 py-3 text-sm font-medium transition-colors hover:bg-raised">{game}</button>
+            <button key={game} onClick={() => { setFeaturedGame(game); setActiveView('games'); }} className="slant bg-surface px-7 py-3 text-sm font-medium transition-colors hover:bg-raised">{game}</button>
           ))}
         </div>
       </section>

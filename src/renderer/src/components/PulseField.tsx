@@ -108,7 +108,8 @@ export default function PulseField({ quiet }: { quiet: boolean }) {
       const radius = parseFloat(getComputedStyle(target).borderTopLeftRadius) || 8;
       Object.assign(ring.style, {
         position: 'absolute', left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px`,
-        borderRadius: `${radius}px`, border: '2px solid #8EA3FF'
+        borderRadius: `${radius}px`, border: '2px solid #8EA3FF',
+        transform: target.matches('[class*="btn-"], .slant') ? `skewX(-${Math.atan(10 / rect.height)}rad)` : ''
       });
       layer.appendChild(ring);
       const grow = 16;

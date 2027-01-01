@@ -152,7 +152,7 @@ export function createCaptureActions(getContext: () => CaptureBindings) {
             if (typeof window === 'undefined' || typeof window.confirm !== 'function') return false;
             return window.confirm(
               `“${selected}” is no longer available.\n\n` +
-              `HypeDrop Studio wants to capture “${fallback}” instead - that can include the entire screen and windows you did not mean to share.\n\nContinue with the new source?`
+              `Bragbolt wants to capture “${fallback}” instead - that can include the entire screen and windows you did not mean to share.\n\nContinue with the new source?`
             );
           },
           onFallbackDeclined: () => setErrorBanner('The selected source is no longer available. Choose a source to keep capturing.')

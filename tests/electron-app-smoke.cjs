@@ -30,7 +30,7 @@ if (!process.versions.electron) {
         await wait();
         await run(`Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('Skip and record as a guest'))?.click()`);
         for (let i = 0; i < 10 && !(await run(`!!document.querySelector('nav[aria-label="Main"]')`)); i++) await wait();
-        for (const label of ['Settings', 'Recorder', 'Library', 'Live', 'HypeReel']) {
+        for (const label of ['Settings', 'Recorder', 'Library', 'Live', 'Sparks']) {
           const clicked = await run(`(() => { const b = document.querySelector('nav[aria-label="Main"] button[title="${label}"]'); if (!b) return false; b.click(); return true; })()`);
           if (!clicked) throw new Error('Navigation button missing: ' + label);
           await wait();

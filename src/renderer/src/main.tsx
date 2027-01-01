@@ -3,6 +3,11 @@ import ReactDOM from 'react-dom/client';
 import App from './App';
 import './index.css';
 
+// Stops the small animations while a game is in front.
+const noteFocus = () => document.documentElement.classList.toggle('away', !document.hasFocus());
+window.addEventListener('focus', noteFocus);
+window.addEventListener('blur', noteFocus);
+
 class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { hasError: boolean; error: Error | null }> {
   constructor(props: { children: React.ReactNode }) {
     super(props);
@@ -25,8 +30,8 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { has
       const error = this.state.error;
       return (
         <div style={{ padding: '24px', background: '#ffffff', color: '#111111', fontFamily: 'monospace', height: '100vh', overflow: 'auto', boxSizing: 'border-box' }}>
-          <h2 style={{ fontSize: '20px', fontWeight: 'bold', marginBottom: '12px', color: '#b00020' }}>HypeDrop Renderer Error</h2>
-          <p style={{ fontSize: '14px', marginBottom: '12px' }}>The app encountered an unexpected error. Please restart HypeDrop.</p>
+          <h2 style={{ fontSize: '20px', fontWeight: 'bold', marginBottom: '12px', color: '#b00020' }}>Bragbolt Renderer Error</h2>
+          <p style={{ fontSize: '14px', marginBottom: '12px' }}>The app encountered an unexpected error. Please restart Bragbolt.</p>
           <pre style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-all', fontSize: '13px', lineHeight: '1.4', color: '#111111', background: '#f2f2f2', padding: '12px', border: '1px solid #b00020' }}>
             {error?.message || 'Unknown renderer error'}
             {'\n\n'}

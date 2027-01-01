@@ -53,8 +53,8 @@ export default function AppModals({ ctx }: { ctx: any }) {
                 <div className="absolute inset-0 opacity-30" style={{ backgroundImage: 'linear-gradient(135deg, transparent 24%, rgba(6,182,212,.2) 25%, transparent 26%)', backgroundSize: '18px 18px' }} />
                 <button onClick={() => setShowWhatsNew(false)} className="absolute top-3 right-3 w-8 h-8 rounded-lg bg-black/40 text-lg" aria-label="Close">×</button>
                 <div className="absolute left-6 bottom-5">
-                  <p className="text-2xs font-bold text-cyan-300">HYPEDROP UPDATE</p>
-                  <h2 id="whats-new-title" className="mt-1 text-xl font-bold">WHAT'S NEW in HypeDrop Studio v{appVersion}</h2>
+                  <p className="text-2xs font-bold text-cyan-300">BRAGBOLT UPDATE</p>
+                  <h2 id="whats-new-title" className="mt-1 text-xl font-bold">WHAT'S NEW in Bragbolt v{appVersion}</h2>
                 </div>
               </div>
               <div className="p-6">
@@ -98,7 +98,7 @@ export default function AppModals({ ctx }: { ctx: any }) {
             <div role="dialog" aria-modal="true" aria-labelledby="release-notes-title" className="w-full max-w-2xl max-h-[80vh] overflow-y-auto rounded-2xl border border-cyan-500/30 bg-sheet shadow-2xl p-6">
               <div className="flex items-start justify-between gap-4">
                 <div>
-                  <p className="text-2xs font-bold text-cyan-300">HYPEDROP CHANGELOG</p>
+                  <p className="text-2xs font-bold text-cyan-300">BRAGBOLT CHANGELOG</p>
                   <h2 id="release-notes-title" className="mt-1 text-xl font-bold">Latest News &amp; Release Notes</h2>
                 </div>
                 <button onClick={() => setShowReleaseNotes(false)} className="w-8 h-8 rounded-lg bg-raised" aria-label="Close">×</button>
@@ -245,7 +245,7 @@ export default function AppModals({ ctx }: { ctx: any }) {
                 <div className="mx-auto mb-4 w-16 h-16 rounded-2xl bg-ice flex items-center justify-center ">
                   <Zap size={32} className="text-ink fill-ink" />
                 </div>
-                <h2 className="text-2xl sm:text-3xl font-bold text-white">Level Up Every Clip with HypeDrop Pro</h2>
+                <h2 className="text-2xl sm:text-3xl font-bold text-white">Level Up Every Clip with Bragbolt Pro</h2>
                 <p className="max-w-2xl mx-auto mt-3 text-sm text-soft leading-relaxed">
                   Capture in 4K 60fps, save up to 5-minute replays, and stand out with an exclusive Gold PRO badge.
                 </p>
@@ -255,13 +255,13 @@ export default function AppModals({ ctx }: { ctx: any }) {
                 <div className="inline-flex p-1 rounded-full bg-surface border border-line">
                   <button
                     onClick={() => setBillingCycle('yearly')}
-                    className={`px-4 py-2 rounded-full text-xs font-bold transition-colors ${billingCycle === 'yearly' ? 'bg-iris text-white' : 'text-soft hover:text-white'}`}
+                    className={`px-4 py-2 rounded text-xs font-bold transition-colors ${billingCycle === 'yearly' ? 'bg-iris text-white' : 'text-soft hover:text-white'}`}
                   >
                     Yearly · Save 20%
                   </button>
                   <button
                     onClick={() => setBillingCycle('monthly')}
-                    className={`px-4 py-2 rounded-full text-xs font-bold transition-colors ${billingCycle === 'monthly' ? 'bg-iris text-white' : 'text-soft hover:text-white'}`}
+                    className={`px-4 py-2 rounded text-xs font-bold transition-colors ${billingCycle === 'monthly' ? 'bg-iris text-white' : 'text-soft hover:text-white'}`}
                   >
                     Monthly
                   </button>
@@ -282,7 +282,7 @@ export default function AppModals({ ctx }: { ctx: any }) {
                       <h3 className="text-xl font-bold text-white">FREE</h3>
                     </div>
                     {!isPro && (
-                      <span className="px-2 py-1 rounded-full bg-lift text-soft text-2xs font-bold">Current Plan</span>
+                      <span className="px-2 py-1 rounded bg-lift text-soft text-2xs font-bold">Current Plan</span>
                     )}
                   </div>
                   <ul className="space-y-3 text-sm text-soft">
@@ -303,10 +303,10 @@ export default function AppModals({ ctx }: { ctx: any }) {
                 <div className="rounded-2xl border border-amber-400/70 bg-surface p-6 flex flex-col ">
                   <div className="flex items-center justify-between mb-4">
                     <div>
-                      <p className="text-2xs font-bold text-cyan-400">HYPEDROP PRO</p>
+                      <p className="text-2xs font-bold text-cyan-400">BRAGBOLT PRO</p>
                       <h3 className="text-xl font-bold text-white">MOST POPULAR</h3>
                     </div>
-                    <span className="px-2 py-1 rounded-full bg-amber-300 text-ink text-2xs font-bold">PRO</span>
+                    <span className="px-2 py-1 rounded bg-amber-300 text-ink text-2xs font-bold">PRO</span>
                   </div>
                   <div className="mb-5">
                     <p className="text-3xl font-bold text-white">
@@ -335,7 +335,7 @@ export default function AppModals({ ctx }: { ctx: any }) {
                     onClick={handleProUpgrade}
                     className="mt-auto w-full py-3 rounded-xl bg-amber-300 text-ink font-bold hover:brightness-110 transition"
                   >
-                    Upgrade to HypeDrop Pro
+                    Upgrade to Bragbolt Pro
                   </button>
                 </div>
               </div>

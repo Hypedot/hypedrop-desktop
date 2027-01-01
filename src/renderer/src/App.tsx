@@ -27,6 +27,7 @@ import { watchGoLiveAlerts } from "./lib/follows";
 import { findGameWindow } from "./lib/captureSource";
 import { formatProTimeLeft, isEffectivePro } from "./lib/profileProgress";
 import { pulse, revealFrom } from "./lib/pulse";
+import BrandArt from "./brand/BrandArt";
 import { bindPushToTalk } from "./lib/pushToTalk";
 import { supabase } from "./lib/supabase";
 import { ensureUsername } from "./lib/username";
@@ -388,7 +389,7 @@ export default function App() {
 
     const handleUpdaterStatus = (status: { state: 'idle' | 'available' | 'downloading' | 'downloaded' | 'error'; version?: string; percent?: number; message?: string; notes?: { title: string; highlights: string[] } }) => {
       if (status.state === 'available' || (status.state === 'downloading' && status.notes)) {
-        setUpdateNotes({ version: status.version, title: status.notes?.title || 'HypeDrop Studio update', highlights: status.notes?.highlights || [] });
+        setUpdateNotes({ version: status.version, title: status.notes?.title || 'Bragbolt update', highlights: status.notes?.highlights || [] });
         if (status.state === 'available') setShowUpdateNotes(true);
       }
       if (status.state === 'idle' || status.state === 'error') setShowUpdateNotes(false);
@@ -765,7 +766,7 @@ export default function App() {
     { title: 'Highlight Curator', progress: Math.min(100, libraryData.clips.filter(c => c.favorite).length * 25), target: 'Favorite 4 clips', completed: libraryData.clips.filter(c => c.favorite).length >= 4 },
     { title: 'Community Broadcaster', progress: Math.min(100, libraryData.clips.filter(c => c.publishedUrl).length * 20), target: 'Publish 5 clips', completed: libraryData.clips.filter(c => c.publishedUrl).length >= 5 },
     { title: 'Clip Vault', progress: Math.min(100, libraryData.clips.length * 10), target: 'Save 10 clips', completed: libraryData.clips.length >= 10 },
-    { title: 'Ultra-HD Creator', progress: isPro ? 100 : 0, target: 'Unlock HypeDrop Pro', completed: isPro }
+    { title: 'Ultra-HD Creator', progress: isPro ? 100 : 0, target: 'Unlock Bragbolt Pro', completed: isPro }
   ];
 
   const updateProps = {
@@ -827,12 +828,14 @@ export default function App() {
     );
   }
 
+  const nameMood = isRecording ? 'recording' as const : isBroadcasting ? 'live' as const : 'calm' as const;
+
   return (
     <div className="relative flex h-screen w-screen overflow-hidden select-none pt-8 text-chalk">
       <Backdrop />
       <PulseField quiet={quietApp} />
       <div className="absolute top-0 left-0 right-0 h-8 z-50 flex items-center justify-between px-3" style={{ WebkitAppRegion: 'drag' } as any}>
-        <div className="pl-2 text-xs font-medium text-soft">HypeDrop Studio</div>
+        <BrandArt mood={nameMood} className="ml-1.5 h-[19px] w-[86px]" />
         <div className="flex items-center gap-2 pl-2" style={{ WebkitAppRegion: 'no-drag' } as any}>
           {updateNotes && updateState !== 'idle' && updateState !== 'error' && (
             <button onClick={() => setShowUpdateNotes(value => !value)} className="rounded-md px-2 py-1 text-xs text-cyan-300 hover:bg-surface" aria-expanded={showUpdateNotes}>Update notes</button>
@@ -865,6 +868,7 @@ export default function App() {
         </aside>
       )}
       <NavRail
+        mood={nameMood}
         isPro={isPro}
         activeView={activeView}
         setActiveView={setActiveView}

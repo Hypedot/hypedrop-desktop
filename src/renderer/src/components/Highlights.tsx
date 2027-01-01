@@ -66,7 +66,7 @@ export default function Highlights({ signedIn, onSignIn }: { signedIn: boolean; 
             <div className="mt-3 flex items-center gap-3">
               <div className="min-w-0 flex-1">
                 <h3 className="truncate text-[15px] font-semibold">{clip.title || 'Untitled clip'}</h3>
-                <p className="flex items-center gap-1 truncate text-xs text-dim"><UserAnimatedBadge icon={clip.creator_icon} size={13} /><span className="truncate">{clip.creator || 'A HypeDrop player'}</span></p>
+                <p className="flex items-center gap-1 truncate text-xs text-dim"><UserAnimatedBadge icon={clip.creator_icon} size={13} /><span className="truncate">{clip.creator || 'A Bragbolt player'}</span></p>
               </div>
               <button onClick={() => void hype(clip)} aria-pressed={clip.hyped_by_me} aria-label={`Hype ${clip.title}`} className={`btn px-3 ${clip.hyped_by_me ? 'bg-amber-300 text-ink' : 'bg-raised text-chalk hover:bg-lift'}`}>
                 <Flame size={16} fill={clip.hyped_by_me ? 'currentColor' : 'none'} /> {Number(clip.hypes)}

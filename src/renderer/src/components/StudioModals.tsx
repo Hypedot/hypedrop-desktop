@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 export function GuestStreamWelcome() {
   return (
     <div className="flex flex-col items-center justify-center p-8 bg-well border border-line rounded-xl text-center">
-      <h2 className="text-lg font-bold text-white mb-2">Welcome to HypeDrop LIVE</h2>
+      <h2 className="text-lg font-bold text-white mb-2">Welcome to Bragbolt LIVE</h2>
       <p className="text-sm text-dim mb-4">Sign in to start your broadcast or engage with the community.</p>
     </div>
   );
