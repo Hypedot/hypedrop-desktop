@@ -501,7 +501,7 @@ export default function StudioControlRoom({ ctx, meters, audioTesting, audioErro
     const visibleLayers = scene.layers.filter(l => l.visible);
     // While live, the program feed is the compositor's canvas output: the
     // primary pane shows it fullscreen and the vertical pane shows the real
-    // 9:16 HypeReel composition rendered by the same compositor.
+    // 9:16 Sparks composition rendered by the same compositor.
     const showVerticalCanvas = live && vertical && !!liveCompositorRef?.current;
     const showRawVertical = live && vertical && !liveCompositorRef?.current;
     return (
@@ -552,7 +552,7 @@ export default function StudioControlRoom({ ctx, meters, audioTesting, audioErro
         )}
         {vertical && (
           <div className="pointer-events-none absolute inset-x-[7%] top-[5%] bottom-[7%] rounded-lg border border-dashed border-cyan-300/40">
-            <span className="absolute -top-2 left-2 bg-[#0a0f1e] px-1 text-[9px] font-bold uppercase tracking-widest text-cyan-300/80">HypeReel safe area</span>
+            <span className="absolute -top-2 left-2 bg-[#0a0f1e] px-1 text-[9px] font-bold uppercase tracking-widest text-cyan-300/80">Sparks safe area</span>
           </div>
         )}
         {/* Orientation honesty: the outgoing program is ALWAYS the landscape

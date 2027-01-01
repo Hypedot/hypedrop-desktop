@@ -18,7 +18,7 @@ export default function ProfileView({ ctx }: { ctx: any }) {
   const name = liveUsername || session?.user?.email || 'Guest';
 
   const stats = [
-    ['Level', profileProgress.level], ['HypePoints', profileProgress.hypePoints], ['Clips', libraryData.clips.length], ['Published', published.length]
+    ['Level', profileProgress.level], ['Volts', profileProgress.hypePoints], ['Clips', libraryData.clips.length], ['Published', published.length]
   ];
 
   return (

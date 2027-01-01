@@ -87,7 +87,7 @@ export default function ReportBugModal({ onClose, userId, diagnostics, onSignIn 
         {done ? (
           <div className="mt-6">
             <p className="text-sm text-emerald-300 font-semibold">Thanks — your report was sent to the Bragbolt team.</p>
-            <p className="mt-2 text-xs text-soft">Verified bugs earn Hype Points through the bug bounty program. You can follow its status in Bug Triage if you are a moderator.</p>
+            <p className="mt-2 text-xs text-soft">Verified bugs earn Volts through the bug bounty program. You can follow its status in Bug Triage if you are a moderator.</p>
             <button onClick={onClose} className="mt-5 w-full rounded-xl bg-ice py-2.5 text-xs font-bold text-ink">Done</button>
           </div>
         ) : (

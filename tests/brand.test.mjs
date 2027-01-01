@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { GAP, bolt, letters, markSvg, wordmarkSvg } from '../src/renderer/src/brand/outlines.ts';
 
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
@@ -52,4 +52,15 @@ test('the name spells Bragbolt with eight closed outlines that do not run into e
     for (const [x, y] of letter.o) assert.ok(x >= -0.2 && x <= letter.w + 0.3 && y >= -1 && y <= 10.1, `letter ${index}`);
     if (index < letters.length - 1 && !letter.kern) assert.ok(GAP > 0.5);
   });
+});
+
+test('Sparks, BoltCut and Volts replace the old feature names on every screen', () => {
+  const files = readdirSync(new URL('../src/renderer/src', import.meta.url), { recursive: true })
+    .map(file => file.replaceAll('\\', '/'))
+    // Old release notes keep the names of their time.
+    .filter(file => /\.tsx?$/.test(file) && !file.endsWith('releaseNotes.ts'));
+  assert.ok(files.length > 50);
+  for (const file of files) assert.doesNotMatch(read(`src/renderer/src/${file}`), /\b(HypeReel|HypeTrim|Hype ?Points)\b/, file);
+  // The database and saved clips keep their own words for them.
+  assert.match(read('src/renderer/src/clipLibraryActions.tsx'), /isHypereel/);
 });

@@ -8,7 +8,7 @@ const STATUS_STYLE: Record<string, string> = {
   rejected: 'bg-raised text-dim border-line'
 };
 
-/** Moderator-only bug bounty triage: verify awards Hype Points server-side via verify_bug_report. */
+/** Moderator-only bug bounty triage: verify awards Volts server-side via verify_bug_report. */
 export default function BugTriage() {
   const [reports, setReports] = useState<any[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -54,7 +54,7 @@ export default function BugTriage() {
     <div className="space-y-4">
       <div className="flex items-center gap-2">
         <ShieldCheck size={16} className="text-amber-300" />
-        <p className="text-xs text-soft">Verified bugs award the reporter Hype Points automatically. Points are only granted once per report.</p>
+        <p className="text-xs text-soft">Verified bugs award the reporter Volts automatically. They are only granted once per report.</p>
       </div>
       {error && <p className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-300">{error}</p>}
       {reports === null ? (

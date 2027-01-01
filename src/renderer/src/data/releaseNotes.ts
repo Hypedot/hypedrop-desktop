@@ -18,7 +18,8 @@ export const releaseNotes: ReleaseNote[] = [
       'The name shows what the app is doing. Its bolt is white when calm, red while recording and violet while live',
       'A new look on every screen, cut from the same sharp shapes as the letters',
       'A new icon: a B with a bolt as its spine',
-      'Your clips, settings, level and account stay exactly as they were'
+      'New names to match: the vertical feed HypeReel is now Sparks, the vertical export HypeTrim is now BoltCut, and HypePoints are now Volts',
+      'Your clips, settings, level, points and account stay exactly as they were'
     ]
   },
   {

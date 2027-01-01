@@ -89,7 +89,7 @@ function LevelUp({ level, hypePoints, quiet, onDone }: { level: number; hypePoin
         <div className="after-hit">
           <h2 className="display mt-8 text-5xl">{newRank ? `You are ${/^[AEIOU]/.test(RANKS[index].name) ? 'an' : 'a'} ${RANKS[index].name}` : `Level ${level}`}</h2>
           <p className="mt-4 text-lg text-soft">
-            <span className="font-semibold text-amber-300">+{hypePoints} HypePoints</span>
+            <span className="font-semibold text-amber-300">+{hypePoints} Volts</span>
             {nextRank && <>, {nextRank.from - level} {nextRank.from - level === 1 ? 'level' : 'levels'} to {nextRank.name}</>}
           </p>
           <button ref={buttonRef} onClick={onDone} className="btn-ice mt-8 h-12 px-8 text-base">Keep going</button>

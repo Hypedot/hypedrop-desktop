@@ -63,7 +63,7 @@ export default function WelcomeScreen({ onGetStarted, onSignedIn }: { onGetStart
               Try Early Access <span className="text-chalk/70 font-medium">(No Account Needed)</span>
             </button>
             <p className="mt-1 text-center text-2xs text-dim">
-              Record, instant replay, Auto-Clips, trimming and HypeTrim exports work right away — your clips stay on this PC.
+              Record, instant replay, Auto-Clips, trimming and BoltCut exports work right away — your clips stay on this PC.
             </p>
             <button onClick={onGetStarted} className="text-sm font-medium text-chalk/60 hover:text-chalk">Skip and record as a guest</button>
           </div>

@@ -77,7 +77,7 @@ export default function HypeReelFeed({ session, onCreate, onClose }: { session: 
           setActiveIndex(0);
         }
       } catch (err: any) {
-        if (!cancelled) setError(err?.message || 'Could not load HypeReel clips.');
+        if (!cancelled) setError(err?.message || 'Could not load Sparks.');
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -172,7 +172,7 @@ export default function HypeReelFeed({ session, onCreate, onClose }: { session: 
         ? { ...clip, hyped_by_me: hyped, hypes: Math.max(0, currentHypes + (hyped ? 1 : -1)) }
         : clip));
     } catch (err) {
-      console.warn('[HypeReel] Hype failed:', err);
+      console.warn('[Sparks] Hype failed:', err);
     } finally {
       setHypeBusy(null);
     }
@@ -187,28 +187,28 @@ export default function HypeReelFeed({ session, onCreate, onClose }: { session: 
         <div className="flex items-center gap-3">
           <div className="grid h-10 w-10 place-items-center rounded-2xl bg-iris text-white shadow-[0_0_30px_rgba(92,120,240,.45)]"><Play size={18} fill="currentColor" /></div>
           <div>
-            <p className="display text-lg leading-none">HypeReel</p>
+            <p className="display text-lg leading-none">Sparks</p>
             <p className="mt-1 text-2xs text-soft">Short highlights, up to 60 seconds</p>
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <button onClick={onCreate} className="flex items-center gap-2 rounded-xl bg-ice px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-white"><Scissors size={15} /> Create with HypeTrim</button>
-          <button onClick={onClose} aria-label="Close HypeReel" className="rounded-xl bg-white/10 p-2.5 text-white transition-colors hover:bg-white/20"><X size={18} /></button>
+          <button onClick={onCreate} className="flex items-center gap-2 rounded-xl bg-ice px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-white"><Scissors size={15} /> Create with BoltCut</button>
+          <button onClick={onClose} aria-label="Close Sparks" className="rounded-xl bg-white/10 p-2.5 text-white transition-colors hover:bg-white/20"><X size={18} /></button>
         </div>
       </header>
 
       <div ref={feedRef} className="relative z-10 flex-1 snap-y snap-mandatory overflow-y-auto overscroll-contain">
         {loading ? (
-          <div className="grid h-full place-items-center text-sm text-soft">Loading HypeReel highlights…</div>
+          <div className="grid h-full place-items-center text-sm text-soft">Loading Sparks…</div>
         ) : error ? (
           <div className="grid h-full place-items-center px-6 text-center text-sm text-red-200">{error}</div>
         ) : clips.length === 0 ? (
           <div className="grid h-full place-items-center px-6 text-center">
             <div>
               <div className="mx-auto mb-4 grid h-16 w-16 place-items-center rounded-3xl bg-iris/20 text-iris"><Play size={28} /></div>
-              <p className="display text-2xl">No HypeReel clips yet</p>
-              <p className="mt-2 text-sm text-soft">Publish a clip up to 60 seconds and choose HypeReel.</p>
-              <button onClick={onCreate} className="btn-ice mt-5">Create with HypeTrim</button>
+              <p className="display text-2xl">No Sparks yet</p>
+              <p className="mt-2 text-sm text-soft">Publish a clip up to 60 seconds and choose Sparks.</p>
+              <button onClick={onCreate} className="btn-ice mt-5">Create with BoltCut</button>
             </div>
           </div>
         ) : clips.map((clip, index) => {
@@ -252,7 +252,7 @@ export default function HypeReelFeed({ session, onCreate, onClose }: { session: 
                             <p className="truncate text-sm font-bold text-white">{username}</p>
                             {roles.map(role => <span key={role.key} className={`rounded border px-1.5 py-px text-[9px] font-extrabold ${role.className}`}>{role.label}</span>)}
                           </div>
-                          <p className="mt-1 truncate text-xs text-white/65">{clip.title || 'Untitled HypeReel'}</p>
+                          <p className="mt-1 truncate text-xs text-white/65">{clip.title || 'Untitled Spark'}</p>
                         </div>
                       </div>
                     </div>

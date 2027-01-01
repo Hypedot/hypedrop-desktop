@@ -459,7 +459,7 @@ export function createAccountActions(getContext: () => AccountBindings) {
             <div className="w-full pt-3 border-t border-line grid grid-cols-2 gap-3">
               <div className="text-xs text-soft">
                 <span className="font-bold text-cyan-300">LVL {profileProgress.level}</span>
-                <p className="mt-1">{profileProgress.xp % 250} / 250 XP · {profileProgress.hypePoints} HypePoints</p>
+                <p className="mt-1">{profileProgress.xp % 250} / 250 XP · {profileProgress.hypePoints} Volts</p>
                 <div className="mt-2 h-1.5 rounded-full bg-well overflow-hidden">
                   <div className="h-full bg-beam" style={{ width: `${((profileProgress.xp % 250) / 250) * 100}%` }} />
                 </div>
@@ -514,7 +514,7 @@ export function createAccountActions(getContext: () => AccountBindings) {
               <div>
                 <h2 className="display text-2xl">Bug Triage</h2>
                 <p className="mb-7 mt-1.5 text-sm text-soft">
-                  {canModerate ? 'Review reported bugs and award Hype Points for verified reports.' : 'Moderator only.'}
+                  {canModerate ? 'Review reported bugs and award Volts for verified reports.' : 'Moderator only.'}
                 </p>
               </div>
               <button

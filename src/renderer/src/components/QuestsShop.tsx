@@ -40,10 +40,10 @@ export default function QuestsShop({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="display text-4xl">Quests & Shop</h1>
-          <p className="mt-2 text-sm text-soft">Finish quests to earn HypePoints, then spend them on rewards.</p>
+          <p className="mt-2 text-sm text-soft">Finish quests to earn Volts, then spend them on rewards.</p>
         </div>
         <div className="flex items-end gap-6">
-          <p className="text-right"><span className="numerals text-5xl text-amber-300">{hypePoints.toLocaleString()}</span><span className="ml-2 text-sm text-soft">HypePoints</span></p>
+          <p className="text-right"><span className="numerals text-5xl text-amber-300">{hypePoints.toLocaleString()}</span><span className="ml-2 text-sm text-soft">Volts</span></p>
           <button onClick={onRefresh} disabled={loading} className="btn-glass">{loading ? 'Refreshing…' : 'Refresh'}</button>
         </div>
       </div>

@@ -1,6 +1,6 @@
 // Bragbolt LIVE Studio - scene & source layout model.
 // All layer rectangles are normalized (0..1) relative to the canvas, and every
-// scene stores independent 16:9 (landscape) and 9:16 (vertical / HypeReel)
+// scene stores independent 16:9 (landscape) and 9:16 (vertical / Sparks)
 // compositions so a creator's broadcast and vertical layouts persist separately.
 
 export type StudioAspect = 'landscape' | 'vertical';
@@ -384,7 +384,7 @@ export function hideScreenCaptureInPrivacyScenes(layout: StudioLayout): StudioLa
 }
 
 /**
- * The saved 9:16 composition for a scene - what HypeTrim / HypeReel clip
+ * The saved 9:16 composition for a scene - what BoltCut / Sparks clip
  * export uses when building vertical highlights from the live layout.
  */
 export function verticalComposition(scene: StudioScene): { layerId: string; kind: StudioLayerKind; name: string; rect: StudioRect; visible: boolean }[] {
@@ -398,7 +398,7 @@ export function verticalComposition(scene: StudioScene): { layerId: string; kind
 }
 
 /**
- * Normalized 0..1 vertical focus point for HypeTrim: the weighted center of
+ * Normalized 0..1 vertical focus point for BoltCut: the weighted center of
  * the visible layers' vertical composition, so the 9:16 crop favors where the
  * creator actually placed their content.
  */
@@ -415,7 +415,7 @@ export function verticalFocusY(composition: { rect: StudioRect; visible: boolean
 }
 
 /**
- * Normalized 0..1 horizontal focus for the HypeTrim 9:16 crop: the weighted
+ * Normalized 0..1 horizontal focus for the BoltCut 9:16 crop: the weighted
  * center of the saved composition's layer positions, so the vertical export
  * keeps the content the creator actually placed on screen.
  */
