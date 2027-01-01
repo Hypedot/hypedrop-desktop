@@ -13,8 +13,9 @@ import FormData from 'form-data';
 import { createClient } from '@supabase/supabase-js';
 import { autoUpdater } from 'electron-updater';
 import { spawn } from 'child_process';
-import { registerMediaLibraryIpc, hasActiveLiveFfmpeg } from './mediaLibraryIpc';
+import { registerMediaLibraryIpc, hasActiveLiveFfmpeg, hasUndecidedLiveRecording, handleRendererGone } from './mediaLibraryIpc';
 import { unsavedClips } from './unsavedClips';
+import { createQuitGuard } from './quitGuard';
 import { countdownPage } from './countdownPage';
 import { createHotkeys, type HotkeyAction } from './hotkeys';
 import { readyToastPage } from './readyToastPage';
@@ -140,6 +141,8 @@ function saveLibrary(data: any) {
 
 let mainWindow: BrowserWindow;
 let isQuitting = false;
+let quitFinalizing = false;
+let pendingUpdateInstall: object | null = null;
 let isQuittingForUpdate = false;
 
 // Update status is cached because the startup check runs before any window exists: a window that
@@ -430,6 +433,7 @@ function createReadyToastWindow(payload: { game?: string; thumbnail?: string; ic
 
 function prepareForQuit() {
   isQuitting = true;
+  quitFinalizing = true;
   globalShortcut.unregisterAll();
   if (tray) {
     tray.destroy();
@@ -475,6 +479,7 @@ function toggleRecording() {
     mainWindow.webContents.send('recording-status', true);
     return;
   }
+  if (!isRecording) noteActivityStarted();
   isRecording = !isRecording;
   // The window shows the countdown or the timer as soon as it knows which one comes first.
   if (!isRecording) closeOverlayWindow();
@@ -541,7 +546,11 @@ function createWindow() {
   mainWindow.webContents.on('will-navigate', event => event.preventDefault());
   mainWindow.webContents.on('render-process-gone', (_event, details) => {
     console.error('[Main] Renderer process gone:', details);
-    unsavedClips.clear();
+    isRecording = false;
+    isLive = false;
+    hotkeys.setLive(false);
+    closeOverlayWindow();
+    void handleRendererGone();
   });
   mainWindow.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
     console.error('[Main] Renderer failed to load:', {
@@ -686,7 +695,7 @@ function createWindow() {
   });
 
   mainWindow.on('close', (e) => {
-    if (!isQuitting && !isQuittingForUpdate) {
+    if (!quitFinalizing && !isQuittingForUpdate) {
       e.preventDefault();
       mainWindow.hide();
     }
@@ -743,20 +752,11 @@ function createWindow() {
         return { success: false, message: 'Uninstaller not found in this build. Open Windows Settings → Apps → Installed Apps and uninstall HypeDrop there.' };
       }
 
-      try {
-        const uninstaller = spawn(uninstallerPath, [], {
-          detached: true,
-          stdio: 'ignore',
-          windowsHide: false
-        });
-        uninstaller.unref();
-        isQuitting = true;
-        if (tray) { tray.destroy(); tray = null; }
-        app.quit();
-        return { success: true };
-      } catch (err: any) {
-        return { success: false, message: err?.message || 'Could not start the HypeDrop uninstaller.' };
-      }
+      // It starts in will-quit, because quitting can still be cancelled or wait for a clip.
+      pendingUninstaller = uninstallerPath;
+      isQuitting = true;
+      app.quit();
+      return { success: true };
     });
 
     app.on('open-url', (event, url) => {
@@ -790,7 +790,7 @@ function createWindow() {
   const installUpdate = (automatic = false) => {
     if (!canInstallUpdate({
       automatic, userSessionStarted, recording: isRecording, live: isLive,
-      rendererBusy: rendererUpdateBusy, activeEncoder: hasActiveLiveFfmpeg() || unsavedClips.any(),
+      rendererBusy: rendererUpdateBusy, activeEncoder: hasActiveLiveFfmpeg() || unsavedClips.any() || hasUndecidedLiveRecording(),
       installing: isQuittingForUpdate, downloaded: lastUpdateStatus.state === 'downloaded',
       packaged: app.isPackaged
     })) return;
@@ -918,8 +918,32 @@ function createWindow() {
   });
   // A clip that is still being saved goes first. A recording that is running refuses the update, as before.
   const installWhenSaved = () => {
-    if (isRecording) return;
-    void unsavedClips.whenSaved().then(() => installUpdate());
+    const blocked = isRecording ? 'a recording is still running'
+      : isLive ? 'you are still live'
+      : hasUndecidedLiveRecording() ? 'your stream recording has not been saved or discarded'
+      : unsavedClips.hasAttention() ? `a recovered recording still needs attention:\n${unsavedClips.attentionPaths().join('\n')}`
+      : null;
+    if (blocked) {
+      void dialog.showMessageBox({
+        type: 'warning', title: 'Restart to update is not ready',
+        message: `HypeDrop cannot restart to update because ${blocked}. Save or discard it first, then try again.`
+      });
+      return;
+    }
+    const wait = pendingUpdateInstall = {};
+    void unsavedClips.whenSaved().then(saved => {
+      if (pendingUpdateInstall !== wait) return;
+      pendingUpdateInstall = null;
+      if (!saved || hasUndecidedLiveRecording() || unsavedClips.hasAttention()) {
+        void dialog.showMessageBox({
+          type: 'error', title: 'Restart to update cancelled',
+          message: 'Your clip could not be saved, so HypeDrop did not restart to update. Check the recording message in the app, save or discard the recording, then try again.' +
+            (unsavedClips.hasAttention() ? `\n\nRecovered recording:\n${unsavedClips.attentionPaths().join('\n')}` : '')
+        });
+        return;
+      }
+      installUpdate();
+    });
   };
   ipcMain.on('updater:install', installWhenSaved);
   ipcMain.on('update:install-now', installWhenSaved);
@@ -927,6 +951,7 @@ function createWindow() {
 
   ipcMain.on('shell:open-external', (_e, url: string) => openExternalSafely(url));
   ipcMain.on('live:set-active', (_e, active: boolean) => {
+    if (active && !isLive) noteActivityStarted();
     isLive = !!active;
     const takenKey = hotkeys.setLive(isLive);
     if (takenKey) mainWindow?.webContents.send('hotkey:mark-moment', takenKey);
@@ -1061,12 +1086,14 @@ function createWindow() {
     });
 
     ipcMain.on('recording:started', () => {
+      if (!isRecording) noteActivityStarted();
       isRecording = true;
       closeOverlayWindow();
       createOverlayWindow();
     });
 
     ipcMain.on('recording:countdown', () => {
+      if (!isRecording) noteActivityStarted();
       isRecording = true;
       closeOverlayWindow();
       createCountdownWindow();
@@ -1085,47 +1112,94 @@ function createWindow() {
     });
   });
 
-app.on('will-quit', () => { globalShortcut.unregisterAll(); });
-  let quitApproved = false;
-  let quitWhenSaved = false;
+// Set by "Uninstall HypeDrop" until the app has closed or the player decided to stay.
+let pendingUninstaller: string | null = null;
+let quitApproved = false;
+let liveQuitTimer: ReturnType<typeof setTimeout> | null = null;
+let liveQuitFinish: (() => void) | null = null;
+
+function cancelLiveQuitDelay() {
+  if (liveQuitTimer) clearTimeout(liveQuitTimer);
+  liveQuitTimer = null;
+  if (liveQuitFinish) ipcMain.removeListener('app:quit-ready', liveQuitFinish);
+  liveQuitFinish = null;
+}
+
+function noteActivityStarted() {
+  pendingUpdateInstall = null;
+  cancelLiveQuitDelay();
+  quitApproved = false;
+  quitGuard.activityStarted();
+}
+
+const quitGuard = createQuitGuard({
+  state: () => ({
+    recording: isRecording,
+    live: isLive,
+    saving: isRecording ? unsavedClips.saving() : unsavedClips.pending(),
+    undecided: hasUndecidedLiveRecording(),
+    attention: unsavedClips.hasAttention(),
+    attentionPaths: unsavedClips.attentionPaths()
+  }),
+  ask: question => dialog.showMessageBoxSync(question),
+  whenSaved: options => unsavedClips.whenSaved(options),
+  quit: () => app.quit(),
+  onStay: () => {
+    isQuitting = false;
+    quitApproved = false;
+    pendingUninstaller = null;
+    cancelLiveQuitDelay();
+  },
+  onReviewRecording: () => restoreMainWindow(),
+  onSaveFailed: () => {
+    restoreMainWindow();
+    void dialog.showMessageBox({
+      type: 'error',
+      title: 'HypeDrop did not quit',
+      message: 'Your clip could not be saved, so HypeDrop stayed open. Check the message in the app before you quit.'
+    });
+  }
+});
+
+app.on('will-quit', () => {
+  globalShortcut.unregisterAll();
+  if (!pendingUninstaller) return;
+  const uninstallerPath = pendingUninstaller;
+  pendingUninstaller = null;
+  const failed = (err: any) => dialog.showErrorBox('HypeDrop could not be uninstalled', err?.message || String(err));
+  try {
+    const uninstaller = spawn(uninstallerPath, [], { detached: true, stdio: 'ignore', windowsHide: false });
+    uninstaller.on('error', failed);
+    uninstaller.unref();
+  } catch (err) {
+    failed(err);
+  }
+});
   app.on('before-quit', event => {
+    if (quitApproved && liveQuitFinish) {
+      const response = dialog.showMessageBoxSync({
+        type: 'info', buttons: ['Keep waiting', 'Quit now'], defaultId: 0, cancelId: 0,
+        title: 'Still closing your stream',
+        message: 'HypeDrop is marking your stream as ended before quitting.'
+      });
+      if (response === 0) {
+        // Only block this second quit attempt. The approved stream shutdown continues:
+        // the stream may already be marked ended, so do not cancel its approved state.
+        event.preventDefault();
+        return;
+      }
+      cancelLiveQuitDelay();
+      prepareForQuit();
+      return;
+    }
     if (quitApproved || isQuittingForUpdate) {
       prepareForQuit();
       return;
     }
     // Ask before closing anything: cancelling must leave the window, hotkeys and recording untouched.
-    if (isRecording || isLive || hasActiveLiveFfmpeg()) {
-      const response = dialog.showMessageBoxSync({
-        type: 'warning',
-        buttons: ['Cancel', 'Quit'],
-        defaultId: 0,
-        cancelId: 0,
-        title: 'Streaming/Recording Active',
-        message: 'You are currently streaming or recording. Quit anyway? Anything not saved yet will be lost.'
-      });
-      if (response === 0) {
-        event.preventDefault();
-        isQuitting = false;
-        return;
-      }
-    } else if (unsavedClips.any()) {
-      const response = quitWhenSaved ? 0 : dialog.showMessageBoxSync({
-        type: 'info',
-        buttons: ['Finish saving, then quit', 'Quit now', 'Cancel'],
-        defaultId: 0,
-        cancelId: 2,
-        title: 'Your clip is still being saved',
-        message: 'HypeDrop is still saving your last clip. Quitting now would lose it.'
-      });
-      if (response !== 1) {
-        event.preventDefault();
-        isQuitting = false;
-        if (response === 0 && !quitWhenSaved) {
-          quitWhenSaved = true;
-          void unsavedClips.whenSaved().then(() => { quitWhenSaved = false; app.quit(); });
-        }
-        return;
-      }
+    if (!quitGuard.mayQuit()) {
+      event.preventDefault();
+      return;
     }
     quitApproved = true;
     if (!isLive || !mainWindow || mainWindow.isDestroyed()) {
@@ -1134,14 +1208,14 @@ app.on('will-quit', () => { globalShortcut.unregisterAll(); });
     }
     // Give the app a moment to mark the stream as ended, or it stays listed as live.
     event.preventDefault();
-    let finished = false;
     const finish = () => {
-      if (finished) return;
-      finished = true;
+      if (liveQuitFinish !== finish) return;
+      cancelLiveQuitDelay();
       app.quit();
     };
+    liveQuitFinish = finish;
     ipcMain.once('app:quit-ready', finish);
-    setTimeout(finish, 3000);
+    liveQuitTimer = setTimeout(finish, 3000);
     mainWindow.webContents.send('app:before-quit');
   });
   app.on('child-process-gone', (_event, details) => {
