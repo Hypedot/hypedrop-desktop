@@ -44,7 +44,7 @@ async function stream(t, { bytes = 5000 } = {}) {
   const module = { exports: {} };
   vm.runInThisContext(`(function (require, module, exports) {${bundle}\n})`)(name => stand[name] ?? require(name), module, module.exports);
   const main = module.exports, library = [];
-  main.registerMediaLibraryIpc({ getClipsDir: () => dir, getLibrary: () => library, saveLibrary() {}, supabase: {}, authorClient: () => ({}) });
+  main.registerMediaLibraryIpc({ getClipsDir: () => dir, getLibrary: () => library, saveLibrary() {}, supabase: {}, authorClient: () => ({}), probeVideo: async () => 1, publishJournalFile: path.join(dir, 'publishing.json') });
 
   const guard = main.createQuitGuard({
     state: () => ({ recording: false, live: false, saving: main.unsavedClips.any(), undecided: main.hasUndecidedLiveRecording() }),

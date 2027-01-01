@@ -1,5 +1,5 @@
 import { BrowserWindow, ipcMain, dialog } from 'electron';
-import { join, basename, dirname, resolve, extname } from 'path';
+import { join, basename, dirname, resolve } from 'path';
 import fs from 'fs';
 import os from 'os';
 import ffmpeg from 'fluent-ffmpeg';
@@ -9,6 +9,9 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { encodeWithFallback, lastVideoTimestamp } from './encoding';
 import { showMarkerToast } from './markerToast';
 import { unsavedClips } from './unsavedClips';
+import { fileJobs } from './fileJobs';
+import { importVideo, type Probe } from './importVideo';
+import { createPublishJournal, discordFailure, publishClip, type DiscordResult } from './publishClip';
 import { addMarker, markersWithin, type StreamMarker } from './streamMarkers';
 
 let liveRecordingTempPath: string | null = null;
@@ -70,9 +73,15 @@ export interface MediaLibraryDeps {
   supabase: SupabaseClient;
   /** A client that acts as the signed-in player. */
   authorClient: (accessToken: string) => SupabaseClient;
+  probeVideo: Probe;
+  /** Where unfinished publications are remembered. */
+  publishJournalFile: string;
 }
 
-export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, supabase, authorClient }: MediaLibraryDeps) {
+export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, supabase, authorClient, probeVideo, publishJournalFile }: MediaLibraryDeps) {
+  const publishJournal = createPublishJournal(publishJournalFile);
+  const publishing = new Set<string>();
+
   ipcMain.handle('live-recording:start', async (_event, { title }: { title: string }) => {
     if (liveRecordingWriteStream) {
       liveRecordingWriteStream.close();
@@ -339,84 +348,95 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
   });
 
   ipcMain.handle('publish-clip', async (_, { filePath, title, discordHandle, region, mode, category, webhookUrl, clipId, userId, accessToken, durationSec, isHypereel, aspectRatio }) => {
-    const fileBuffer = await fs.promises.readFile(filePath);
-    const fileName = `desktop/${Date.now()}.mp4`;
+    const file = await fs.promises.stat(filePath);
+    // The same file by the same player is the same publication, also after a restart.
+    const key = [userId || 'guest', clipId || filePath, file.size, Math.round(file.mtimeMs)].join('|');
+    if (publishing.has(key)) throw new Error('This clip is already being published.');
+    publishing.add(key);
+    try {
+      return await fileJobs.run('publish', async () => {
+        const fileBuffer = await fs.promises.readFile(filePath);
+        const row = {
+          title,
+          user_id: typeof userId === 'string' ? userId : null,
+          discord_handle: discordHandle,
+          creator_handle: discordHandle || '@Anonymous',
+          heist_tag: `${region} · ${mode} · ${category}`,
+          region,
+          mode,
+          category,
+          upvotes: 0,
+          duration_sec: Number.isFinite(Number(durationSec)) ? Number(durationSec) : null,
+          is_hypereel: !!isHypereel,
+          aspect_ratio: aspectRatio === '9:16' ? '9:16' : '16:9'
+        };
+        const messageOf = (error: any) => (error ? String(error.message || error) : null);
+        const insertWith = (client: () => SupabaseClient) => async (url: string) => {
+          try {
+            return messageOf((await client().from('clips').insert({ ...row, video_url: url })).error);
+          } catch (err) { return messageOf(err); }
+        };
+        // The database only accepts a clip from its own author, so the row is written with the player's sign-in.
+        const asAuthor = typeof accessToken === 'string' && accessToken ? () => authorClient(accessToken) : null;
 
-    const { error: uploadError, data: uploadData } = await supabase.storage
-      .from('clips')
-      .upload(fileName, fileBuffer, { contentType: 'video/mp4', upsert: true });
-
-    if (uploadError) throw new Error(uploadError.message);
-
-    const { data: publicUrlData } = supabase.storage.from('clips').getPublicUrl(fileName);
-    const publicUrl = publicUrlData.publicUrl;
-
-    const row = {
-      title,
-      user_id: typeof userId === 'string' ? userId : null,
-      discord_handle: discordHandle,
-      creator_handle: discordHandle || '@Anonymous',
-      heist_tag: `${region} · ${mode} · ${category}`,
-      region,
-      mode,
-      category,
-      video_url: publicUrl,
-      upvotes: 0,
-      duration_sec: Number.isFinite(Number(durationSec)) ? Number(durationSec) : null,
-      is_hypereel: !!isHypereel,
-      aspect_ratio: aspectRatio === '9:16' ? '9:16' : '16:9'
-    };
-    // The database only accepts a clip from its own author, so the row is written with the player's sign-in.
-    let insertError: { message: string } | null = null;
-    if (typeof accessToken === 'string' && accessToken) {
-      insertError = (await authorClient(accessToken).from('clips').insert(row)).error;
-    }
-    if (insertError || !accessToken) {
-      const { error } = await supabase.from('clips').insert(row);
-      insertError = error && (insertError || error);
-    }
-
-    if (insertError) throw new Error(insertError.message);
-
-    if (clipId) {
-      const library = getLibrary();
-      const clip = library.find((c: any) => c.id === clipId);
-      if (clip) {
-        clip.publishedUrl = publicUrl;
-        saveLibrary(library);
-      }
-    }
-
-    let discord: 'none' | 'sent' | 'failed' = 'none';
-    if (webhookUrl) {
-      const formData = new FormData();
-      // Discord rejects large uploads, so bigger clips are posted as a link that Discord plays inline.
-      const attach = fileBuffer.length <= DISCORD_UPLOAD_LIMIT;
-      if (attach) formData.append('file', fileBuffer, 'clip.mp4');
-      formData.append('payload_json', JSON.stringify({
-        ...(attach ? {} : { content: publicUrl }),
-        allowed_mentions: { parse: [] },
-        embeds: [{
-          title: title,
-          description: `New clip by ${discordHandle || 'Anonymous'}\nRegion: ${region}\nMode: ${mode}\nCategory: ${category}`,
-          url: publicUrl
-        }]
-      }));
-
-      try {
-        await axios.post(webhookUrl, formData, {
-          headers: formData.getHeaders(),
-          maxBodyLength: Infinity,
-          timeout: 60000
+        const result = await publishClip(key, {
+          journal: publishJournal,
+          urlOf: name => supabase.storage.from('clips').getPublicUrl(name).data.publicUrl,
+          async upload(name) {
+            try {
+              return messageOf((await supabase.storage.from('clips')
+                .upload(name, fileBuffer, { contentType: 'video/mp4', upsert: true })).error);
+            } catch (err) { return messageOf(err); }
+          },
+          async isUploaded(url) {
+            try {
+              const { headers } = await axios.head(url, { timeout: 15000 });
+              return Number(headers['content-length']) === file.size;
+            } catch { return false; }
+          },
+          inserts: [...(asAuthor ? [insertWith(asAuthor)] : []), insertWith(() => supabase)],
+          async isPublished(url) {
+            try {
+              const { data, error } = await (asAuthor?.() ?? supabase).from('clips').select('id').eq('video_url', url).limit(1);
+              return error || !data ? null : data.length > 0;
+            } catch { return null; }
+          },
+          remember(url) {
+            if (!clipId) return;
+            const library = getLibrary();
+            const clip = library.find((c: any) => c.id === clipId);
+            if (!clip) return;
+            clip.publishedUrl = url;
+            saveLibrary(library);
+          },
+          announce: webhookUrl ? async (url): Promise<DiscordResult> => {
+            const formData = new FormData();
+            // Discord rejects large uploads, so bigger clips are posted as a link that Discord plays inline.
+            const attach = fileBuffer.length <= DISCORD_UPLOAD_LIMIT;
+            if (attach) formData.append('file', fileBuffer, 'clip.mp4');
+            formData.append('payload_json', JSON.stringify({
+              ...(attach ? {} : { content: url }),
+              allowed_mentions: { parse: [] },
+              embeds: [{
+                title: title,
+                description: `New clip by ${discordHandle || 'Anonymous'}\nRegion: ${region}\nMode: ${mode}\nCategory: ${category}`,
+                url
+              }]
+            }));
+            try {
+              await axios.post(webhookUrl, formData, { headers: formData.getHeaders(), maxBodyLength: Infinity, timeout: 60000 });
+              return 'sent';
+            } catch (err: any) {
+              console.error('Webhook failed:', err.message);
+              return discordFailure(err);
+            }
+          } : null
         });
-        discord = 'sent';
-      } catch (err: any) {
-        console.error('Webhook failed:', err.message);
-        discord = 'failed';
-      }
+        return { success: true, ...result };
+      });
+    } finally {
+      publishing.delete(key);
     }
-
-    return { success: true, publicUrl, discord };
   });
 
   ipcMain.handle('library:list', async () => {
@@ -434,6 +454,7 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
   });
 
   ipcMain.handle('library:save-clip', async (_, { filePath, title, durationSec, source, temporary, pendingReview, studioLayout }) => {
+    const taken = fileJobs.claim(filePath);
     try {
       const id = Date.now().toString();
       const destPath = join(getClipsDir(), `${id}.mp4`);
@@ -456,8 +477,10 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
       library.push(entry);
       saveLibrary(library);
       unsavedClips.done(filePath);
+      taken(true);
       return entry;
     } catch (err) {
+      taken(false);
       unsavedClips.failed(filePath);
       throw err;
     }
@@ -521,40 +544,7 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
     });
     if (canceled || filePaths.length === 0) return null;
     
-    const inputPath = filePaths[0];
-    const id = Date.now().toString();
-    const destPath = join(getClipsDir(), `${id}${extname(inputPath).toLowerCase()}`);
-    try {
-      await fs.promises.copyFile(inputPath, destPath);
-    } catch (err) {
-      await fs.promises.rm(destPath, { force: true }).catch(() => {});
-      throw err;
-    }
-    
-    const entry = {
-      id,
-      title: basename(inputPath),
-      filePath: destPath,
-      durationSec: 0,
-      createdAt: new Date().toISOString(),
-      publishedUrl: null,
-      favorite: false,
-      source: 'import'
-    };
-
-    try {
-      const duration: number = await new Promise((resolve) => {
-        ffmpeg.ffprobe(destPath, (err, metadata) => {
-          if (err) resolve(0);
-          else resolve(Math.round(metadata.format.duration || 0));
-        });
-      });
-      entry.durationSec = duration;
-    } catch (e) {}
-
-    const library = getLibrary();
-    library.push(entry);
-    saveLibrary(library);
-    return entry;
+    return fileJobs.run('import', job =>
+      importVideo(filePaths[0], job, { clipsDir: getClipsDir(), probe: probeVideo, getLibrary, saveLibrary }));
   });
 }
