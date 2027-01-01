@@ -91,7 +91,7 @@ function Panel({
   fill?: boolean;
 }) {
   return (
-    <section className={`flex min-h-0 flex-col rounded-xl border border-line bg-[#0a0f1e]/80 ${fill && open ? 'flex-1' : ''}`}>
+    <section className={`flex min-h-0 flex-col rounded-xl border border-line bg-well ${fill && open ? 'flex-1' : ''}`}>
       <header className="flex shrink-0 items-center justify-between gap-2 px-3 py-2">
         <button onClick={onToggle} className="flex items-center gap-1.5 text-2xs font-bold uppercase tracking-widest text-soft hover:text-white">
           {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
@@ -552,7 +552,7 @@ export default function StudioControlRoom({ ctx, meters, audioTesting, audioErro
         )}
         {vertical && (
           <div className="pointer-events-none absolute inset-x-[7%] top-[5%] bottom-[7%] rounded-lg border border-dashed border-cyan-300/40">
-            <span className="absolute -top-2 left-2 bg-[#0a0f1e] px-1 text-[9px] font-bold uppercase tracking-widest text-cyan-300/80">Sparks safe area</span>
+            <span className="absolute -top-2 left-2 bg-sheet px-1 text-[9px] font-bold uppercase tracking-widest text-cyan-300/80">Sparks safe area</span>
           </div>
         )}
         {/* Orientation honesty: the outgoing program is ALWAYS the landscape
@@ -632,16 +632,16 @@ export default function StudioControlRoom({ ctx, meters, audioTesting, audioErro
     : 'bg-red-400';
 
   return (
-    <div data-studio-workspace className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-line bg-[#080c17] shadow-[0_0_60px_-20px_rgba(34,211,238,0.35)]">
+    <div data-studio-workspace className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-line bg-sheet">
       <input ref={imageInputRef} type="file" accept="image/*" className="hidden" onChange={onImagePicked} />
       {/* ── Top Studio Header Bar ─────────────────────────────────────────── */}
-      <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-[#0b1120] px-3 py-1.5">
+      <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-panel px-3 py-1.5">
         <div className="flex items-center gap-2.5">
           <span className="flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-cyan-500/20 to-violet-500/20 px-2.5 py-1 text-2xs font-black uppercase tracking-widest text-cyan-300 ring-1 ring-cyan-400/40">
             <Radio size={12} /> Bragbolt LIVE Studio
           </span>
           <span className="hidden rounded-md bg-well px-2 py-1 font-mono text-2xs font-bold text-soft sm:inline">
-            {streamQuality}p · {spec.width}×{spec.height}
+            {streamQuality} · {spec.width}×{spec.height}
           </span>
           <span className="hidden rounded-md bg-well px-2 py-1 font-mono text-2xs font-bold text-soft md:inline">
             {isBroadcasting ? `${healthStats.fps ?? '—'} fps` : ' standby'}
@@ -814,7 +814,7 @@ export default function StudioControlRoom({ ctx, meters, audioTesting, audioErro
 
         {/* CENTER: STREAM PREVIEW + AUDIO MIXER */}
         <div data-studio-column="preview" className="flex min-h-0 min-w-0 flex-col gap-2">
-          <section className="flex min-h-0 flex-1 flex-col rounded-xl border border-line bg-[#0a0f1e]/80 p-2">
+          <section className="flex min-h-0 flex-1 flex-col rounded-xl border border-line bg-well p-2">
             <div className="mb-2 flex shrink-0 flex-wrap items-center justify-between gap-1">
               <h2 className="text-2xs font-bold uppercase tracking-widest text-soft">Stream Preview</h2>
               <div className="flex rounded-lg bg-well p-0.5">
@@ -951,7 +951,7 @@ export default function StudioControlRoom({ ctx, meters, audioTesting, audioErro
               <HealthRow label="Viewers" value={String(broadcastHealth?.viewers ?? 0)} />
               <HealthRow label="Bitrate" value={broadcastHealth?.kbps ? `${(broadcastHealth.kbps / 1000).toFixed(1)} Mbps` : `up to ${(spec.maxBitrate / 1_000_000).toFixed(1)} Mbps target`} />
               <HealthRow label="Frame rate" value={isBroadcasting ? `${broadcastHealth?.fps ?? healthStats.fps ?? '—'} fps` : '—'} />
-              <HealthRow label="Quality" value={`${streamQuality}p (${spec.width}×${spec.height})`} />
+              <HealthRow label="Quality" value={`${streamQuality} (${spec.width}×${spec.height})`} />
               <HealthRow label="Dropped frames" value={broadcastHealth?.droppedFrames != null ? String(broadcastHealth.droppedFrames) : '—'} dim={broadcastHealth?.droppedFrames == null} />
             </div>
           </Panel>
@@ -983,7 +983,7 @@ function StudioSignalMeter({ label, value, muted, active, volume }: {
     <div className="mt-1">
       <div role="meter" aria-label={`${label} input level`} aria-valuemin={0} aria-valuemax={100}
         aria-valuenow={percent} aria-valuetext={muted ? 'Muted' : !active ? 'Not testing' : `${percent} percent`}
-        className="h-2 overflow-hidden rounded-full bg-[#26324c]">
+        className="h-2 overflow-hidden rounded-full bg-lift">
         <div className="h-full rounded-full transition-[width] duration-100"
           style={{ width: `${percent}%`, background: 'linear-gradient(90deg, #22c55e, #84cc16 65%, #eab308 82%, #ef4444)' }} />
       </div>

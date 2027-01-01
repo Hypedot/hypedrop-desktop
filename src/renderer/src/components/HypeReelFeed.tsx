@@ -26,12 +26,13 @@ function clipUrl(clip: any) {
 }
 
 function initials(value: string) {
-  return value.split(/\s+/).map(part => part[0]).join('').slice(0, 2).toUpperCase() || 'HD';
+  return value.split(/\s+/).map(part => part[0]).join('').slice(0, 2).toUpperCase() || 'BB';
 }
 
 export default function HypeReelFeed({ session, onCreate, onClose }: { session: any; onCreate: () => void; onClose: () => void }) {
   const [clips, setClips] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const [muted, setMuted] = useState(true);
@@ -46,6 +47,7 @@ export default function HypeReelFeed({ session, onCreate, onClose }: { session: 
     async function load() {
       try {
         setLoading(true);
+        setError(null);
         const { data, error: queryError } = await (supabase as any).rpc('get_hypereel_feed');
         let rows: any[] = [];
         if (queryError && (queryError.code === 'PGRST202' || queryError.code === '42883')) {
@@ -77,14 +79,17 @@ export default function HypeReelFeed({ session, onCreate, onClose }: { session: 
           setActiveIndex(0);
         }
       } catch (err: any) {
-        if (!cancelled) setError(err?.message || 'Could not load Sparks.');
+        if (!cancelled) {
+          console.warn('[Sparks] Could not load:', err?.message || err);
+          setError(/fetch|network/i.test(String(err?.message)) ? 'Sparks could not be reached. Check your connection.' : err?.message || 'Could not load Sparks.');
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
     }
     void load();
     return () => { cancelled = true; };
-  }, [session?.user?.id]);
+  }, [session?.user?.id, attempt]);
 
   const activeClip = clips[activeIndex];
   const activeUrl = activeClip ? clipUrl(activeClip) : '';
@@ -181,8 +186,8 @@ export default function HypeReelFeed({ session, onCreate, onClose }: { session: 
   const duration = useMemo(() => clipDuration(activeClip), [activeClip]);
 
   return (
-    <div className="fixed inset-0 z-[100] flex flex-col bg-black pt-8">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,rgba(92,120,240,.22),transparent_48%),linear-gradient(180deg,rgba(7,8,13,.9),rgba(7,8,13,.35)_35%,rgba(7,8,13,.92))]" />
+    <div className="fixed inset-0 z-[100] flex flex-col bg-ink pt-8">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,rgba(92,120,240,.22),transparent_48%),linear-gradient(180deg,rgba(5,10,40,.9),rgba(5,10,40,.35)_35%,rgba(5,10,40,.92))]" />
       <header className="relative z-20 flex items-center justify-between px-5 py-4">
         <div className="flex items-center gap-3">
           <div className="grid h-10 w-10 place-items-center rounded-2xl bg-iris text-white shadow-[0_0_30px_rgba(92,120,240,.45)]"><Play size={18} fill="currentColor" /></div>
@@ -201,7 +206,12 @@ export default function HypeReelFeed({ session, onCreate, onClose }: { session: 
         {loading ? (
           <div className="grid h-full place-items-center text-sm text-soft">Loading Sparks…</div>
         ) : error ? (
-          <div className="grid h-full place-items-center px-6 text-center text-sm text-red-200">{error}</div>
+          <div className="grid h-full place-items-center px-6 text-center">
+            <div>
+              <p role="alert" className="text-sm text-chalk">{error}</p>
+              <button onClick={() => setAttempt(value => value + 1)} className="btn-ice mt-5">Try again</button>
+            </div>
+          </div>
         ) : clips.length === 0 ? (
           <div className="grid h-full place-items-center px-6 text-center">
             <div>
