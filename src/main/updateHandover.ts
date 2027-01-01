@@ -7,6 +7,7 @@ import path from 'path';
  */
 export const HANDOVER_FILE = 'update-handover';
 export const CANCELLED_FILE = 'update-cancelled';
+export const OWNER_PID_FILE = 'update-owner-pid';
 
 type Options = {
   installerPath: string;
@@ -25,9 +26,11 @@ export async function handOverToInstaller({ installerPath, startInstaller, faile
   const dir = path.dirname(installerPath);
   const file = path.join(dir, HANDOVER_FILE);
   const cancelled = path.join(dir, CANCELLED_FILE);
+  const ownerPid = path.join(dir, OWNER_PID_FILE);
   // Ones left behind by an earlier update would decide this one.
   fs.rmSync(file, { force: true });
   fs.rmSync(cancelled, { force: true });
+  fs.writeFileSync(ownerPid, String(process.pid));
   if (!startInstaller()) return 'cancelled';
   for (const end = Date.now() + timeoutMs; Date.now() < end && !failed();) {
     if (fs.existsSync(file)) return 'ready';

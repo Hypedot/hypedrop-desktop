@@ -72,7 +72,7 @@ test('an all-users update claims handover only with administrator privileges', (
   const script = fs.readFileSync(new URL('../build/installer.nsh', import.meta.url), 'utf8');
   const init = script.slice(script.indexOf('!macro customInit'), script.indexOf('!macro customInstallMode'));
   assert.match(init, /\$\{if\}\s+\$\{UAC_IsAdmin\}[\s\S]*?Call claimHandover[\s\S]*?Call waitForOldAppToExit/);
-  assert.match(init, /UAC_RunElevated[\s\S]*?update-cancelled/);
+  assert.match(init, /UAC_RunElevated[\s\S]*?signalUpdateCancelled/);
   assert.doesNotMatch(init, /UAC_IsInnerInstance/);
 });
 
@@ -91,4 +91,33 @@ test('UAC cancellation is signalled promptly and the lock is kept while waiting'
   const main = fs.readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8');
   const body = main.slice(main.indexOf('const replaceApp'), main.indexOf("autoUpdater.on('checking-for-update'"));
   assert.doesNotMatch(body, /releaseSingleInstanceLock|requestSingleInstanceLock/);
+});
+
+test('UAC return values are handled explicitly with bounded credential retry', () => {
+  const script = fs.readFileSync(new URL('../build/installer.nsh', import.meta.url), 'utf8');
+  assert.match(script, /\$R7 = 3[\s\S]*?\$R5 < 3[\s\S]*?Goto elevationRetry/);
+  assert.match(script, /\$R6 = 1223[\s\S]*?uac-cancelled:1223/);
+  assert.match(script, /\$R7 = 2[\s\S]*?Call claimHandover/);
+  assert.match(script, /uac-elevation-failed/);
+  assert.match(script, /uac-non-admin-credentials/);
+});
+
+test('handover claim failures wake the app instead of silently continuing', () => {
+  const script = fs.readFileSync(new URL('../build/installer.nsh', import.meta.url), 'utf8');
+  assert.match(script, /\$1 = 80 ; ERROR_FILE_EXISTS/);
+  assert.match(script, /handover-claim-failed:\$1[\s\S]*?Call signalUpdateCancelled[\s\S]*?SetErrorLevel 1/);
+  assert.match(script, /Function signalUpdateCancelled[\s\S]*?ifNot.*update-handover/);
+});
+
+test('all-users wait targets the initiating PID and never kills another user', () => {
+  const script = fs.readFileSync(new URL('../build/installer.nsh', import.meta.url), 'utf8');
+  assert.match(script, /update-owner-pid/);
+  assert.match(script, /another Windows user/);
+  assert.match(script, /Their process was not closed/);
+});
+
+test('installer failure after handover offers a recovery path', () => {
+  const script = fs.readFileSync(new URL('../build/installer.nsh', import.meta.url), 'utf8');
+  assert.match(script, /Function \.onInstFailed/);
+  assert.match(script, /If files were already replaced, reinstall Bragbolt to recover/);
 });

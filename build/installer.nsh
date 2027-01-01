@@ -42,6 +42,15 @@ ManifestDPIAware true
   !ifndef BUILD_UNINSTALLER
     ; Tells the running app that it can close now, or quits when the app has called the update off.
     ; Whoever creates the file first decides. See src/main/updateHandover.ts.
+    Function signalUpdateCancelled
+      ; Successful elevation wins: never cancel after the elevated installer claimed handover.
+      ${ifNot} ${FileExists} "$EXEDIR\update-handover"
+        FileOpen $R9 "$EXEDIR\update-cancelled" w
+        FileWrite $R9 $R8
+        FileClose $R9
+      ${endIf}
+    FunctionEnd
+
     Function claimHandover
       ${if} ${FileExists} "$EXEDIR\update-cancelled"
         SetErrorLevel 0
@@ -52,15 +61,55 @@ ManifestDPIAware true
       Pop $1
       ${if} $0 P<> -1
         System::Call 'kernel32::CloseHandle(pr0)'
-      ${elseIf} $1 = 80 ; the file exists
+      ${elseIf} $1 = 80 ; ERROR_FILE_EXISTS: another installer already claimed handover
         System::Store L
         SetErrorLevel 0
+        Quit
+      ${else}
+        ; Permission denied, sharing violation or another filesystem error: do not pretend
+        ; handover was claimed. Wake the app promptly with diagnostics instead of hiding it.
+        StrCpy $R8 "handover-claim-failed:$1"
+        System::Store L
+        Call signalUpdateCancelled
+        SetErrorLevel 1
         Quit
       ${endIf}
       System::Store L
     FunctionEnd
 
+    Function .onInstFailed
+      ${if} ${isUpdated}
+        MessageBox MB_OK|MB_ICONEXCLAMATION "Bragbolt update failed. If the previous version is still installed, it will be reopened. If files were already replaced, reinstall Bragbolt to recover."
+        ${if} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+          ${StdUtils.ExecShellAsUser} $0 "$INSTDIR\${APP_EXECUTABLE_FILENAME}" "open" ""
+        ${endIf}
+      ${endIf}
+    FunctionEnd
+
     Function waitForOldAppToExit
+      ; Prefer the initiating app's PID so another Windows user's Bragbolt session
+      ; does not make this update time out. Fall back to the global search only for
+      ; installers started without the app's PID file.
+      ${if} ${FileExists} "$EXEDIR\update-owner-pid"
+        FileOpen $R2 "$EXEDIR\update-owner-pid" r
+        FileRead $R2 $R3
+        FileClose $R2
+        StrCpy $R1 0
+        ${do}
+          System::Call 'kernel32::OpenProcess(i0x100000, i0, iR3)p.r0'
+          ${if} $0 P== 0
+            Return
+          ${endIf}
+          System::Call 'kernel32::WaitForSingleObject(pr0, i100)i.r4'
+          System::Call 'kernel32::CloseHandle(pr0)'
+          ${if} $4 = 0
+            Return
+          ${endIf}
+          IntOp $R1 $R1 + 1
+        ${loopUntil} $R1 > 100
+        SetErrorLevel 1
+        Quit
+      ${endIf}
       StrCpy $R1 0
       ${do}
         Sleep 100
@@ -197,13 +246,37 @@ ManifestDPIAware true
         Call claimHandover
         Call waitForOldAppToExit
       ${else}
+        StrCpy $R5 0
+        elevationRetry:
+        IntOp $R5 $R5 + 1
         !insertmacro UAC_RunElevated
-        ${ifNot} ${FileExists} "$EXEDIR\update-handover"
-          FileOpen $0 "$EXEDIR\update-cancelled" w
-          FileWrite $0 "cancelled"
-          FileClose $0
+        StrCpy $R6 $0
+        StrCpy $R7 $1
+        ${if} $R6 = 0
+        ${andIf} $R7 = 3
+        ${andIf} $R5 < 3
+          ; Non-administrator credentials were supplied; UAC plugin says retry.
+          Goto elevationRetry
         ${endIf}
+        ${if} $R6 = 0
+        ${andIf} $R7 = 2
+          ; Already running at HighIL despite the earlier IsAdmin check.
+          Call claimHandover
+          Call waitForOldAppToExit
+          Goto elevationDone
+        ${endIf}
+        ${if} $R6 = 1223
+          StrCpy $R8 "uac-cancelled:1223"
+        ${elseIf} $R6 != 0
+          StrCpy $R8 "uac-elevation-failed:$R6:$R7"
+        ${elseIf} $R7 = 3
+          StrCpy $R8 "uac-non-admin-credentials:$R7"
+        ${else}
+          StrCpy $R8 "uac-no-handover:$R6:$R7"
+        ${endIf}
+        Call signalUpdateCancelled
         Quit
+        elevationDone:
       ${endIf}
     ${else}
       StrCpy $updateWindow "1"
@@ -245,8 +318,24 @@ ManifestDPIAware true
       ${loopUntil} $R1 > 20
     ${endIf}
     !insertmacro askToCloseOldApp
+    ${if} ${isUpdated}
+    ${andIf} $hasPerMachineInstallation == "1"
+      !insertmacro FIND_PROCESS "${APP_EXECUTABLE_FILENAME}" $R0
+      ${if} $R0 == 0
+        ; The initiating process already exited. Anything left belongs to another
+        ; session/user; never kill it automatically during an all-users update.
+        MessageBox MB_OK|MB_ICONEXCLAMATION "Bragbolt is still running for another Windows user. Ask that user to close Bragbolt, then run the update again. Their process was not closed."
+        ${if} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+          ${StdUtils.ExecShellAsUser} $0 "$INSTDIR\${APP_EXECUTABLE_FILENAME}" "open" ""
+        ${endIf}
+        Abort
+      ${endIf}
+    ${else}
+      !insertmacro _CHECK_APP_RUNNING
+    ${endIf}
+  !else
+    !insertmacro _CHECK_APP_RUNNING
   !endif
-  !insertmacro _CHECK_APP_RUNNING
 !macroend
 
 !macro customInstall
