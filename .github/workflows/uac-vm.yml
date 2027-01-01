@@ -8,7 +8,7 @@ concurrency:
   group: uac-vm-parallel
   cancel-in-progress: true
 env:
-  COMMIT: 4216052fd5b0fc5fd710ea9e0b2500bdb4c87760
+  COMMIT: 481bdbeccc39283092f23f94a6bfba9b7c2cf503
 jobs:
   installers:
     runs-on: windows-latest
@@ -18,7 +18,7 @@ jobs:
         id: cache
         with:
           path: installers
-          key: installers-4216052-v1
+          key: installers-481bdbe-v1
           enableCrossOsArchive: true
       - uses: actions/checkout@v4
         if: steps.cache.outputs.cache-hit != 'true'
@@ -50,13 +50,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        round: [A1, A2, A7, B3, B7]
+        round: [A2, A7, B3, B7]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
         with:
           path: installers
-          key: installers-4216052-v1
+          key: installers-481bdbe-v1
           enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: Prepare

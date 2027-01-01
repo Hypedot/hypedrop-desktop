@@ -42,11 +42,12 @@ def round_tests(letter, disk, exe, version):
         note(f'T5{L}', 'running after the second start: ' + str(processes(vm))); vm.photo(f'T5{L}-second'); say_no(vm, f'T5{L}', 'No'); time.sleep(8); state(vm, f'T5{L}'); timeline(vm, f'T5{L}')
     def t7(vm):
         t = f'T7{L}'; offer(None); switch_to(vm, 'Player2', t); run_as(vm, 'Player2', exe, '--disable-3d-apis', name='other'); time.sleep(25); vm.photo(f'{t}-other-app'); note(t, 'other user: ' + str(processes(vm)))
+        # The VM has no graphics card, so drawing the app takes most of its processors. Let Windows put it last.
+        note(t, 'processor use of the other app: ' + vm.ps("$a=(Get-Process Bragbolt,HypeDrop -ea 0 | measure CPU -Sum).Sum; Start-Sleep 5; $b=(Get-Process Bragbolt,HypeDrop -ea 0 | measure CPU -Sum).Sum; \"$([math]::Round(($b-$a)/5,2)) of 4 cores\"; Get-Process Bragbolt,HypeDrop -ea 0 | % { $_.PriorityClass='Idle' }"))
         switch_to(vm, 'Player', t); start_update(vm, t, exe, version); vm.type(PASSWORD); vm.key('ret')
-        for i, s in enumerate((6, 8, 10, 15)): time.sleep(s); vm.photo(f'{t}-after-{sum((6, 8, 10, 15)[:i+1])}s')
-        state(vm, t); vm.key('ret'); time.sleep(5); vm.photo(f'{t}-message-closed')
-        if windows(vm) and 'Setup\'' in windows(vm)[-1][1]: note(t, 'a second message'); vm.key('ret')
-        time.sleep(40); vm.photo(f'{t}-end'); state(vm, t)
+        t0 = guest_time(vm); shown = until(lambda: next((tt - t0 for tt, x in windows(vm) if tt > t0 - 3 and "'Bragbolt Setup'" in x), None), 90)
+        time.sleep(2); vm.photo(f'{t}-message'); note(t, f'message after {shown if shown is None else round(shown, 1)} s'); state(vm, t)
+        vm.click(792, 475); time.sleep(40); vm.photo(f'{t}-end'); state(vm, t)
         if prompt(vm, 2): note(t, 'the reopened app asks again'); say_no(vm, t, 'then No'); state(vm, t)
         timeline(vm, t)
         offer(None); run_as(vm, 'Player', NEW if 'Bragbolt.exe' in vm.ps("gci 'C:\\Program Files\\Bragbolt' -Name -ea 0") else OLD, name='by-hand'); time.sleep(20); vm.photo(f'{t}-opened-by-hand'); note(t, 'after opening by hand: ' + str(processes(vm)))
