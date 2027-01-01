@@ -63,7 +63,7 @@ Use only full runs, with the same game scene, from the table "While playing" and
 
 ## Compatibility testing
 
-Nothing in this table has been tried yet, except the last row.
+Nothing in this table has been tried yet, except the last row. The build computers have no graphics card and reach about 4 FPS in the test scene, so **they say nothing about speed**.
 
 | PC | What to look for | Result |
 | --- | --- | --- |
@@ -74,7 +74,7 @@ Nothing in this table has been tried yet, except the last row.
 | Intel processor graphics only | Encoder busy. Compare game FPS carefully, because the same chip draws the game | open |
 | Intel Arc | As above | open |
 | Laptop with two graphics chips | Which one encodes? The game's FPS may fall from copying between them. Try both choices in Windows' graphics settings | open |
-| No encoder, virtual machine, disabled driver | E and F skipped with a reason, the app records with VP8 | falls back, tried on Linux and on the Windows build computer, see the pull request |
+| No encoder, virtual machine, disabled driver | E and F skipped with a reason, the app records with VP8 | E and F were skipped with the right reason on the Windows build computer. Recording with VP8 after the failed test was tried on Linux |
 
 On each PC, also by hand in the test app with the switch on:
 
