@@ -35,18 +35,20 @@ def round_tests(letter, disk, exe, version):
         start_update(vm, f'T1{L}', exe, version); say_no(vm, f'T1{L}', 'No'); state(vm, f'T1{L}'); timeline(vm, f'T1{L}')
         data_kept(vm, f'T1{L}', disk, exe); close_app(vm)
         note(f'T1{L}', 'update offered again at the next start:'); start_update(vm, f'T1{L}-again', exe, version)
-    def t2(vm): start_update(vm, f'T2{L}', exe, version); approve(vm, f'T2{L}'); data_kept(vm, f'T2{L}', disk, NEW)
+    def t2(vm): start_update(vm, f'T2{L}', exe, version); approve(vm, f'T2{L}'); time.sleep(75); note('T2', 'old download folder after a minute: ' + vm.ps('Test-Path C:\\Users\\Player\\AppData\\Local\\hypedrop-desktop-updater')); data_kept(vm, f'T2{L}', disk, NEW)
     def t3(vm): start_update(vm, 'T3', exe, version); time.sleep(72); vm.photo('T3-still-waiting'); note('T3', 'waited 72 s more'); approve(vm, 'T3'); data_kept(vm, 'T3', disk, NEW)
     def t5(vm):
         start_update(vm, f'T5{L}', exe, version); run_as(vm, 'Player', exe, name='second'); time.sleep(12)
         note(f'T5{L}', 'running after the second start: ' + str(processes(vm))); vm.photo(f'T5{L}-second'); say_no(vm, f'T5{L}', 'No'); time.sleep(8); state(vm, f'T5{L}'); timeline(vm, f'T5{L}')
     def t7(vm):
-        t = f'T7{L}'; offer(None); switch_to(vm, 'Player2', t); run_as(vm, 'Player2', exe, name='other'); time.sleep(25); vm.photo(f'{t}-other-app'); note(t, 'other user: ' + str(processes(vm)))
+        t = f'T7{L}'; offer(None); switch_to(vm, 'Player2', t); run_as(vm, 'Player2', exe, '--disable-3d-apis', name='other'); time.sleep(25); vm.photo(f'{t}-other-app'); note(t, 'other user: ' + str(processes(vm)))
         switch_to(vm, 'Player', t); start_update(vm, t, exe, version); vm.type(PASSWORD); vm.key('ret')
         for i, s in enumerate((6, 8, 10, 15)): time.sleep(s); vm.photo(f'{t}-after-{sum((6, 8, 10, 15)[:i+1])}s')
         state(vm, t); vm.key('ret'); time.sleep(5); vm.photo(f'{t}-message-closed')
         if windows(vm) and 'Setup\'' in windows(vm)[-1][1]: note(t, 'a second message'); vm.key('ret')
-        time.sleep(40); vm.photo(f'{t}-end'); state(vm, t); timeline(vm, t)
+        time.sleep(40); vm.photo(f'{t}-end'); state(vm, t)
+        if prompt(vm, 2): note(t, 'the reopened app asks again'); say_no(vm, t, 'then No'); state(vm, t)
+        timeline(vm, t)
         offer(None); run_as(vm, 'Player', NEW if 'Bragbolt.exe' in vm.ps("gci 'C:\\Program Files\\Bragbolt' -Name -ea 0") else OLD, name='by-hand'); time.sleep(20); vm.photo(f'{t}-opened-by-hand'); note(t, 'after opening by hand: ' + str(processes(vm)))
     def t4(vm):
         t = f'T4{L}'; start_update(vm, t, exe, version); vm.type('wrong-1'); vm.key('ret'); time.sleep(4); vm.photo(f'{t}-wrong-password'); note(t, 'prompt still open after a wrong password: ' + str(prompt(vm, 4)))
