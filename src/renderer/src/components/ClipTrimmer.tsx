@@ -2,10 +2,11 @@ import React, { useState, useRef, useEffect } from 'react';
 import { X, Scissors, Smartphone, ZoomIn, Type, LayoutTemplate } from 'lucide-react';
 import AnimatedIcon from './AnimatedIcon';
 import { fileUrl } from '../lib/fileUrl';
+import { moveTrim } from '../lib/trimRange';
 import { horizontalFocusX, verticalFocusY } from '../lib/studioScenes';
 
 interface ClipTrimmerProps {
-  clip: { id: string; title: string; filePath: string; durationSec?: number; maxSec?: number; startSec?: number; hypeTrim?: boolean; studioLayout?: { rect: { x: number; y: number; w: number; h: number }; visible: boolean; kind: string }[] };
+  clip: { id: string; title: string; filePath: string; durationSec?: number; maxSec?: number; startSec?: number; boltCut?: boolean; studioLayout?: { rect: { x: number; y: number; w: number; h: number }; visible: boolean; kind: string }[] };
   onClose: () => void;
   onTrimmed: () => void;
   onExported?: (message: string, entry?: any) => void;
@@ -20,17 +21,19 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed, onExported }: Cl
   const [endSec, setEndSec] = useState<number>(initialEnd);
   const [trimming, setTrimming] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // HypeTrim (9:16) export state
-  const [hypeMode, setHypeMode] = useState<'center' | 'blur'>('center');
-  const [hypeCaption, setHypeCaption] = useState('');
+  // BoltCut (9:16) export state
+  const [cutMode, setCutMode] = useState<'center' | 'blur'>('center');
+  const [cutCaption, setCutCaption] = useState('');
   const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
     if (videoRef.current) {
       const handleLoadedMetadata = () => {
-        const d = Math.min(videoRef.current?.duration || clip.durationSec || 10, maxSec);
+        // Some WebM files do not know their own length.
+        const own = videoRef.current?.duration;
+        const d = own && Number.isFinite(own) ? own : clip.durationSec || 10;
         setDuration(d);
-        setEndSec(prev => Math.min(prev, d));
+        setEndSec(prev => Math.min(clip.durationSec ? prev : maxSec, d));
         setStartSec(prev => Math.min(prev, Math.max(0, d - 0.1)));
       };
       videoRef.current.addEventListener('loadedmetadata', handleLoadedMetadata);
@@ -40,16 +43,11 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed, onExported }: Cl
     }
   }, []);
 
-  const handleStartChange = (val: number) => {
-    const s = Math.max(0, Math.min(val, endSec - 0.1));
-    setStartSec(Number(s.toFixed(1)));
-    if (videoRef.current) videoRef.current.currentTime = s;
-  };
-
-  const handleEndChange = (val: number) => {
-    const e = Math.max(startSec + 0.1, Math.min(val, Math.min(duration, maxSec)));
-    setEndSec(Number(e.toFixed(1)));
-    if (videoRef.current) videoRef.current.currentTime = e;
+  const handleMove = (side: 'start' | 'end', value: number) => {
+    const next = moveTrim({ start: startSec, end: endSec }, side, value, duration, maxSec);
+    setStartSec(next.start);
+    setEndSec(next.end);
+    if (videoRef.current) videoRef.current.currentTime = next[side];
   };
 
   const selectedDuration = Math.max(0.1, endSec - startSec).toFixed(1);
@@ -68,7 +66,8 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed, onExported }: Cl
           filePath: res.outputPath,
           title: `${clip.title || 'Clip'} (Trimmed)`,
           durationSec: Math.round(Number(selectedDuration)),
-          source: 'import'
+          source: 'import',
+          temporary: true
         });
         onTrimmed();
         onClose();
@@ -81,39 +80,40 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed, onExported }: Cl
     }
   };
 
-  // Saved HypeDrop LIVE Studio 9:16 composition -> guides the vertical crop on
+  // Saved Bragbolt LIVE Studio 9:16 composition -> guides the vertical crop on
   // both axes; horizontal focus alone cannot reproduce every vertical layout.
   const studioFocusX = clip.studioLayout?.length ? horizontalFocusX(clip.studioLayout as any) : undefined;
   const studioFocusY = clip.studioLayout?.length ? verticalFocusY(clip.studioLayout as any) : undefined;
 
-  const handleSaveHypeTrim = async () => {
+  const handleSaveBoltCut = async () => {
     setExporting(true);
     setError(null);
     try {
-      const res = await window.electronAPI?.exportHypereel?.({
+      const res = await window.electronAPI?.exportBoltCut?.({
         inputPath: clip.filePath,
         startSec,
         endSec,
-        mode: hypeMode,
-        caption: hypeCaption.trim() || undefined,
+        mode: cutMode,
+        caption: cutCaption.trim() || undefined,
         focusX: studioFocusX,
         focusY: studioFocusY
       });
       if (res?.ok && res?.outputPath) {
         const entry = await window.electronAPI?.saveClip?.({
           filePath: res.outputPath,
-          title: `${clip.title || 'Clip'} (HypeTrim)`,
+          title: `${clip.title || 'Clip'} (BoltCut)`,
           durationSec: Math.round(Number(selectedDuration)),
-          source: 'hypereel'
+          source: 'boltcut',
+          temporary: true
         });
-        if (onExported) onExported('HypeTrim exported to your clips!', entry);
+        if (onExported) onExported('BoltCut exported to your clips!', entry);
         else onTrimmed();
         onClose();
       } else {
-        throw new Error(res?.message || 'HypeTrim export failed');
+        throw new Error(res?.message || 'BoltCut export failed');
       }
     } catch (err: any) {
-      setError(err?.message || 'Failed to export HypeTrim');
+      setError(err?.message || 'Failed to export BoltCut');
       setExporting(false);
     }
   };
@@ -124,7 +124,7 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed, onExported }: Cl
         <div className="flex items-center justify-between px-6 py-4 border-b border-line">
           <div className="flex items-center gap-2">
             <AnimatedIcon icon="scissors" size={20} className="text-cyan-300" />
-            <h2 className="display text-xl">{clip.hypeTrim ? 'HypeTrim' : 'Trim clip'}</h2>
+            <h2 className="display text-xl">{clip.boltCut ? 'BoltCut' : 'Trim clip'}</h2>
           </div>
           <button onClick={onClose} className="p-1.5 rounded-lg text-dim hover:text-white hover:bg-surface transition-all">
             <X size={20} />
@@ -146,10 +146,10 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed, onExported }: Cl
           <div className="space-y-4 bg-well p-4 rounded-xl border border-line">
             <div className="flex items-center gap-2">
               <Smartphone size={15} className="text-cyan-300" />
-              <h3 className="text-sm font-semibold">HypeTrim (9:16)</h3>
+              <h3 className="text-sm font-semibold">BoltCut (9:16)</h3>
               <span className="text-2xs text-dim">1080×1920 vertical export</span>
               {clip.studioLayout?.length ? (
-                <span className="ml-auto flex items-center gap-1 rounded-full bg-violet-500/15 px-2 py-0.5 text-2xs font-bold text-violet-200 ring-1 ring-violet-400/40" title="This clip carries your saved HypeDrop LIVE Studio 9:16 scene composition">
+                <span className="ml-auto flex items-center gap-1 rounded bg-violet-500/15 px-2 py-0.5 text-2xs font-bold text-violet-200 ring-1 ring-violet-400/40" title="This clip carries your saved Bragbolt LIVE Studio 9:16 scene composition">
                   <LayoutTemplate size={11} /> Studio layout
                 </span>
               ) : null}
@@ -160,15 +160,15 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed, onExported }: Cl
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={() => setHypeMode('center')}
-                  className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold border transition-colors ${hypeMode === 'center' ? 'bg-iris text-white border-iris' : 'bg-surface border-line text-soft hover:text-white'}`}
+                  onClick={() => setCutMode('center')}
+                  className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold border transition-colors ${cutMode === 'center' ? 'bg-iris text-white border-iris' : 'bg-surface border-line text-soft hover:text-white'}`}
                 >
                   <ZoomIn size={13} /> Action Center Zoom
                 </button>
                 <button
                   type="button"
-                  onClick={() => setHypeMode('blur')}
-                  className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold border transition-colors ${hypeMode === 'blur' ? 'bg-iris text-white border-iris' : 'bg-surface border-line text-soft hover:text-white'}`}
+                  onClick={() => setCutMode('blur')}
+                  className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold border transition-colors ${cutMode === 'blur' ? 'bg-iris text-white border-iris' : 'bg-surface border-line text-soft hover:text-white'}`}
                 >
                   <Smartphone size={13} /> Blurred Backdrop
                 </button>
@@ -179,9 +179,9 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed, onExported }: Cl
               <span className="flex items-center gap-1.5"><Type size={12} /> Caption text <span className="text-dim font-normal">(optional)</span></span>
               <input
                 type="text"
-                value={hypeCaption}
+                value={cutCaption}
                 maxLength={120}
-                onChange={e => setHypeCaption(e.target.value)}
+                onChange={e => setCutCaption(e.target.value)}
                 placeholder="e.g. INSANE CLUTCH"
                 className="mt-1.5 w-full rounded-lg border border-line bg-deep p-2 text-sm text-white placeholder:text-dim"
               />
@@ -189,11 +189,11 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed, onExported }: Cl
 
             <button
               type="button"
-              onClick={handleSaveHypeTrim}
+              onClick={handleSaveBoltCut}
               disabled={exporting || trimming}
               className="w-full rounded-xl bg-ice px-4 py-2.5 text-xs font-bold text-ink hover:bg-white transition-all flex items-center justify-center gap-2 disabled:opacity-50"
             >
-              {exporting ? 'Exporting HypeTrim…' : <><AnimatedIcon icon="download" size={15} interaction="hover" /> Export HypeTrim (9:16)</>}
+              {exporting ? 'Exporting BoltCut…' : <><AnimatedIcon icon="download" size={15} interaction="hover" /> Export BoltCut (9:16)</>}
             </button>
             <p className="text-2xs text-dim text-center">Exports the selected range to a new 9:16 clip in your library.</p>
           </div>
@@ -211,10 +211,10 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed, onExported }: Cl
                 <input
                   type="range"
                   min={0}
-                  max={Math.min(duration, maxSec)}
+                  max={duration}
                   step={0.1}
                   value={startSec}
-                  onChange={e => handleStartChange(parseFloat(e.target.value))}
+                  onChange={e => handleMove('start', parseFloat(e.target.value))}
                   className="w-full accent-[#5C78F0] cursor-pointer"
                 />
               </div>
@@ -224,10 +224,10 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed, onExported }: Cl
                 <input
                   type="range"
                   min={0}
-                  max={Math.min(duration, maxSec)}
+                  max={duration}
                   step={0.1}
                   value={endSec}
-                  onChange={e => handleEndChange(parseFloat(e.target.value))}
+                  onChange={e => handleMove('end', parseFloat(e.target.value))}
                   className="w-full accent-[#5C78F0] cursor-pointer"
                 />
               </div>

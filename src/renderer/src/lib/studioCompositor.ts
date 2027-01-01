@@ -1,8 +1,8 @@
-// HypeDrop LIVE Studio - canvas compositor.
+// Bragbolt LIVE Studio - canvas compositor.
 // Renders the active scene's visible layers (screen / webcam / image / text)
 // in z-order onto an HTML5 canvas at the live quality spec, then exposes
 // canvas.captureStream() so the exact same pixels go to WebRTC viewers, the
-// live recorder, the replay/clip buffer and HypeTrim exports.
+// live recorder, the replay/clip buffer and BoltCut exports.
 
 import { fileUrl } from './fileUrl';
 import { createBroadcastWebcamHolder } from './broadcastWebcams';
@@ -300,7 +300,7 @@ export class StudioCompositor {
     if (previous && previous !== video) previous.srcObject = null;
   }
 
-  /** Register an extra canvas (e.g. the 9:16 HypeReel preview) drawn each frame. */
+  /** Register an extra canvas (e.g. the 9:16 Sparks preview) drawn each frame. */
   addPreviewCanvas(canvas: HTMLCanvasElement, aspect: StudioAspect): void {
     if (!this.previews.some(p => p.canvas === canvas)) this.previews.push({ canvas, aspect });
   }

@@ -1,5 +1,6 @@
 import React from 'react';
 import { Square, Zap } from 'lucide-react';
+import LivingName from '../brand/LivingName';
 import CaptureFrame from '../components/CaptureFrame';
 import ClipCard, { clipLength } from '../components/ClipCard';
 import AutoClipTray from '../components/AutoClipTray';
@@ -39,7 +40,8 @@ export default function CaptureView({ ctx }: { ctx: any }) {
           className="aspect-video w-full"
         >
           {!previewStream && (
-            <div className="absolute inset-0 grid place-content-center px-8 text-center">
+            <div className="absolute inset-0 flex flex-col bg-ink px-4 pb-[6%] text-center">
+              <LivingName className="min-h-0 w-full flex-1" />
               <p className="display text-2xl">{detectedGame?.detected ? `${detectedGame.game} is ready` : 'Ready when you are'}</p>
               <p className="mx-auto mt-2 max-w-[42ch] text-sm text-soft">Record, or turn on instant replay to always keep the last {replayDurationSec} seconds.</p>
             </div>

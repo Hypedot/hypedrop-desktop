@@ -18,7 +18,7 @@ export default function AutoClipTray({ clips, onKeep, onDiscard }: {
         <div className="flex items-center gap-2">
           <Zap size={16} className="text-amber-300" />
           <h2 className="display text-lg">Session Auto-Clips</h2>
-          <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-2xs font-bold text-amber-300">{clips.length} to review</span>
+          <span className="rounded bg-amber-500/15 px-2 py-0.5 text-2xs font-bold text-amber-300">{clips.length} to review</span>
         </div>
         <p className="text-2xs text-soft">Caught by audio spike detection — keep the good ones.</p>
       </div>

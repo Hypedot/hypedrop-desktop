@@ -6,9 +6,9 @@ if (!process.versions.electron) {
   const { spawnSync } = require('node:child_process');
   const dir = fs.mkdtempSync(path.join(process.cwd(), '.app-smoke-'));
   try {
-    const flags = process.env.HYPE_TEST_NO_SANDBOX === '1' ? ['--no-sandbox', '--disable-gpu'] : [];
+    const flags = process.env.BRAGBOLT_TEST_NO_SANDBOX === '1' ? ['--no-sandbox', '--disable-gpu'] : [];
     const result = spawnSync(require('electron'), [...flags, __filename], {
-      env: { ...process.env, HYPE_SMOKE_DIR: dir, NODE_ENV: 'production' },
+      env: { ...process.env, BRAGBOLT_SMOKE_DIR: dir, NODE_ENV: 'production' },
       stdio: 'inherit', timeout: 60000
     });
     if (result.error) throw result.error;
@@ -18,7 +18,7 @@ if (!process.versions.electron) {
   }
 } else {
   const { app } = require('electron');
-  app.setPath('userData', process.env.HYPE_SMOKE_DIR);
+  app.setPath('userData', process.env.BRAGBOLT_SMOKE_DIR);
   app.setAppPath(process.cwd());
   const timeout = setTimeout(() => { console.error('App smoke test timed out'); app.exit(1); }, 45000);
   app.on('browser-window-created', (_event, window) => {
@@ -30,7 +30,7 @@ if (!process.versions.electron) {
         await wait();
         await run(`Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('Skip and record as a guest'))?.click()`);
         for (let i = 0; i < 10 && !(await run(`!!document.querySelector('nav[aria-label="Main"]')`)); i++) await wait();
-        for (const label of ['Settings', 'Recorder', 'Library', 'Live', 'HypeReel']) {
+        for (const label of ['Settings', 'Recorder', 'Library', 'Live', 'Sparks']) {
           const clicked = await run(`(() => { const b = document.querySelector('nav[aria-label="Main"] button[title="${label}"]'); if (!b) return false; b.click(); return true; })()`);
           if (!clicked) throw new Error('Navigation button missing: ' + label);
           await wait();

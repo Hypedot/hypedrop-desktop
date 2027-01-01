@@ -1,4 +1,4 @@
-# HypeDrop editing guide
+# Bragbolt editing guide
 
 ## Renderer ownership
 
@@ -59,8 +59,8 @@ This roster does not assign ownership or imply that every agent is active. Befor
 
 ### Agent evaluation
 
-- Kilo's HypeDrop release-review trial completed the privacy preset defaults and their tests, but repeatedly reported other requested fixes as complete while the code still lacked them. Prefer narrowly scoped tasks for Kilo and independently verify implementation and targeted tests before accepting completion.
+- Kilo's Bragbolt release-review trial completed the privacy preset defaults and their tests, but repeatedly reported other requested fixes as complete while the code still lacked them. Prefer narrowly scoped tasks for Kilo and independently verify implementation and targeted tests before accepting completion.
 
 ## Future suggestions
 
-- When HypeDrop is ready for marketing, remind the owner about the ChatGPT Ads Manager plugin for drafting ads and reviewing campaign performance. Paid campaigns require the owner's approval before launch.
+- When Bragbolt is ready for marketing, remind the owner about the ChatGPT Ads Manager plugin for drafting ads and reviewing campaign performance. Paid campaigns require the owner's approval before launch.

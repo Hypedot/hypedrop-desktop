@@ -6,7 +6,10 @@ import { createHash } from 'crypto';
 import ffmpeg from 'fluent-ffmpeg';
 import ffmpegPath from 'ffmpeg-static';
 import { encodeWithFallback } from './encoding';
-import { hypereelFrameExpressions } from './hypereelFrame';
+import { captionFilter } from './boltCutCaption';
+import { boltCutFrameExpressions } from './boltCutFrame';
+import { fileJobs } from './fileJobs';
+import { writeWhole } from './wholeFile';
 
 const IGNORED_WINDOW_TITLES = [
   'rzmonitorforegroundwindow',
@@ -16,9 +19,10 @@ const IGNORED_WINDOW_TITLES = [
   'windows input experience',
   'settings',
   'msctfime ui',
-  'default ime',
-  'hypedrop'
+  'default ime'
 ];
+/** Our own window. Compared as a whole: a chat or a browser tab about Bragbolt is fine to capture. */
+const OWN_TITLE = 'bragbolt';
 
 /** Windows shell icon for the detected game's executable, as a data URL for the ready-to-clip card. */
 async function fileIconDataUrl(filePath?: string | null) {
@@ -30,6 +34,21 @@ async function fileIconDataUrl(filePath?: string | null) {
     return null;
   }
 }
+
+// The last finished export per clip and kind. Without a library entry it is only in the way of the next attempt.
+const lastExport = new Map<string, string>();
+
+/** Every export gets its own name, so two of the same clip cannot write into each other. */
+function nextExport(inputPath: string, kind: 'trimmed' | 'boltcut', ext: string) {
+  const key = `${kind}:${inputPath}`;
+  const previous = lastExport.get(key);
+  lastExport.delete(key);
+  if (previous && previous !== inputPath && !fileJobs.holds(previous)) fs.rmSync(previous, { force: true });
+  const base = path.basename(inputPath, path.extname(inputPath)).replace(/-(boltcut|trimmed)(-[0-9a-z]+)?$/i, '');
+  const outputPath = join(path.dirname(inputPath), `${base}-${kind}-${Date.now().toString(36)}${++exportCounter}${ext}`);
+  return { outputPath, finished() { lastExport.set(key, outputPath); fileJobs.handOff(outputPath); } };
+}
+let exportCounter = 0;
 
 export function registerClipUtilsIpc() {
   ipcMain.handle('game:detect', async () => {
@@ -86,10 +105,10 @@ $process=Get-Process -Id $ownerId -ErrorAction SilentlyContinue
             const title = String(foreground.title || '').trim();
             const ignoredProcesses = new Set([
               'explorer', 'chrome', 'msedge', 'firefox', 'brave', 'opera', 'discord',
-              'code', 'devenv', 'hypedrop', 'electron', 'taskmgr', 'applicationframehost',
+              'code', 'devenv', 'bragbolt', 'electron', 'taskmgr', 'applicationframehost',
               'searchhost', 'shellexperiencehost', 'dwm', 'cmd', 'powershell', 'windowsterminal'
             ]);
-            const ignoredTitle = IGNORED_WINDOW_TITLES.some(value =>
+            const ignoredTitle = title.trim().toLowerCase() === OWN_TITLE || IGNORED_WINDOW_TITLES.some(value =>
               title.toLowerCase().includes(value)
             );
             const width = Number(foreground.width) || 0;
@@ -138,11 +157,11 @@ $process=Get-Process -Id $ownerId -ErrorAction SilentlyContinue
             'r5apex.exe': { game: 'Apex Legends', keywords: ['r5apex.exe', 'apex'] },
             'rocketleague.exe': { game: 'Rocket League', keywords: ['rocketleague.exe', 'rocket league'] },
             'overwatch.exe': { game: 'Overwatch 2', keywords: ['overwatch.exe', 'overwatch'] },
-            'league of legends.exe': { game: 'League of Legends', keywords: ['league of legends.exe', 'league'] },
-            'gta5.exe': { game: 'GTA V / FiveM', keywords: ['gta5.exe', 'gta'] },
+            'league of legends.exe': { game: 'League of Legends', keywords: ['league of legends.exe', 'league of legends'] },
+            'gta5.exe': { game: 'GTA V / FiveM', keywords: ['gta5.exe', 'grand theft auto v', 'grand theft auto'] },
             'fivem.exe': { game: 'GTA V / FiveM', keywords: ['fivem.exe', 'fivem'] },
             'rustclient.exe': { game: 'Rust', keywords: ['rustclient.exe', 'rust'] },
-            'deadbydaylight-win64-shipping.exe': { game: 'Dead by Daylight', keywords: ['deadbydaylight-win64-shipping.exe', 'dead by daylight'] },
+            'deadbydaylight-win64-shipping.exe': { game: 'Dead by Daylight', keywords: ['deadbydaylight-win64-shipping.exe', 'dead by daylight', 'deadbydaylight'] },
             'tslgame.exe': { game: 'PUBG', keywords: ['tslgame.exe', 'pubg'] },
             'cod.exe': { game: 'Call of Duty', keywords: ['cod.exe', 'call of duty'] },
             'osu!.exe': { game: 'osu!', keywords: ['osu!.exe', 'osu'] },
@@ -161,7 +180,7 @@ $process=Get-Process -Id $ownerId -ErrorAction SilentlyContinue
               return;
             }
             if (processName.endsWith('-win64-shipping.exe')) {
-              resolve({ detected: true, game: 'Unreal Engine Game', keywords: [processName, 'unreal'] });
+              resolve({ detected: true, game: 'Unreal Engine Game', keywords: [processName, processName.replace('-win64-shipping.exe', '')] });
               return;
             }
           }
@@ -216,63 +235,54 @@ $process=Get-Process -Id $ownerId -ErrorAction SilentlyContinue
     }
   });
 
-  ipcMain.handle('clip:trim', async (_e, { inputPath, startSec, endSec }) => {
-    const dir = path.dirname(inputPath);
-    const ext = path.extname(inputPath);
-    const base = path.basename(inputPath, ext);
-    const outputPath = join(dir, `${base}-trimmed${ext}`);
+  ipcMain.handle('clip:trim', (_e, { inputPath, startSec, endSec }) => fileJobs.run('export', async job => {
     const duration = Math.max(0.1, endSec - startSec);
     const ffmpegBinary = ffmpegPath ? ffmpegPath.replace('app.asar', 'app.asar.unpacked') : undefined;
 
-    const runTrim = (reencode: boolean) => new Promise<{ ok: true; outputPath: string }>((resolve, reject) => {
-      if (fs.existsSync(outputPath)) {
-        try {
-          fs.unlinkSync(outputPath);
-        } catch (err) {
-          reject(err);
-          return;
-        }
-      }
-
-      const command = ffmpeg()
-        .input(inputPath)
-        .inputOptions(['-ss', String(startSec)]);
-      if (ffmpegBinary) command.setFfmpegPath(ffmpegBinary);
-      command
-        .outputOptions([
-          '-t', String(duration),
-          ...(reencode
-            ? ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k']
-            : ['-c', 'copy']),
-          '-movflags', '+faststart'
-        ])
-        .output(outputPath)
-        .on('end', () => {
-          if (fs.existsSync(outputPath)) resolve({ ok: true, outputPath });
-          else reject(new Error('Trimmed file not created'));
-        })
-        .on('error', (err, _stdout, stderr) => {
-          reject(new Error(`FFmpeg trim error: ${err.message}. Stderr: ${stderr}`));
-        })
-        .run();
-    });
+    const runTrim = async (reencode: boolean) => {
+      // H.264 does not fit in a WebM file, so only the copy keeps the original format.
+      const target = nextExport(inputPath, 'trimmed', reencode ? '.mp4' : path.extname(inputPath));
+      await writeWhole(target.outputPath, job, unfinished => new Promise<void>((resolve, reject) => {
+        const command = ffmpeg()
+          .input(inputPath)
+          .inputOptions(['-ss', String(startSec)]);
+        if (ffmpegBinary) command.setFfmpegPath(ffmpegBinary);
+        command
+          .outputOptions([
+            '-t', String(duration),
+            ...(reencode
+              ? ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k']
+              : ['-c', 'copy']),
+            '-movflags', '+faststart'
+          ])
+          .output(unfinished)
+          .on('end', () => resolve())
+          .on('error', (err, _stdout, stderr) => {
+            reject(new Error(`FFmpeg trim error: ${err.message}. ${String(stderr || '').slice(-500)}`));
+          })
+          .run();
+        job.onCancel(() => command.kill('SIGKILL'));
+      }));
+      target.finished();
+      return { ok: true as const, outputPath: target.outputPath };
+    };
 
     // Stream copy can only cut on keyframes (seconds apart), so re-encode to honour the exact times.
     try {
       return await runTrim(true);
     } catch (encodeError) {
+      if (job.cancelled()) throw encodeError;
       console.warn('[Main] Exact trim failed; falling back to a keyframe cut:', encodeError);
-      fs.rmSync(outputPath, { force: true });
       return await runTrim(false);
     }
-  });
+  }));
 
   /**
-   * One-tap HypeTrim (9:16) export: reframes a clip to 1080x1920 either by zoom-cropping the
+   * One-tap BoltCut (9:16) export: reframes a clip to 1080x1920 either by zoom-cropping the
    * center ("Action Center Zoom") or by filling the frame with a blurred copy of itself
    * ("Blurred Backdrop"), with an optional caption burned in via drawtext.
    */
-  ipcMain.handle('clip:hypereel', async (_e, { inputPath, startSec, endSec, mode, caption, focusX, focusY }: {
+  ipcMain.handle('clip:boltcut', (_e, { inputPath, startSec, endSec, mode, caption, focusX, focusY }: {
     inputPath: string;
     startSec?: number;
     endSec?: number;
@@ -280,14 +290,11 @@ $process=Get-Process -Id $ownerId -ErrorAction SilentlyContinue
     caption?: string;
     focusX?: number;
     focusY?: number;
-  }) => {
+  }) => fileJobs.run('export', async job => {
     if (typeof inputPath !== 'string' || !fs.existsSync(inputPath)) {
       throw new Error('The source clip is missing.');
     }
-    const dir = path.dirname(inputPath);
-    const ext = path.extname(inputPath);
-    const base = path.basename(inputPath, ext).replace(/-hypereel$/i, '');
-    const outputPath = join(dir, `${base}-hypereel.mp4`);
+    const target = nextExport(inputPath, 'boltcut', '.mp4');
     const ffmpegBinary = ffmpegPath ? ffmpegPath.replace('app.asar', 'app.asar.unpacked') : undefined;
     if (ffmpegBinary) ffmpeg.setFfmpegPath(ffmpegBinary);
 
@@ -299,29 +306,16 @@ $process=Get-Process -Id $ownerId -ErrorAction SilentlyContinue
       trim.push('-t', (end - start).toFixed(3));
     }
 
-    // drawtext option escaping: filtergraph separators and quote characters must be escaped.
-    const escapeDrawtext = (value: string) => value
-      .replace(/\\/g, '\\\\')
-      .replace(/'/g, "\\'")
-      .replace(/:/g, '\\:')
-      .replace(/,/g, '\\,')
-      .replace(/\[/g, '\\[')
-      .replace(/\]/g, '\\]')
-      .replace(/%/g, '\\%')
-      .replace(/;/g, '\\;');
-
     const captionText = typeof caption === 'string' ? caption.trim().slice(0, 120) : '';
-    const drawtextFor = (withCaption: boolean) => (withCaption && captionText)
-      ? `drawtext=fontfile='C\\:/Windows/Fonts/arial.ttf':text='${escapeDrawtext(captionText)}':fontsize=72:fontcolor=white:borderw=4:bordercolor=black@0.65:x=(w-text_w)/2:y=h-180`
-      : '';
+    const drawtextFor = (withCaption: boolean) => (withCaption ? captionFilter(captionText) : '');
 
     const useBlur = mode === 'blur';
-    // HypeDrop LIVE Studio handoff: when the clip carries a saved 9:16 scene
+    // Bragbolt LIVE Studio handoff: when the clip carries a saved 9:16 scene
     // composition, bias the crop/overlay toward where the creator placed their
     // content on BOTH axes instead of always centering. Vertical focus matters:
     // horizontal focusX alone cannot reproduce every vertical composition.
-    const frame = hypereelFrameExpressions(focusX, focusY);
-    const encode = (withCaption: boolean) => {
+    const frame = boltCutFrameExpressions(focusX, focusY);
+    const encode = (withCaption: boolean, outputPath: string) => {
       const drawtext = drawtextFor(withCaption);
       const blurFilter =
         '[0:v]split=2[bg][fg];' +
@@ -344,30 +338,23 @@ $process=Get-Process -Id $ownerId -ErrorAction SilentlyContinue
           '-c:a', 'aac',
           '-b:a', '160k',
           '-movflags', '+faststart'
-        ]
+        ],
+        onCommand: command => job.onCancel(() => command.kill('SIGKILL')),
+        isCancelled: job.cancelled
       });
     };
 
-    try {
-      if (captionText) {
-        try {
-          await encode(true);
-        } catch (captionError) {
-          // A missing font or unsupported drawtext must not lose the export: retry clean.
-          console.warn('[Main] HypeTrim caption failed, exporting without it:', captionError);
-          fs.rmSync(outputPath, { force: true });
-          await encode(false);
-        }
-      } else {
-        await encode(true);
+    await writeWhole(target.outputPath, job, async unfinished => {
+      try {
+        await encode(true, unfinished);
+      } catch (captionError) {
+        if (!captionText || job.cancelled()) throw captionError;
+        // A missing font or unsupported drawtext must not lose the export: retry clean.
+        console.warn('[Main] BoltCut caption failed, exporting without it:', captionError);
+        await encode(false, unfinished);
       }
-      if (!fs.existsSync(outputPath) || fs.statSync(outputPath).size === 0) {
-        throw new Error('The HypeTrim export produced an empty file.');
-      }
-      return { ok: true, outputPath };
-    } catch (err: any) {
-      fs.rmSync(outputPath, { force: true });
-      throw new Error(err?.message || 'HypeTrim export failed.');
-    }
-  });
+    });
+    target.finished();
+    return { ok: true, outputPath: target.outputPath };
+  }));
 }

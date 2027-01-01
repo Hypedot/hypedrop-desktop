@@ -1,4 +1,4 @@
-/** The benchmark's own Electron app. It shares no settings, account or data with HypeDrop. */
+/** The benchmark's own Electron app. It shares no settings, account or data with Bragbolt. */
 import { app, BrowserWindow, desktopCapturer, ipcMain, powerMonitor, screen, session } from 'electron';
 import { execFile, spawn, type ChildProcess } from 'child_process';
 import fs from 'fs';
@@ -12,7 +12,7 @@ import { analyzeRecording, probe, savePicture } from './analyze.mjs';
 import { gameFps, gpuUsage, known, parseSample, processTree, processUsage, samplerScript, systemUsage, unavailable } from './metrics.mjs';
 import { DIFFERENCES, findMissing, findWarnings, MODES, renderHtml, runOrder, sceneProblem, summarize } from './report.mjs';
 
-const job = JSON.parse(process.env.HYPE_BENCH_JOB!);
+const job = JSON.parse(process.env.BRAGBOLT_BENCH_JOB!);
 const { dir, options } = job;
 /** 0: complete. 1: the benchmark stopped. 2: it finished, but essential measurements are missing. */
 const EXIT_INCOMPLETE = 2;
@@ -103,7 +103,7 @@ async function openRecorder(source: { id: string; name: string }) {
   await window.loadFile(path.join(dir, 'recorder.html'));
   window.showInactive();
   const call = (code: string) => window.webContents.executeJavaScript(
-    `(async () => { try { return { ok: await window.hypedropBench.${code} }; } catch (error) { return { error: String(error && error.message || error) }; } })()`, true
+    `(async () => { try { return { ok: await window.bragboltBench.${code} }; } catch (error) { return { error: String(error && error.message || error) }; } })()`, true
   ).then((result: any) => { if (result.error) throw new Error(result.error); return result.ok; });
   await call(`selectSource(${JSON.stringify(source)})`);
   return { window, call };
@@ -133,7 +133,7 @@ async function runBenchmark() {
   if (options.scene) {
     const { width, height } = screen.getPrimaryDisplay().size, scale = screen.getPrimaryDisplay().scaleFactor;
     if (Math.round(width * scale) < 1920 || Math.round(height * scale) < 1080) throw new Error('The main screen must be at least 1920x1080.');
-    const scene = spawn(process.execPath, [job.entry], { env: { ...process.env, HYPE_BENCH_ROLE: 'scene' }, stdio: ['ignore', 'ignore', 'pipe'] });
+    const scene = spawn(process.execPath, [job.entry], { env: { ...process.env, BRAGBOLT_BENCH_ROLE: 'scene' }, stdio: ['ignore', 'ignore', 'pipe'] });
     let sceneError = '';
     scene.stderr!.on('data', data => { sceneError = (sceneError + data).slice(-400); });
     children.push(scene);
@@ -200,7 +200,7 @@ async function runBenchmark() {
     if (!/^\d+$/.test(gamePid)) return no('Windows did not say which program the window belongs to');
     let output = '';
     const tool = spawn(options.presentmon, ['--process_id', gamePid, '--output_file', file, '--timed', String(options.measure), '--terminate_after_timed',
-      '--stop_existing_session', '--session_name', 'HypeDropBenchmark', '--no_console_stats'], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+      '--stop_existing_session', '--session_name', 'BragboltBenchmark', '--no_console_stats'], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     children.push(tool);
     const ended = new Promise<void>(resolve => { tool.on('exit', () => resolve()); tool.on('error', error => { output += error.message; resolve(); }); });
     [tool.stdout, tool.stderr].forEach(stream => stream!.on('data', data => { output = (output + data).slice(-300); }));
@@ -364,5 +364,5 @@ async function describeComputer() {
   };
 }
 
-if (process.env.HYPE_BENCH_ROLE === 'scene') runScene();
+if (process.env.BRAGBOLT_BENCH_ROLE === 'scene') runScene();
 else runBenchmark().then(code => app.exit(code), error => { say(`Stopped: ${error?.message || error}`); app.exit(1); });

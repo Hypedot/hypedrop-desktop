@@ -9,7 +9,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getClipThumbnail: (filePath: string) => ipcRenderer.invoke('clip:thumbnail', filePath),
   detectGame: () => ipcRenderer.invoke('game:detect'),
   trimClip: (data: { inputPath: string; startSec: number; endSec: number }) => ipcRenderer.invoke('clip:trim', data),
-  exportHypereel: (data: { inputPath: string; startSec?: number; endSec?: number; mode?: 'center' | 'blur'; caption?: string; focusX?: number; focusY?: number }) => ipcRenderer.invoke('clip:hypereel', data),
+  exportBoltCut: (data: { inputPath: string; startSec?: number; endSec?: number; mode?: 'center' | 'blur'; caption?: string; focusX?: number; focusY?: number }) => ipcRenderer.invoke('clip:boltcut', data),
   resolveAutoClip: (id: string, keep: boolean) => ipcRenderer.invoke('library:resolve-auto', { id, keep }),
   getSources: () => ipcRenderer.invoke('get-sources'),
   setCaptureSource: (sourceId: string) => ipcRenderer.send('capture:set-source', sourceId),
@@ -60,6 +60,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   listLibrary: () => ipcRenderer.invoke('library:list'),
   saveClip: (data: any) => ipcRenderer.invoke('library:save-clip', data),
   toggleFavorite: (id: string) => ipcRenderer.invoke('library:toggle-favorite', id),
+  markUnpublished: (id: string) => ipcRenderer.invoke('library:unpublished', id),
   deleteClip: (id: string) => ipcRenderer.invoke('library:delete', id),
   importClip: () => ipcRenderer.invoke('library:import-dialog'),
   onSaveReplayHotkey: (callback: () => void) => {

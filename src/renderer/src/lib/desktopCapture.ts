@@ -1,3 +1,5 @@
+import { waitForAudibleTrack } from './audioTrack.ts';
+
 type CaptureOptions = {
   sourceId: string;
   width: number;
@@ -35,10 +37,12 @@ export async function captureDesktop({ sourceId, width, height, fps, audio }: Ca
   }));
 
   const audioTracks = stream.getAudioTracks();
-  const liveAudio = audioTracks.filter(track => track.readyState === 'live' && !track.muted);
-  const audioMissing = Boolean(audio) && !liveAudio.length;
+  // A live loopback track can be temporarily muted while Windows switches or
+  // recovers an audio endpoint. Give it a short grace period before treating
+  // desktop audio as missing and stopping the track.
+  const audioMissing = Boolean(audio) && !(await waitForAudibleTrack(audioTracks));
   if (audioMissing) {
-    // Do not leave a dead or muted track in the audio mixer.
+    // Do not leave a dead or persistently muted track in the audio mixer.
     audioTracks.forEach(track => track.stop());
   }
   return { stream, audioMissing };

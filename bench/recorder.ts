@@ -99,7 +99,7 @@ const finished = () => {
   return { path: result.path, size: result.size, problems: [...problems] };
 };
 
-(window as any).hypedropBench = {
+(window as any).bragboltBench = {
   context,
   selectSource(source: { id: string; name: string }) { context.selectedSourceRef.current = source; },
   async startRecording() {

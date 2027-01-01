@@ -6,7 +6,7 @@ import { registerLocalMediaScheme, handleLocalMedia } from '../src/main/localMed
 import { registerClipUtilsIpc } from '../src/main/clipUtilsIpc';
 import { fileUrl } from '../src/renderer/src/lib/fileUrl';
 
-const dir = process.env.HYPE_MEDIA_TEST_DIR!;
+const dir = process.env.BRAGBOLT_MEDIA_TEST_DIR!;
 app.setPath('userData', path.join(dir, 'user-data'));
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 registerLocalMediaScheme();
@@ -68,9 +68,9 @@ app.whenReady().then(async () => {
       const output = await window.webContents.executeJavaScript(
         `window.testApi.trim(${JSON.stringify({ inputPath: input, startSec: 0, endSec: 0.5, mode })})`
       );
-      if (!output.ok || !fs.statSync(output.outputPath).size) throw new Error('HypeTrim failed');
+      if (!output.ok || !fs.statSync(output.outputPath).size) throw new Error('BoltCut failed');
       library.push({ filePath: output.outputPath });
-      console.log('PASS HypeTrim 9:16 and local portrait playback', mode, await checkVideo(window, output.outputPath, true));
+      console.log('PASS BoltCut 9:16 and local portrait playback', mode, await checkVideo(window, output.outputPath, true));
     }
     const denied = await window.webContents.executeJavaScript(
       `fetch(${JSON.stringify(fileUrl(path.join(dir, 'index.html')))}).then(r => r.status)`

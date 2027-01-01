@@ -69,9 +69,9 @@ function AudioControl({ label, muted, level, signal, onMute, onLevel, microphone
         <input type="range" min={0} max={100} value={level} onChange={e => onLevel(Number(e.target.value))}
           aria-label={`${label} volume`}
           className="block h-1.5 w-20 cursor-pointer appearance-none rounded-full bg-well accent-cyan-400 sm:w-24"
-          style={{ background: `linear-gradient(to right, ${muted ? '#64748b' : '#22d3ee'} ${level}%, #26324c ${level}%)` }} />
+          style={{ background: `linear-gradient(to right, ${muted ? '#5A679C' : '#8AA0FF'} ${level}%, #18224f ${level}%)` }} />
         <div role="meter" aria-label={`${label} audio signal`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}
-          className="mt-1 h-1.5 w-20 overflow-hidden rounded-full bg-[#26324c] sm:w-24">
+          className="mt-1 h-1.5 w-20 overflow-hidden rounded-full bg-lift sm:w-24">
           <div className="h-full rounded-full transition-[width] duration-100"
             style={{ width: `${percent}%`, background: 'linear-gradient(90deg, #22c55e, #84cc16 65%, #eab308 82%, #ef4444)' }} />
         </div>

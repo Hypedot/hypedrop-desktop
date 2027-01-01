@@ -7,6 +7,7 @@
   ReadRegStr $perUserInstallationFolder HKCU "${INSTALL_REGISTRY_KEY}" InstallLocation
   ${if} $perUserInstallationFolder != ""
     StrCpy $INSTDIR $perUserInstallationFolder
+    !insertmacro leaveOldFolder
   ${else}
     StrCpy $INSTDIR "$LocalAppData\Programs\${APP_FILENAME}"
   ${endif}

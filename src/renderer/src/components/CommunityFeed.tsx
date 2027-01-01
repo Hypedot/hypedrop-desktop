@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Trash2, ExternalLink, Play, Globe } from "lucide-react";
+import { removeCommunityClip } from "../lib/communityClip";
 import { supabase } from "../lib/supabase";
 
 export default function CommunityFeed({ session, isModerator }: { session: any; isModerator: boolean }) {
@@ -32,23 +33,9 @@ export default function CommunityFeed({ session, isModerator }: { session: any; 
     if (!confirm(`Are you sure you want to delete "${clip.title || 'Untitled Clip'}"?`)) return;
 
     try {
-      // 1. Delete file from storage bucket if file_path or storage path exists
-      if (clip.file_path) {
-        // extract filename or path relative to clips bucket
-        const pathParts = clip.file_path.split('/clips/');
-        const storagePath = pathParts.length > 1 ? pathParts[1] : clip.file_path;
-        await supabase.storage.from('clips').remove([storagePath]);
-      }
-
-      // 2. Delete row from public.clips
-      const { error } = await supabase
-        .from('clips')
-        .delete()
-        .eq('id', clip.id);
-
-      if (error) throw error;
-
-      setClips(clips.filter(c => c.id !== clip.id));
+      const complete = await removeCommunityClip(supabase, clip);
+      setClips(current => current.filter(c => c.id !== clip.id));
+      if (!complete) alert('The clip was removed from the feed, but its video could not be removed. Please tell the Bragbolt team.');
     } catch (err: any) {
       alert('Failed to delete clip: ' + (err?.message || String(err)));
     }
@@ -59,7 +46,7 @@ export default function CommunityFeed({ session, isModerator }: { session: any; 
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-xl font-bold flex items-center gap-2"><Globe className="text-cyan-400" size={24} /> Community Feed</h2>
-          <p className="text-xs text-dim mt-1">Explore and watch recent gaming clips shared by the HypeDrop community.</p>
+          <p className="text-xs text-dim mt-1">Explore and watch recent gaming clips shared by the Bragbolt community.</p>
         </div>
         <button onClick={fetchCommunityClips} className="px-3 py-1.5 bg-surface hover:bg-raised border border-line rounded-lg text-xs font-medium transition-colors">
           Refresh Feed
@@ -98,7 +85,7 @@ export default function CommunityFeed({ session, isModerator }: { session: any; 
                   />
                   {isMp4 && (
                     <span className="absolute top-2 left-2 px-2 py-0.5 bg-black/70 backdrop-blur-md text-2xs font-semibold text-cyan-400 rounded border border-cyan-500/30">
-                      Captured with HypeDrop
+                      Captured with Bragbolt
                     </span>
                   )}
                 </div>
@@ -106,7 +93,7 @@ export default function CommunityFeed({ session, isModerator }: { session: any; 
                   <div>
                     <h3 className="font-semibold text-sm text-white truncate">{clip.title || 'Untitled Clip'}</h3>
                     <div className="flex items-center justify-between text-2xs text-dim mt-1">
-                      <span>{clip.discord_handle || clip.region || 'HypeDrop Player'}</span>
+                      <span>{clip.discord_handle || clip.region || 'Bragbolt Player'}</span>
                       <span>{new Date(clip.created_at || Date.now()).toLocaleDateString()}</span>
                     </div>
                   </div>

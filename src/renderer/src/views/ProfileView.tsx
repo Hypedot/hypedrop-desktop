@@ -18,12 +18,12 @@ export default function ProfileView({ ctx }: { ctx: any }) {
   const name = liveUsername || session?.user?.email || 'Guest';
 
   const stats = [
-    ['Level', profileProgress.level], ['HypePoints', profileProgress.hypePoints], ['Clips', libraryData.clips.length], ['Published', published.length]
+    ['Level', profileProgress.level], ['Volts', profileProgress.volts], ['Clips', libraryData.clips.length], ['Published', published.length]
   ];
 
   return (
     <div className="w-full">
-      <header className="relative overflow-hidden rounded-3xl bg-surface p-8 pt-32">
+      <header className="cut relative overflow-hidden bg-surface p-8 pt-32" style={{ '--cut': '30px' } as React.CSSProperties}>
         <div className="absolute inset-0" style={{ background: `linear-gradient(160deg, ${profileAccent}, transparent 62%)`, opacity: 0.75 }} />
         <label title="Change your profile color" className="absolute right-5 top-5 cursor-pointer rounded-xl bg-black/30 p-2.5 focus-within:outline focus-within:outline-2 focus-within:outline-ice">
           <Palette size={18} aria-hidden />
@@ -33,7 +33,7 @@ export default function ProfileView({ ctx }: { ctx: any }) {
           />
         </label>
         <div className="relative flex flex-wrap items-end gap-6">
-          <div className="grid h-24 w-24 flex-shrink-0 place-items-center overflow-hidden rounded-3xl bg-iris text-white">
+          <div className="grid h-24 w-24 flex-shrink-0 cut place-items-center overflow-hidden bg-iris text-white">
             {avatar ? <img src={avatar} alt="" className="h-full w-full object-cover" /> : <span className="display text-4xl uppercase">{name[0]}</span>}
           </div>
           <div className="min-w-0 flex-1">
@@ -99,7 +99,7 @@ export default function ProfileView({ ctx }: { ctx: any }) {
           {profileProgress.isBetaTester && (
             <li className="rounded-2xl p-6 bg-violet-500/10 border border-violet-500/30">
               <h2 className="display text-xl text-violet-300 flex items-center gap-2">BETA TESTER <BetaBadge /></h2>
-              <p className="mt-1 text-sm text-soft">Invite-only early access member. Thank you for testing HypeDrop Studio.</p>
+              <p className="mt-1 text-sm text-soft">Invite-only early access member. Thank you for testing Bragbolt.</p>
             </li>
           )}
           <li className="sr-only">{badges.length} badges earned</li>

@@ -48,7 +48,7 @@ export default function BetaKeyRedeem({ signedIn, onSignIn, onRedeemed }: {
         <KeyRound size={15} className="text-violet-300" />
         <p className="text-xs font-semibold text-white">Redeem Beta Key</p>
       </div>
-      <p className="mt-1 text-2xs text-dim">Invite-only keys unlock the BETA TESTER tag across HypeDrop Studio and HypeDrop LIVE.</p>
+      <p className="mt-1 text-2xs text-dim">Invite-only keys unlock the BETA TESTER tag across Bragbolt and Bragbolt LIVE.</p>
       {!signedIn ? (
         <button onClick={onSignIn} className="mt-3 rounded-lg bg-iris px-3 py-2 text-xs font-bold text-white">
           Sign in to redeem a beta key

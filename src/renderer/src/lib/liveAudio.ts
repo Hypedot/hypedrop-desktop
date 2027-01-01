@@ -1,6 +1,10 @@
 import type { AudioSettings } from './recordingSettings';
+import { waitForAudibleTrack } from './audioTrack.ts';
 
-export async function requestMicrophone(settings?: Partial<AudioSettings>): Promise<MediaStream | null> {
+export { waitForAudibleTrack } from './audioTrack.ts';
+
+/** `onProblem` hears why the microphone could not be opened. */
+export async function requestMicrophone(settings?: Partial<AudioSettings>, onProblem?: (error: unknown) => void): Promise<MediaStream | null> {
   try {
     return await navigator.mediaDevices.getUserMedia({
       audio: {
@@ -10,12 +14,13 @@ export async function requestMicrophone(settings?: Partial<AudioSettings>): Prom
         ...(settings?.microphoneDeviceId && settings.microphoneDeviceId !== 'default'
           ? { deviceId: { exact: settings.microphoneDeviceId } }
           : {}),
-        ...(settings?.monoInput ? { channelCount: { exact: 1 }, channelInterpretation: 'speakers' } : {})
+        ...(settings?.monoInput ? { channelCount: { ideal: 1 }, channelInterpretation: 'speakers' } : {})
       } as MediaTrackConstraints,
       video: false
     });
   } catch (err) {
     console.warn('Microphone unavailable, streaming game audio only:', err);
+    onProblem?.(err);
     return null;
   }
 }
@@ -24,6 +29,60 @@ export async function requestMicrophone(settings?: Partial<AudioSettings>): Prom
 export function scaleAudioMeter(rms: number, gain: number): number {
   if (!Number.isFinite(rms) || !Number.isFinite(gain) || rms <= 0 || gain <= 0) return 0;
   return Math.min(1, rms * gain * 3.2);
+}
+
+/** Keep persisted or UI-provided mixer levels inside the slider's 0-100 range. */
+export function normalizeAudioLevel(level: number | undefined, fallback: number): number {
+  if (!Number.isFinite(level)) return fallback;
+  return Math.max(0, Math.min(100, level as number));
+}
+
+export type LiveAudioAvailability = {
+  desktopAudioAvailable?: boolean;
+  microphoneAvailable?: boolean;
+};
+
+/**
+ * Whether the current settings can put any sound on the outgoing track.
+ * Availability defaults to true for the pre-capture check; startBroadcast
+ * repeats the check with the tracks Windows actually returned. Push-to-talk
+ * and the noise gate still count as audible paths because they can open
+ * during the broadcast without changing the mixer setup.
+ */
+export function hasAudibleLiveAudioPath(
+  settings?: Pick<AudioSettings, 'enabledSources' | 'levels'>,
+  availability: LiveAudioAvailability = {}
+): boolean {
+  const desktopAudible = availability.desktopAudioAvailable !== false
+    && settings?.enabledSources.game !== false
+    && normalizeAudioLevel(settings?.levels.game, 100) > 0;
+  const microphoneAudible = availability.microphoneAvailable !== false
+    && settings?.enabledSources.microphone !== false
+    && normalizeAudioLevel(settings?.levels.microphone, 50) > 0;
+  return desktopAudible || microphoneAudible;
+}
+
+/** Resume an AudioContext and prove it reached the running state. */
+export async function ensureAudioContextRunning(
+  context: Pick<AudioContext, 'state' | 'resume'>,
+  timeoutMs = 2000
+): Promise<void> {
+  if (context.state === 'running') return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      context.resume(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Audio engine did not start in time.')), timeoutMs);
+      })
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+  const state = context.state as AudioContextState;
+  if (state !== 'running') {
+    throw new Error(`Audio engine is ${state}, so viewers would hear silence.`);
+  }
 }
 
 /**
@@ -44,8 +103,8 @@ export function createLiveMixer(capture: MediaStream, mic: MediaStream | null, s
   const gameEnabled = settings?.enabledSources.game !== false;
   const micEnabled = settings?.enabledSources.microphone !== false;
   let streamMuted = false;
-  let streamLevel = (settings?.levels.game ?? 100) / 100;
-  let micLevel = (settings?.levels.microphone ?? 50) / 100;
+  let streamLevel = normalizeAudioLevel(settings?.levels.game, 100) / 100;
+  let micLevel = normalizeAudioLevel(settings?.levels.microphone, 50) / 100;
   const gameBus = addInput(gameEnabled ? capture.getAudioTracks() : [], destination, streamLevel);
   const micBus = addInput(micEnabled ? mic?.getAudioTracks() ?? [] : [], destination, micLevel);
   const streamGain = gameBus.gain;
@@ -80,7 +139,7 @@ export function createLiveMixer(capture: MediaStream, mic: MediaStream | null, s
   const applyMonitorLevel = () => {
     monitorGain.gain.setTargetAtTime(micMonitor ? micLevel : 0, context.currentTime, 0.015);
   };
-  void context.resume();
+  void context.resume().catch(() => {});
   // The capture stream can be swapped mid-broadcast (LIVE source switching);
   // close() must stop whichever capture is current, not the original one.
   let captureStream = capture;
@@ -130,13 +189,20 @@ export function createLiveMixer(capture: MediaStream, mic: MediaStream | null, s
     stream,
     recordingStream,
     context,
+    async ready() {
+      await ensureAudioContextRunning(context);
+      const output = destination.stream.getAudioTracks()[0];
+      if (!output || !(await waitForAudibleTrack([output]))) {
+        throw new Error('The outgoing audio track is not live, so viewers would hear silence.');
+      }
+    },
     setStreamMuted(muted: boolean) {
       streamMuted = muted;
       applyStreamLevel();
     },
     setLevels(game: number, microphone: number) {
-      streamLevel = game / 100;
-      micLevel = microphone / 100;
+      streamLevel = normalizeAudioLevel(game, 0) / 100;
+      micLevel = normalizeAudioLevel(microphone, 0) / 100;
       applyStreamLevel();
       applyMicLevel();
       applyMonitorLevel();

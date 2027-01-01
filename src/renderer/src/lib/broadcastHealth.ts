@@ -38,6 +38,20 @@ const health = (level: BroadcastHealth['level'], detail: string, viewers = 0, st
 });
 
 /** Returns a check to run every couple of seconds against the viewer connections and capture track. */
+/**
+ * Tells when the captured window closed for good. Switching sources also stops the old track for a moment,
+ * so the same track has to be over on two checks in a row.
+ */
+export function createClosedCaptureCheck() {
+  let ended: MediaStreamTrack | undefined;
+  return (track: MediaStreamTrack | undefined) => {
+    const over = track?.readyState === 'ended' ? track : undefined;
+    const closed = !!over && over === ended;
+    ended = over;
+    return closed;
+  };
+}
+
 export function createHealthMonitor() {
   const samples = new WeakMap<RTCPeerConnection, Sample>();
 

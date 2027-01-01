@@ -8,9 +8,9 @@ export function Switch({ checked, onChange, label }: { checked: boolean; onChang
       aria-checked={checked}
       aria-label={label}
       onClick={() => onChange(!checked)}
-      className={`relative h-7 w-12 flex-shrink-0 rounded-full transition-colors ${checked ? 'bg-iris' : 'bg-lift'}`}
+      className={`slant relative h-7 w-[52px] flex-shrink-0 transition-colors ${checked ? 'bg-[#5F80FF]' : 'bg-lift'}`}
     >
-      <span className={`absolute left-1 top-1 h-5 w-5 rounded-full transition-transform ${checked ? 'translate-x-5 bg-white' : 'bg-chalk'}`} />
+      <span className={`absolute left-1 top-1 h-5 w-6 -skew-x-[20deg] transition-transform ${checked ? 'translate-x-5 bg-white' : 'translate-x-0.5 bg-chalk'}`} />
     </button>
   );
 }
@@ -28,7 +28,7 @@ export function Segmented<T extends string | number>({ options, value, onChange,
           key={option.value}
           type="button"
           aria-pressed={value === option.value}
-          title={option.pro && !isPro ? 'Included in HypeDrop Pro' : undefined}
+          title={option.pro && !isPro ? 'Included in Bragbolt Pro' : undefined}
           onClick={() => onChange(option.value)}
           className={`flex-1 whitespace-nowrap rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors ${
             value === option.value ? 'bg-iris text-white' : option.pro && !isPro ? 'text-amber-300 hover:bg-surface' : 'text-soft hover:bg-surface hover:text-chalk'

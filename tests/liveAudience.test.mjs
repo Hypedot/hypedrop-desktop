@@ -14,7 +14,7 @@ const stand = {
   supabase: 'export const supabase = globalThis.__liveDb;',
   username: 'export const ensureUsername = async () => "tester";',
   desktopCapture: 'export const captureDesktop = async () => { globalThis.__liveLog.push(["capture"]); throw new Error("no screen in this test"); };',
-  liveAudio: 'export const requestMicrophone = async () => null; export const createLiveMixer = stream => ({ stream, close() {}, stop() {} });',
+  liveAudio: 'export const requestMicrophone = async () => null; export const hasAudibleLiveAudioPath = () => true; export const waitForAudibleTrack = async () => true; export const createLiveMixer = stream => ({ stream, async ready() {}, close() {}, stop() {} });',
   liveSignaling: `const quiet = () => ({ send() {}, async close() {} });
     export const openHostSignaling = quiet, openViewerSignaling = quiet;
     export const liveRoom = () => { const room = { on: () => room, subscribe: () => room, send: async () => {} }; return room; };`

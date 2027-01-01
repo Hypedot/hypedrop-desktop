@@ -12,7 +12,7 @@ async function handOver(make = () => ({})) {
   const claim = () => { try { fs.writeFileSync(file, '', { flag: 'wx' }); return true; } catch { return false; } };
   try {
     const result = await handOverToInstaller({
-      installerPath: path.join(dir, 'HypeDrop-Setup.exe'), startInstaller: () => true, failed: () => false,
+      installerPath: path.join(dir, 'Bragbolt-Setup.exe'), startInstaller: () => true, failed: () => false,
       timeoutMs: 200, pollMs: 5, ...make(claim)
     });
     return { result, lateInstallerContinues: claim() };

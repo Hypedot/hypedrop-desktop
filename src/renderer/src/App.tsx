@@ -14,7 +14,8 @@ import HighlightStudio from "./components/HighlightStudio";
 import { markMoment } from "./lib/highlights";
 import Countdown from "./components/Countdown";
 import CreatorProfile from "./components/CreatorProfile";
-import HypeReelFeed from "./components/HypeReelFeed";
+import { DOWNLOAD_PAGE } from "../../shared/serverNames";
+import SparksFeed from "./components/SparksFeed";
 import NavRail from "./components/NavRail";
 import PulseField from "./components/PulseField";
 import ReportBugModal from "./components/ReportBugModal";
@@ -22,10 +23,13 @@ import UpdatePill from "./components/UpdatePill";
 import WelcomeScreen from "./components/WelcomeScreen";
 import { releaseNotes } from "./data/releaseNotes";
 import { markActivity } from "./lib/activity";
-import { createHealthMonitor } from "./lib/broadcastHealth";
+import { createClosedCaptureCheck, createHealthMonitor } from "./lib/broadcastHealth";
 import { watchGoLiveAlerts } from "./lib/follows";
+import { findGameWindow } from "./lib/captureSource";
 import { formatProTimeLeft, isEffectivePro } from "./lib/profileProgress";
 import { pulse, revealFrom } from "./lib/pulse";
+import BrandArt from "./brand/BrandArt";
+import { bindPushToTalk } from "./lib/pushToTalk";
 import { supabase } from "./lib/supabase";
 import { ensureUsername } from "./lib/username";
 import HubViews from './views/HubViews';
@@ -86,6 +90,7 @@ declare global {
       listLibrary: () => Promise<any>;
       saveClip: (data: any) => Promise<any>;
       toggleFavorite: (id: string) => Promise<any>;
+      markUnpublished: (id: string) => Promise<any>;
       deleteClip: (id: string) => Promise<any>;
       importClip: () => Promise<any>;
       quitApp: () => void;
@@ -93,7 +98,7 @@ declare global {
       detectGame?: () => Promise<any>;
       showReadyToClip?: (data: { game?: string; thumbnail?: string; icon?: string; bufferSeconds?: number }) => void;
       trimClip?: (data: { inputPath: string; startSec: number; endSec: number }) => Promise<any>;
-      exportHypereel?: (data: { inputPath: string; startSec?: number; endSec?: number; mode?: 'center' | 'blur'; caption?: string; focusX?: number; focusY?: number }) => Promise<any>;
+      exportBoltCut?: (data: { inputPath: string; startSec?: number; endSec?: number; mode?: 'center' | 'blur'; caption?: string; focusX?: number; focusY?: number }) => Promise<any>;
       resolveAutoClip?: (id: string, keep: boolean) => Promise<any>;
       onAuthCallback?: (callback: (url: string) => void) => () => void;
       startOAuth?: (url: string) => Promise<any>;
@@ -238,7 +243,7 @@ export default function App() {
     startRecording, saveRecording, openInPublisher, chooseSource,
     clipActions, selectCaptureQuality, updateQualitySettings, toggleRecording,
     stopRecording, requireAccount, handlePublish, handleImport,
-    resolveAutoClip, toggleFavorite, deleteClip, quickRepair,
+    resolveAutoClip, toggleFavorite, deleteClip, unpublishClip, quickRepair,
     diagnosticReport, bugDiagnostics, openBugReport, handleSettingsSearch,
     openSignIn, handleProUpgrade, settingsCard, renderSettingsCard,
   } = actions;
@@ -254,10 +259,10 @@ export default function App() {
     window.electronAPI?.getAppVersion()
       .then(version => {
         setAppVersion(version);
-        const previousVersion = localStorage.getItem('hypedrop_last_seen_version');
+        const previousVersion = localStorage.getItem('bragbolt_last_seen_version');
         const hasNotes = releaseNotes.some(note => note.version.replace(/^v/i, '') === version.replace(/^v/i, ''));
         if (previousVersion !== version && hasNotes) setShowWhatsNew(true);
-        localStorage.setItem('hypedrop_last_seen_version', version);
+        localStorage.setItem('bragbolt_last_seen_version', version);
       })
       .catch(() => setAppVersion('unknown'));
     refreshLibrary();
@@ -312,7 +317,7 @@ export default function App() {
             setShowWelcome(false);
             setIsGuest(false);
             checkModerator(data.session.user.id);
-            localStorage.setItem('hypedrop_seen_welcome', 'true');
+            localStorage.setItem('bragbolt_seen_welcome', 'true');
             localStorage.removeItem('hd_guest');
           }
         } else if (url.hash) {
@@ -327,7 +332,7 @@ export default function App() {
               setShowWelcome(false);
               setIsGuest(false);
               checkModerator(data.session.user.id);
-              localStorage.setItem('hypedrop_seen_welcome', 'true');
+              localStorage.setItem('bragbolt_seen_welcome', 'true');
               localStorage.removeItem('hd_guest');
             }
           }
@@ -385,7 +390,7 @@ export default function App() {
 
     const handleUpdaterStatus = (status: { state: 'idle' | 'available' | 'downloading' | 'downloaded' | 'error'; version?: string; percent?: number; message?: string; notes?: { title: string; highlights: string[] } }) => {
       if (status.state === 'available' || (status.state === 'downloading' && status.notes)) {
-        setUpdateNotes({ version: status.version, title: status.notes?.title || 'HypeDrop Studio update', highlights: status.notes?.highlights || [] });
+        setUpdateNotes({ version: status.version, title: status.notes?.title || 'Bragbolt update', highlights: status.notes?.highlights || [] });
         if (status.state === 'available') setShowUpdateNotes(true);
       }
       if (status.state === 'idle' || status.state === 'error') setShowUpdateNotes(false);
@@ -549,9 +554,18 @@ export default function App() {
       return;
     }
     const check = createHealthMonitor();
+    const captureClosed = createClosedCaptureCheck();
     let cancelled = false;
+    let warned: MediaStreamTrack | undefined;
     const run = async () => {
-      const result = await check([...livePeersRef.current.values()], liveStreamRef.current?.getVideoTracks()[0]);
+      // Viewers get the studio picture, which keeps running after the captured window is gone.
+      const captured = state.liveCaptureRef.current?.getVideoTracks()[0];
+      const closed = captureClosed(captured);
+      if (closed && warned !== captured) {
+        warned = captured;
+        setErrorBanner('The window you were streaming has closed. You are still live: choose another source or end the stream.');
+      }
+      const result = await check([...livePeersRef.current.values()], closed ? captured : liveStreamRef.current?.getVideoTracks()[0]);
       if (!cancelled) setBroadcastHealth(result);
     };
     healthCheckRef.current = () => void run();
@@ -601,40 +615,15 @@ export default function App() {
         args: payload.action === 'seek' ? [payload.currentTime || 0, true] : []
       }), '*');
     };
-    window.addEventListener('hypedrop-watch-playback', syncPlayback);
-  return () => window.removeEventListener('hypedrop-watch-playback', syncPlayback);
+    window.addEventListener('bragbolt-watch-playback', syncPlayback);
+  return () => window.removeEventListener('bragbolt-watch-playback', syncPlayback);
   }, []);
 
   useEffect(() => {
-    if (!audioSettings.pushToTalk || !audioSettings.pushToTalkKey) {
-      liveMixerRef.current?.setPushToTalkPressed(true);
-      captureAudioMixerRef.current?.setPushToTalkPressed(true);
-      replayAudioMixerRef.current?.setPushToTalkPressed(true);
-      return;
-    }
-    const down = (event: KeyboardEvent) => {
-      if (event.code === audioSettings.pushToTalkKey) {
-        liveMixerRef.current?.setPushToTalkPressed(true);
-        captureAudioMixerRef.current?.setPushToTalkPressed(true);
-        replayAudioMixerRef.current?.setPushToTalkPressed(true);
-      }
-    };
-    const up = (event: KeyboardEvent) => {
-      if (event.code === audioSettings.pushToTalkKey) {
-        liveMixerRef.current?.setPushToTalkPressed(false);
-        captureAudioMixerRef.current?.setPushToTalkPressed(false);
-        replayAudioMixerRef.current?.setPushToTalkPressed(false);
-      }
-    };
-    liveMixerRef.current?.setPushToTalkPressed(false);
-    captureAudioMixerRef.current?.setPushToTalkPressed(false);
-    replayAudioMixerRef.current?.setPushToTalkPressed(false);
-    window.addEventListener('keydown', down);
-    window.addEventListener('keyup', up);
-  return () => {
-      window.removeEventListener('keydown', down);
-      window.removeEventListener('keyup', up);
-    };
+    const setPressed = (pressed: boolean) => [liveMixerRef, captureAudioMixerRef, replayAudioMixerRef]
+      .forEach(mixer => mixer.current?.setPushToTalkPressed(pressed));
+    if (!audioSettings.pushToTalk || !audioSettings.pushToTalkKey) return setPressed(true);
+    return bindPushToTalk(window, audioSettings.pushToTalkKey, setPressed);
   }, [audioSettings.pushToTalk, audioSettings.pushToTalkKey]);
 
   useEffect(() => {
@@ -682,11 +671,7 @@ export default function App() {
           try {
             const latest = await window.electronAPI?.getSources?.();
             const keywords: string[] = res.keywords || [];
-            const match = latest?.find((source: any) =>
-              source.id?.startsWith('window:') &&
-              keywords.some(keyword => source.name?.toLowerCase().includes(keyword.toLowerCase()))
-            );
-            thumbnail = match?.thumbnail;
+            thumbnail = findGameWindow<any>(latest || [], keywords)?.thumbnail;
           } catch {}
           if (alive) {
             window.electronAPI?.showReadyToClip?.({ game: res.game, thumbnail, icon: res.icon, bufferSeconds: replayDurationSecRef.current });
@@ -782,7 +767,7 @@ export default function App() {
     { title: 'Highlight Curator', progress: Math.min(100, libraryData.clips.filter(c => c.favorite).length * 25), target: 'Favorite 4 clips', completed: libraryData.clips.filter(c => c.favorite).length >= 4 },
     { title: 'Community Broadcaster', progress: Math.min(100, libraryData.clips.filter(c => c.publishedUrl).length * 20), target: 'Publish 5 clips', completed: libraryData.clips.filter(c => c.publishedUrl).length >= 5 },
     { title: 'Clip Vault', progress: Math.min(100, libraryData.clips.length * 10), target: 'Save 10 clips', completed: libraryData.clips.length >= 10 },
-    { title: 'Ultra-HD Creator', progress: isPro ? 100 : 0, target: 'Unlock HypeDrop Pro', completed: isPro }
+    { title: 'Ultra-HD Creator', progress: isPro ? 100 : 0, target: 'Unlock Bragbolt Pro', completed: isPro }
   ];
 
   const updateProps = {
@@ -800,7 +785,7 @@ export default function App() {
     },
     onInstall: () => window.electronAPI?.installUpdate(),
     // Fallback when the in-app updater cannot download: hand the user the installer directly.
-    onDownloadInstaller: () => window.electronAPI?.openExternal?.('https://github.com/Hypedot/hypedrop-desktop/releases/latest')
+    onDownloadInstaller: () => window.electronAPI?.openExternal?.(DOWNLOAD_PAGE)
   };
 
   // Bug Triage is moderator-only: it never appears in the nav or in search for anyone else.
@@ -830,12 +815,12 @@ export default function App() {
   return (
       <WelcomeScreen 
         onGetStarted={() => {
-          localStorage.setItem('hypedrop_seen_welcome', 'true');
+          localStorage.setItem('bragbolt_seen_welcome', 'true');
           localStorage.setItem('hd_guest', '1');
           setShowWelcome(false);
         }} 
         onSignedIn={() => {
-          localStorage.setItem('hypedrop_seen_welcome', 'true');
+          localStorage.setItem('bragbolt_seen_welcome', 'true');
           localStorage.removeItem('hd_guest');
           setIsGuest(false);
           setShowWelcome(false);
@@ -844,12 +829,14 @@ export default function App() {
     );
   }
 
+  const nameMood = isRecording ? 'recording' as const : isBroadcasting ? 'live' as const : 'calm' as const;
+
   return (
     <div className="relative flex h-screen w-screen overflow-hidden select-none pt-8 text-chalk">
       <Backdrop />
       <PulseField quiet={quietApp} />
       <div className="absolute top-0 left-0 right-0 h-8 z-50 flex items-center justify-between px-3" style={{ WebkitAppRegion: 'drag' } as any}>
-        <div className="pl-2 text-xs font-medium text-soft">HypeDrop Studio</div>
+        <BrandArt mood={nameMood} className="ml-1.5 h-[19px] w-[86px]" />
         <div className="flex items-center gap-2 pl-2" style={{ WebkitAppRegion: 'no-drag' } as any}>
           {updateNotes && updateState !== 'idle' && updateState !== 'error' && (
             <button onClick={() => setShowUpdateNotes(value => !value)} className="rounded-md px-2 py-1 text-xs text-cyan-300 hover:bg-surface" aria-expanded={showUpdateNotes}>Update notes</button>
@@ -882,6 +869,7 @@ export default function App() {
         </aside>
       )}
       <NavRail
+        mood={nameMood}
         isPro={isPro}
         activeView={activeView}
         setActiveView={setActiveView}
@@ -894,14 +882,14 @@ export default function App() {
         onReportBug={openBugReport}
       />
       <div className="relative z-10 flex-1 flex flex-col min-w-0">
-        {activeView === 'hypereel' && (
-          <HypeReelFeed
+        {activeView === 'sparks' && (
+          <SparksFeed
             session={session}
             onCreate={() => {
               const latest = libraryData.clips[0];
               if (latest?.filePath) {
                 const duration = Number(latest.durationSec) || 0;
-                setTrimmingClip({ ...latest, durationSec: duration > 60 ? 60 : duration, maxSec: 60, startSec: 0, hypeTrim: true });
+                setTrimmingClip({ ...latest, durationSec: duration > 60 ? 60 : duration, maxSec: 60, startSec: 0, boltCut: true });
                 setActiveView('capture');
                 scrollRef.current?.scrollTo(0, 0);
               } else {
@@ -922,16 +910,17 @@ export default function App() {
               <ClipPublisher
                 key={compressedVideo.path}
                 video={compressedVideo}
+                onUnpublish={unpublishClip}
                 form={formData}
                 onChange={patch => setFormData(current => ({ ...current, ...patch }))}
                 publishing={isPublishing}
                 onPublish={handlePublish}
                 libraryClips={libraryData.clips}
-                onHypeTrim={() => {
+                onBoltCut={() => {
                   const clip = libraryData.clips.find(item => item.id === compressedVideo.libraryId);
                   if (clip) {
                     const duration = Number(clip.durationSec) || 0;
-                    setTrimmingClip({ ...clip, durationSec: duration > 60 ? 60 : duration, maxSec: 60, startSec: 0, hypeTrim: true });
+                    setTrimmingClip({ ...clip, durationSec: duration > 60 ? 60 : duration, maxSec: 60, startSec: 0, boltCut: true });
                     setActiveView('capture');
                   }
                 }}
@@ -939,7 +928,7 @@ export default function App() {
                   const clip = libraryData.clips.find(item => item.id === compressedVideo.libraryId);
                   if (clip) {
                     const duration = Number(clip.durationSec) || 0;
-                    setTrimmingClip({ ...clip, durationSec: duration > 60 ? 60 : duration, maxSec: 60, startSec: 0, hypeTrim: true });
+                    setTrimmingClip({ ...clip, durationSec: duration > 60 ? 60 : duration, maxSec: 60, startSec: 0, boltCut: true });
                     setActiveView('capture');
                   }
                 }}
@@ -952,7 +941,10 @@ export default function App() {
                   setSuccessBanner('Link copied!');
                   setTimeout(() => setSuccessBanner(null), 2500);
                 }}
-                onClose={() => setCompressedVideo(null)}
+                onClose={() => {
+                  setCompressedVideo(null);
+                  setStatusMessage(current => (current.startsWith('READY TO PREVIEW') ? '' : current));
+                }}
                 betaTester={profileProgress.isBetaTester}
               />
             )}

@@ -1,5 +1,5 @@
 name: Agent task
-description: Scoped work item for the HypeDrop Project board — filing does NOT assign an owner; claim it via the workflow protocol
+description: Scoped work item for the Bragbolt Project board — filing does NOT assign an owner; claim it via the workflow protocol
 title: "[type] "
 labels: []
 body:

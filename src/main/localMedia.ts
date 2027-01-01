@@ -7,13 +7,13 @@ import { parseByteRange } from './byteRange';
 // Register before Electron becomes ready. This scheme grants access only to library entries.
 export function registerLocalMediaScheme() {
   protocol.registerSchemesAsPrivileged([{
-    scheme: 'hype-media',
+    scheme: 'bragbolt-media',
     privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true }
   }]);
 }
 
 export function handleLocalMedia(getLibrary: () => { filePath?: string }[]) {
-  protocol.handle('hype-media', async request => {
+  protocol.handle('bragbolt-media', async request => {
     try {
       const url = new URL(request.url);
       const requested = url.searchParams.get('path');

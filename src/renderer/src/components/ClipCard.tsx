@@ -8,7 +8,7 @@ type Props = {
   onOpen: () => void;
   onFavorite: () => void;
   onTrim: () => void;
-  onHypeTrim?: () => void;
+  onBoltCut?: () => void;
   onDelete: () => void;
   onCopyLink: () => void;
 };
@@ -17,22 +17,22 @@ export const clipLength = (seconds: number) => `${Math.floor((seconds || 0) / 60
 
 const action = 'rounded-lg p-2 text-soft transition-colors hover:bg-raised hover:text-chalk';
 
-export default function ClipCard({ clip, onOpen, onFavorite, onTrim, onHypeTrim, onDelete, onCopyLink }: Props) {
+export default function ClipCard({ clip, onOpen, onFavorite, onTrim, onBoltCut, onDelete, onCopyLink }: Props) {
   const title = clip.title || 'Untitled clip';
   const marks = clip.markers?.length || 0;
   return (
     <article className="group min-w-0">
       <div className="relative">
-        <button onClick={onOpen} aria-label={`Open ${title}`} className="block aspect-video w-full overflow-hidden rounded-2xl bg-well">
+        <button onClick={onOpen} aria-label={`Open ${title}`} className="cut block aspect-video w-full overflow-hidden bg-well">
           <ClipThumbnail filePath={clip.filePath} />
         </button>
-        <span className="pointer-events-none absolute bottom-3 right-3 rounded-lg bg-black/60 px-2 py-0.5 text-xs font-semibold">{clipLength(clip.durationSec)}</span>
-        {marks > 0 && <span className="pointer-events-none absolute bottom-3 left-3 rounded-lg bg-amber-300 px-2 py-0.5 text-xs font-bold text-ink">{marks} {marks === 1 ? 'moment' : 'moments'}</span>}
+        <span className="pointer-events-none slant absolute bottom-3 right-3 bg-black/65 px-4 py-0.5 text-xs font-semibold">{clipLength(clip.durationSec)}</span>
+        {marks > 0 && <span className="pointer-events-none slant absolute bottom-3 left-6 bg-amber-300 px-4 py-0.5 text-xs font-bold text-ink">{marks} {marks === 1 ? 'moment' : 'moments'}</span>}
         <button
           onClick={onFavorite}
           aria-pressed={!!clip.favorite}
           aria-label={clip.favorite ? 'Remove from favorites' : 'Add to favorites'}
-          className={`absolute right-2.5 top-2.5 rounded-lg bg-black/50 p-2 transition-opacity focus-visible:opacity-100 ${clip.favorite ? 'text-amber-300' : 'text-chalk opacity-0 group-hover:opacity-100'}`}
+          className={`absolute left-2.5 top-2.5 rounded-lg bg-black/50 p-2 transition-opacity focus-visible:opacity-100 ${clip.favorite ? 'text-amber-300' : 'text-chalk opacity-0 group-hover:opacity-100'}`}
         >
           <AnimatedIcon icon="star" size={15} interaction="click-replay" />
         </button>
@@ -48,7 +48,7 @@ export default function ClipCard({ clip, onOpen, onFavorite, onTrim, onHypeTrim,
             ? <button onClick={onCopyLink} title="Copy link" aria-label="Copy link" className={action}><Link2 size={16} /></button>
             : <button onClick={onOpen} title="Preview and publish" aria-label="Preview and publish" className={action}><UploadCloud size={16} /></button>}
           <button onClick={onTrim} title={marks ? 'Open Highlight Studio' : 'Trim'} aria-label={marks ? 'Open Highlight Studio' : 'Trim'} className={action}><Scissors size={16} /></button>
-          {onHypeTrim && <button onClick={onHypeTrim} title="HypeTrim 9:16" aria-label="HypeTrim 9:16" className={action}><Smartphone size={16} /></button>}
+          {onBoltCut && <button onClick={onBoltCut} title="BoltCut 9:16" aria-label="BoltCut 9:16" className={action}><Smartphone size={16} /></button>}
           <button onClick={onDelete} title="Delete" aria-label="Delete" className={`${action} hover:text-red-300`}><Trash2 size={16} /></button>
         </div>
       </div>

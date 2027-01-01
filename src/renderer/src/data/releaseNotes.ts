@@ -9,10 +9,33 @@ export type ReleaseNote = {
 
 export const releaseNotes: ReleaseNote[] = [
   {
+    version: 'v1.9.0',
+    date: 'January 2027',
+    title: 'Meet Bragbolt',
+    highlights: [
+      'A new name that is alive: 3D metal letters that breathe, with lightning running through them',
+      'Lightning strikes the name when you save a clip, start a recording or reach a new level',
+      'The name shows what the app is doing. Its bolt is white when calm, red while recording and violet while live',
+      'A new look on every screen, cut from the same sharp shapes as the letters',
+      'A new icon: a B with a bolt as its spine',
+      'New names to match: Sparks is the vertical feed, BoltCut makes vertical clips, and Volts are your points',
+      'Your clips, settings, level, points and account stay exactly as they were. If you pinned the app to your taskbar, pin it once more'
+    ]
+  },
+  {
     version: 'v1.8.4',
     date: 'January 2027',
-    title: 'Public Streams Only for Now',
+    title: 'Safer Recordings',
     highlights: [
+      'Quitting or updating while a clip is still being saved no longer loses it. Bragbolt can finish saving first',
+      'Auto game capture only picks the window of your game, never a browser tab or chat that mentions it',
+      'Push to talk closes your microphone when you switch to another window',
+      'Bragbolt tells you when your microphone is missing, blocked or unplugged, instead of recording without your voice',
+      'BoltCut captions always show up. Two-word captions and ones with % used to disappear, and long ones now wrap onto new lines',
+      'BoltCut can use any 60 seconds of a long clip, not only the first minute',
+      'Trimming a WebM video cuts exactly where you chose, and trims no longer leave a hidden second copy on your disk',
+      'You are told when the window you stream closes, when an import fails and when sign-in cannot start',
+      'Signing out clears your level and badges from the screen',
       'Private streams are switched off for now while we improve them. Public streams work as before'
     ]
   },
@@ -22,7 +45,7 @@ export const releaseNotes: ReleaseNote[] = [
     title: 'Fixes for Watch Together and Capture',
     highlights: [
       'Watch Together: turning "Viewers can add links" on or off now works while you are live',
-      'If the game window you record is gone, HypeDrop never switches to your whole screen by itself',
+      'If the game window you record is gone, Bragbolt never switches to your whole screen by itself',
       'Private stream chat can be read only by people in that stream'
     ],
     staffHighlights: ['Chat asks the server far less often once the live connection works', 'Needs the database update 20261231235000']
@@ -41,8 +64,8 @@ export const releaseNotes: ReleaseNote[] = [
       'Turn each moment into its own clip, as it is or as a 9:16 vertical video. Nothing is published until you decide',
       'Choose your own marker key in Settings under Keybinds, next to the keys for recording and instant replay',
       'Updates install in one steady window with a progress bar. No more flicker or empty screen while you wait',
-      'Fixed: installing HypeDrop for the first time could stop without a message',
-      'Fixed: HypeDrop was opened twice after an update',
+      'Fixed: installing Bragbolt for the first time could stop without a message',
+      'Fixed: Bragbolt was opened twice after an update',
       'Everyone needs this update: older versions cannot watch or show streams together with this one'
     ],
     staffHighlights: [
@@ -76,9 +99,9 @@ export const releaseNotes: ReleaseNote[] = [
     highlights: [
       'LIVE Studio brings scenes, sources, audio controls, stream health and quick clip saving into one control room',
       'Switch capture sources during a broadcast and confirm changes that could expose a different screen',
-      'HypeTrim 9:16 framing follows the saved studio composition more closely',
+      'BoltCut 9:16 framing follows the saved studio composition more closely',
       'The Studio fits the available window, with microphone and desktop sound meters and an off-air audio test',
-      'A new animated HypeDrop startup screen shows download progress and release notes when an update is available',
+      'A new animated Bragbolt startup screen shows download progress and release notes when an update is available',
       'Profile cosmetics now save with clearer error feedback, and VIP members can customize their name aura at any level'
     ],
     staffHighlights: [
@@ -103,22 +126,22 @@ export const releaseNotes: ReleaseNote[] = [
     ],
     staffHighlights: [
       'Renderer refactor: App.tsx now connects shared state and typed capture, live studio, clip library and account action modules. AGENTS.md documents ownership and coordination for coding agents',
-      'Electron web security is enabled. The hype-media protocol restricts local playback to library paths and supports byte-range requests. The splash window is isolated and renderer navigation is blocked',
+      'Electron web security is enabled. The bragbolt-media protocol restricts local playback to library paths and supports byte-range requests. The splash window is isolated and renderer navigation is blocked',
       'Live recording cleanup only accepts the active temporary recording. Stream write failures are handled and surfaced to the UI',
-      'Added regression tests, Windows CI checks and isolated Electron smoke tests for app navigation, local playback, seeking and both HypeTrim export modes',
+      'Added regression tests, Windows CI checks and isolated Electron smoke tests for app navigation, local playback, seeking and both BoltCut export modes',
       'Cosmetic profile writes use the owner-row update path. The accompanying Supabase migration and signed-in persistence check should be verified before release'
     ]
   },
   {
     version: 'v1.7.2',
     date: 'December 2026',
-    title: 'HypeReel Feed, HypeTrim & Reliability Polish',
+    title: 'Sparks Feed, BoltCut & Reliability Polish',
     highlights: [
-      'Creator Highlights: New HypeReel vertical highlight feed (<= 60s snap-scrolling theater player), HypeTrim (9:16) vertical clip converter & caption exporter with 1-click posting to HypeReel',
+      'Creator Highlights: New Sparks vertical highlight feed (<= 60s snap-scrolling theater player), BoltCut (9:16) vertical clip converter & caption exporter with 1-click posting to Sparks',
       'Permanent user cosmetics across profile edits and reliable bug reporting from every view'
     ],
     staffHighlights: [
-      'Staff & Technical Updates (Mods & Devs): get_hypereel_feed() RPC + duration_sec <= 60 trigger/constraint on public.clips, non-recursive bug_reports RLS policies, dynamic cosmetic column UPDATE grants, createPortal modal drag-region isolation, and silent NSIS auto-updates (quitAndInstall(true, true)).'
+      'Staff & Technical Updates (Mods & Devs): Sparks feed RPC + duration_sec <= 60 trigger/constraint on public.clips, non-recursive bug_reports RLS policies, dynamic cosmetic column UPDATE grants, createPortal modal drag-region isolation, and silent NSIS auto-updates (quitAndInstall(true, true)).'
     ]
   },
   {
@@ -126,10 +149,10 @@ export const releaseNotes: ReleaseNote[] = [
     date: 'December 2026',
     title: 'Animated Name Icons, Chat Emotes & Bug Report Polish',
     highlights: [
-      'Animated Name Icons: PRO members and staff can equip an animated icon beside their display name across Profile, HypeDrop LIVE chat, the Leaderboard, Live Directory and clip cards',
-      'Chat Emotes: a compact animated icon picker in the HypeDrop LIVE chat input inserts :icon: tokens that render inline as animated icons',
+      'Animated Name Icons: PRO members and staff can equip an animated icon beside their display name across Profile, Bragbolt LIVE chat, the Leaderboard, Live Directory and clip cards',
+      'Chat Emotes: a compact animated icon picker in the Bragbolt LIVE chat input inserts :icon: tokens that render inline as animated icons',
       'Report a Bug is now one click away: a bug button in the NavRail utility cluster, the Profile & Plan header, and the Bug Triage header all open the bug report flow',
-      'Studio micro-interactions: animated icons on the settings gear, capture mic/cam controls, HypeTrim scissors, downloads and clip favorite buttons',
+      'Studio micro-interactions: animated icons on the settings gear, capture mic/cam controls, BoltCut scissors, downloads and clip favorite buttons',
       'Rewards Store polish: clearer reward descriptions and duration labels'
     ],
     staffHighlights: [
@@ -144,14 +167,14 @@ export const releaseNotes: ReleaseNote[] = [
   {
     version: 'v1.7.0',
     date: 'December 2026',
-    title: 'Auto-Clips, HypeTrim, Early Access & Bug Bounty',
+    title: 'Auto-Clips, BoltCut, Early Access & Bug Bounty',
     highlights: [
       'Auto-Clips: optional audio spike detection listens for loud reactions while your replay buffer is active and saves them automatically as Auto-Clips with a review tray to Keep or Discard after each session',
-      'One-Tap HypeTrim (9:16): export any clip as a vertical 1080x1920 video with Action Center Zoom or Blurred Backdrop framing and an optional burned-in caption',
-      'Early Access guest mode: try HypeDrop Studio with no account — capture, instant replay, Auto-Clips, trimming, HypeTrim exports and public HypeDrop LIVE streams all work instantly, and your clips stay on this PC',
+      'One-Tap BoltCut (9:16): export any clip as a vertical 1080x1920 video with Action Center Zoom or Blurred Backdrop framing and an optional burned-in caption',
+      'Early Access guest mode: try Bragbolt with no account — capture, instant replay, Auto-Clips, trimming, BoltCut exports and public Bragbolt LIVE streams all work instantly, and your clips stay on this PC',
       'Invite-only BETA TESTER keys: redeem an HD-BETA code in Settings to unlock the BETA TESTER tag across your profile, clips, chat and the leaderboard',
-      'Verified bug bounty: report bugs in-app with automatic version, OS, GPU and encoder diagnostics, and earn Hype Points when moderators verify your report',
-      'New Rewards Shop items: Founding Bug Hunter badge, HypeDrop VIP name glow, 7-Day and 30-Day HypeDrop PRO Passes, and a Featured Clip Spotlight',
+      'Verified bug bounty: report bugs in-app with automatic version, OS, GPU and encoder diagnostics, and earn Volts when moderators verify your report',
+      'New Rewards Shop items: Founding Bug Hunter badge, Bragbolt VIP name glow, 7-Day and 30-Day Bragbolt PRO Passes, and a Featured Clip Spotlight',
       'The "Ready to clip" overlay now sits in the top-left corner of your display, shows the real game icon, and the recording pill renders with zero rectangular edges'
     ]
   },
@@ -160,10 +183,10 @@ export const releaseNotes: ReleaseNote[] = [
     date: 'December 2026',
     title: 'Ready to Clip, Progression & Flexible Clips',
     highlights: [
-      'A new In-Game "Ready to clip" Hotkey Overlay Card appears the moment HypeDrop Studio detects your game, listing your hotkeys on styled keycaps',
+      'A new In-Game "Ready to clip" Hotkey Overlay Card appears the moment Bragbolt detects your game, listing your hotkeys on styled keycaps',
       'The card shows the detected game thumbnail and title, then fades away on its own after a few seconds, and can be toggled in Settings',
-      'The borderless HypeDrop Studio recording and replay pill is now fully transparent with clean rounded corners and no stray edges',
-      'XP, Hype Points and the daily leaderboard now award and sync reliably across HypeDrop Studio and HypeDrop LIVE',
+      'The borderless Bragbolt recording and replay pill is now fully transparent with clean rounded corners and no stray edges',
+      'XP, Volts and the daily leaderboard now award and sync reliably across Bragbolt and Bragbolt LIVE',
       'Clip publishing is hardened end to end, so your clips only ever land under your own account',
       'The auto-updater stays calm during local development and never shows a false update error'
     ]
@@ -171,11 +194,11 @@ export const releaseNotes: ReleaseNote[] = [
   {
     version: 'v1.6.7',
     date: 'December 2026',
-    title: 'HypeDrop Studio Visual Overhaul & Installer Polish',
+    title: 'Bragbolt Visual Overhaul & Installer Polish',
     highlights: [
-      'HypeDrop Studio has been rebuilt around a capture-first layout with the new CaptureFrame at its center',
-      'An ambient GameLight now tints the HypeDrop Studio and HypeDrop LIVE workspace to match your active capture',
-      'The NavRail collapses so HypeDrop Studio and HypeDrop LIVE give the canvas maximum room',
+      'Bragbolt has been rebuilt around a capture-first layout with the new CaptureFrame at its center',
+      'An ambient GameLight now tints the Bragbolt and Bragbolt LIVE workspace to match your active capture',
+      'The NavRail collapses so Bragbolt and Bragbolt LIVE give the canvas maximum room',
       'The pinned CaptureBar keeps record, clip and stream controls reachable at all times',
       'The Windows uninstaller text is now fully readable with matched foreground and background colors'
     ]
@@ -185,10 +208,10 @@ export const releaseNotes: ReleaseNote[] = [
     date: 'December 2026',
     title: 'Auto-Updater Reliability & Manual Fallback',
     highlights: [
-      'HypeDrop Studio auto-updater errors are now shown with their exact reason instead of failing silently',
+      'Bragbolt auto-updater errors are now shown with their exact reason instead of failing silently',
       'Update downloads report live progress, and a finished download restarts straight into the new build',
-      'An inline "Download Installer" button lets you grab the latest HypeDrop Studio build directly if an in-app update ever fails',
-      'The update status is remembered across startup, so HypeDrop Studio and HypeDrop LIVE never miss an available update'
+      'An inline "Download Installer" button lets you grab the latest Bragbolt build directly if an in-app update ever fails',
+      'The update status is remembered across startup, so Bragbolt and Bragbolt LIVE never miss an available update'
     ]
   },
   {
@@ -196,9 +219,9 @@ export const releaseNotes: ReleaseNote[] = [
     date: 'December 2026',
     title: 'Clip Compression & Startup Updater Fixes',
     highlights: [
-      'Clip compression no longer fails with a GPU encoder error: it now forces yuv420p and even dimensions for HypeDrop Studio and HypeDrop LIVE clips',
+      'Clip compression no longer fails with a GPU encoder error: it now forces yuv420p and even dimensions for Bragbolt and Bragbolt LIVE clips',
       'Clip compression retries on the CPU encoder if GPU encoding fails, so exports always complete',
-      'HypeDrop Studio now checks for updates the moment it starts, before any window or capture code can fail',
+      'Bragbolt now checks for updates the moment it starts, before any window or capture code can fail',
       'A startup crash now triggers an update check and a direct download link instead of a silent failure'
     ]
   },
@@ -209,8 +232,8 @@ export const releaseNotes: ReleaseNote[] = [
     highlights: [
       'Recordings now stream straight to disk, fixing long captures that failed above ~134 MB',
       'GPU encoder now falls back across vendors to the CPU, each with valid presets',
-      'Instant replays keep only the newest seconds, and HypeDrop LIVE clips save the last 30 seconds',
-      'HypeDrop LIVE quit confirmation marks the stream as ended before closing'
+      'Instant replays keep only the newest seconds, and Bragbolt LIVE clips save the last 30 seconds',
+      'Bragbolt LIVE quit confirmation marks the stream as ended before closing'
     ]
   },
   {
@@ -250,7 +273,7 @@ export const releaseNotes: ReleaseNote[] = [
     title: 'Watch Together & Player Progress',
     highlights: [
       'Watch Together parties with synced direct video playback',
-      'XP, levels, HypePoints and milestone name cosmetics',
+      'XP, levels, Volts and milestone name cosmetics',
       'Private password-protected streams',
       'Instant Stream-to-Clips recording'
     ]
@@ -271,7 +294,7 @@ export const releaseNotes: ReleaseNote[] = [
     date: 'December 2026',
     title: 'Live, Ads & Daily Activity',
     highlights: [
-      'HypeDrop LIVE chat, follows and Creator Profiles',
+      'Bragbolt LIVE chat, follows and Creator Profiles',
       'Daily activity streak and ad-free Pro placements',
       'Streamer health, volume and fullscreen controls',
       'Stable installer and update handling'

@@ -87,9 +87,9 @@ export default function WatchPartyTheater(props: Props) {
             <h3 className="text-sm font-bold">Shared Video Queue</h3>
             <span className="flex items-center gap-2">
               {props.isHost && props.queue.length > 1 && (
-                <button onClick={props.onAdvance} className="rounded-full bg-raised px-2 py-1 text-2xs font-bold text-soft hover:text-chalk">Next</button>
+                <button onClick={props.onAdvance} className="rounded bg-raised px-2 py-1 text-2xs font-bold text-soft hover:text-chalk">Next</button>
               )}
-              {props.isHost && <button onClick={() => props.onAllowViewerLinks(!props.allowViewerLinks)} className={`rounded-full px-2 py-1 text-2xs font-bold ${props.allowViewerLinks ? 'bg-emerald-500/15 text-emerald-300' : 'bg-raised text-dim'}`}>Allow viewers: {props.allowViewerLinks ? 'ON' : 'OFF'}</button>}
+              {props.isHost && <button onClick={() => props.onAllowViewerLinks(!props.allowViewerLinks)} className={`rounded px-2 py-1 text-2xs font-bold ${props.allowViewerLinks ? 'bg-emerald-500/15 text-emerald-300' : 'bg-raised text-dim'}`}>Allow viewers: {props.allowViewerLinks ? 'ON' : 'OFF'}</button>}
             </span>
           </div>
           <div className="mt-3 max-h-40 space-y-2 overflow-y-auto">

@@ -20,7 +20,7 @@ test('video ranges support seeking, suffixes and invalid requests', () => {
 test('clip URLs preserve Windows paths and reserved characters', () => {
   const path = 'C:\\Clips\\100% win #1.mp4';
   const url = new URL(fileUrl(path));
-  assert.equal(url.protocol, 'hype-media:');
+  assert.equal(url.protocol, 'bragbolt-media:');
   assert.equal(url.hostname, 'library');
   assert.equal(url.searchParams.get('path'), path);
 });

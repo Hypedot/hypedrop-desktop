@@ -91,7 +91,7 @@ function Panel({
   fill?: boolean;
 }) {
   return (
-    <section className={`flex min-h-0 flex-col rounded-xl border border-line bg-[#0a0f1e]/80 ${fill && open ? 'flex-1' : ''}`}>
+    <section className={`flex min-h-0 flex-col rounded-xl border border-line bg-well ${fill && open ? 'flex-1' : ''}`}>
       <header className="flex shrink-0 items-center justify-between gap-2 px-3 py-2">
         <button onClick={onToggle} className="flex items-center gap-1.5 text-2xs font-bold uppercase tracking-widest text-soft hover:text-white">
           {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
@@ -501,7 +501,7 @@ export default function StudioControlRoom({ ctx, meters, audioTesting, audioErro
     const visibleLayers = scene.layers.filter(l => l.visible);
     // While live, the program feed is the compositor's canvas output: the
     // primary pane shows it fullscreen and the vertical pane shows the real
-    // 9:16 HypeReel composition rendered by the same compositor.
+    // 9:16 Sparks composition rendered by the same compositor.
     const showVerticalCanvas = live && vertical && !!liveCompositorRef?.current;
     const showRawVertical = live && vertical && !liveCompositorRef?.current;
     return (
@@ -552,7 +552,7 @@ export default function StudioControlRoom({ ctx, meters, audioTesting, audioErro
         )}
         {vertical && (
           <div className="pointer-events-none absolute inset-x-[7%] top-[5%] bottom-[7%] rounded-lg border border-dashed border-cyan-300/40">
-            <span className="absolute -top-2 left-2 bg-[#0a0f1e] px-1 text-[9px] font-bold uppercase tracking-widest text-cyan-300/80">HypeReel safe area</span>
+            <span className="absolute -top-2 left-2 bg-sheet px-1 text-[9px] font-bold uppercase tracking-widest text-cyan-300/80">Sparks safe area</span>
           </div>
         )}
         {/* Orientation honesty: the outgoing program is ALWAYS the landscape
@@ -632,16 +632,16 @@ export default function StudioControlRoom({ ctx, meters, audioTesting, audioErro
     : 'bg-red-400';
 
   return (
-    <div data-studio-workspace className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-line bg-[#080c17] shadow-[0_0_60px_-20px_rgba(34,211,238,0.35)]">
+    <div data-studio-workspace className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-line bg-sheet">
       <input ref={imageInputRef} type="file" accept="image/*" className="hidden" onChange={onImagePicked} />
       {/* ── Top Studio Header Bar ─────────────────────────────────────────── */}
-      <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-[#0b1120] px-3 py-1.5">
+      <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-panel px-3 py-1.5">
         <div className="flex items-center gap-2.5">
           <span className="flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-cyan-500/20 to-violet-500/20 px-2.5 py-1 text-2xs font-black uppercase tracking-widest text-cyan-300 ring-1 ring-cyan-400/40">
-            <Radio size={12} /> HypeDrop LIVE Studio
+            <Radio size={12} /> Bragbolt LIVE Studio
           </span>
           <span className="hidden rounded-md bg-well px-2 py-1 font-mono text-2xs font-bold text-soft sm:inline">
-            {streamQuality}p · {spec.width}×{spec.height}
+            {streamQuality} · {spec.width}×{spec.height}
           </span>
           <span className="hidden rounded-md bg-well px-2 py-1 font-mono text-2xs font-bold text-soft md:inline">
             {isBroadcasting ? `${healthStats.fps ?? '—'} fps` : ' standby'}
@@ -651,20 +651,20 @@ export default function StudioControlRoom({ ctx, meters, audioTesting, audioErro
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {isBroadcasting && (
             <>
-              <span className="flex items-center gap-1.5 rounded-full bg-red-500/15 px-2.5 py-1 text-2xs font-black text-red-300 ring-1 ring-red-400/50">
+              <span className="flex items-center gap-1.5 rounded bg-red-500/15 px-2.5 py-1 text-2xs font-black text-red-300 ring-1 ring-red-400/50">
                 <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-red-400" /> REC
               </span>
-              <span className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-2xs font-bold ring-1 ${broadcastHealth?.level === 'smooth' ? 'bg-emerald-500/10 text-emerald-300 ring-emerald-400/40' : broadcastHealth?.level === 'waiting' ? 'bg-cyan-500/10 text-cyan-300 ring-cyan-400/40' : 'bg-amber-500/10 text-amber-300 ring-amber-400/40'}`}>
+              <span className={`flex items-center gap-1.5 rounded px-2.5 py-1 text-2xs font-bold ring-1 ${broadcastHealth?.level === 'smooth' ? 'bg-emerald-500/10 text-emerald-300 ring-emerald-400/40' : broadcastHealth?.level === 'waiting' ? 'bg-cyan-500/10 text-cyan-300 ring-cyan-400/40' : 'bg-amber-500/10 text-amber-300 ring-amber-400/40'}`}>
                 <span className={`h-1.5 w-1.5 rounded-full ${healthLevelColor}`} />
                 {broadcastHealth?.label.replace('LIVE • ', '') ?? 'Connecting'}
               </span>
-              <span className="rounded-full bg-well px-2.5 py-1 text-2xs font-bold text-cyan-200">
+              <span className="rounded bg-well px-2.5 py-1 text-2xs font-bold text-cyan-200">
                 {broadcastHealth?.viewers ?? 0} {broadcastHealth?.viewers === 1 ? 'viewer' : 'viewers'}
               </span>
             </>
           )}
           {!isBroadcasting && (
-            <span className="rounded-full bg-well px-2.5 py-1 text-2xs font-bold text-soft">Offline</span>
+            <span className="rounded bg-well px-2.5 py-1 text-2xs font-bold text-soft">Offline</span>
           )}
           <button onClick={handleResetLayout} title="Reset Layout" className="btn-glass !px-3 !py-1.5 text-2xs font-bold">
             <RotateCcw size={13} className="inline -mt-0.5" /> Reset Layout
@@ -814,7 +814,7 @@ export default function StudioControlRoom({ ctx, meters, audioTesting, audioErro
 
         {/* CENTER: STREAM PREVIEW + AUDIO MIXER */}
         <div data-studio-column="preview" className="flex min-h-0 min-w-0 flex-col gap-2">
-          <section className="flex min-h-0 flex-1 flex-col rounded-xl border border-line bg-[#0a0f1e]/80 p-2">
+          <section className="flex min-h-0 flex-1 flex-col rounded-xl border border-line bg-well p-2">
             <div className="mb-2 flex shrink-0 flex-wrap items-center justify-between gap-1">
               <h2 className="text-2xs font-bold uppercase tracking-widest text-soft">Stream Preview</h2>
               <div className="flex rounded-lg bg-well p-0.5">
@@ -951,7 +951,7 @@ export default function StudioControlRoom({ ctx, meters, audioTesting, audioErro
               <HealthRow label="Viewers" value={String(broadcastHealth?.viewers ?? 0)} />
               <HealthRow label="Bitrate" value={broadcastHealth?.kbps ? `${(broadcastHealth.kbps / 1000).toFixed(1)} Mbps` : `up to ${(spec.maxBitrate / 1_000_000).toFixed(1)} Mbps target`} />
               <HealthRow label="Frame rate" value={isBroadcasting ? `${broadcastHealth?.fps ?? healthStats.fps ?? '—'} fps` : '—'} />
-              <HealthRow label="Quality" value={`${streamQuality}p (${spec.width}×${spec.height})`} />
+              <HealthRow label="Quality" value={`${streamQuality} (${spec.width}×${spec.height})`} />
               <HealthRow label="Dropped frames" value={broadcastHealth?.droppedFrames != null ? String(broadcastHealth.droppedFrames) : '—'} dim={broadcastHealth?.droppedFrames == null} />
             </div>
           </Panel>
@@ -983,7 +983,7 @@ function StudioSignalMeter({ label, value, muted, active, volume }: {
     <div className="mt-1">
       <div role="meter" aria-label={`${label} input level`} aria-valuemin={0} aria-valuemax={100}
         aria-valuenow={percent} aria-valuetext={muted ? 'Muted' : !active ? 'Not testing' : `${percent} percent`}
-        className="h-2 overflow-hidden rounded-full bg-[#26324c]">
+        className="h-2 overflow-hidden rounded-full bg-lift">
         <div className="h-full rounded-full transition-[width] duration-100"
           style={{ width: `${percent}%`, background: 'linear-gradient(90deg, #22c55e, #84cc16 65%, #eab308 82%, #ef4444)' }} />
       </div>

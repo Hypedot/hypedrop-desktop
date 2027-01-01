@@ -60,8 +60,8 @@ async function loadRecorder() {
   };
   window.window = window;
   vm.runInNewContext(code, window);
-  await window.hypedropBench.selectSource({ id: 'window:7:0', name: 'Benchmark reference scene' });
-  return { bench: window.hypedropBench, log, storage };
+  await window.bragboltBench.selectSource({ id: 'window:7:0', name: 'Benchmark reference scene' });
+  return { bench: window.bragboltBench, log, storage };
 }
 const plain = value => JSON.parse(JSON.stringify(value));
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));

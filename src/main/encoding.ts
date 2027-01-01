@@ -60,6 +60,7 @@ type EncodeJob = {
   quality?: EncodeQuality;
   beforeVideo?: string[];
   afterVideo?: string[];
+  /** Receives every encoder that is started, also the fallback ones. */
   onCommand?: (command: any) => void;
   isCancelled?: () => boolean;
 };
@@ -71,15 +72,18 @@ export async function encodeWithFallback(job: EncodeJob): Promise<string> {
   let lastError: Error = new Error('No video encoder is available.');
 
   for (const candidate of usable) {
+    if (job.isCancelled?.()) throw new Error('Saving was cancelled.');
     try {
       await new Promise<void>((resolve, reject) => {
         const command = ffmpeg(job.inputPath)
-          .outputOptions([
+          // Separate arguments, not one array: fluent-ffmpeg splits array items that contain exactly one space,
+          // which tore every two-word caption apart.
+          .outputOptions(
             ...(job.beforeVideo || []),
             '-c:v', candidate.name,
             ...candidate.args,
             ...(job.afterVideo || [])
-          ])
+          )
           .output(job.outputPath)
           .on('end', () => resolve())
           .on('error', (err: Error, _stdout: any, stderr: any) => {

@@ -1,3 +1,4 @@
+import { DB } from '../../../shared/serverNames';
 import { supabase } from './supabase';
 
 const db = supabase as any;
@@ -5,7 +6,7 @@ const db = supabase as any;
 export type ProfileProgress = {
   xp: number;
   level: number;
-  hypePoints: number;
+  volts: number;
   nameColor: string;
   nameGlow: boolean;
   nameFont: string;
@@ -32,7 +33,7 @@ export type ProfileProgress = {
 const emptyProfileProgress = (): ProfileProgress => ({
   xp: 0,
   level: 1,
-  hypePoints: 0,
+  volts: 0,
   nameColor: '#06B6D4',
   nameGlow: false,
   nameFont: 'Inter',
@@ -58,6 +59,12 @@ export const getProfileProgress = (): ProfileProgress => {
   } catch {
     return emptyProfileProgress();
   }
+};
+
+/** Forgets the account on this PC, so the next person never sees its level, badges or roles. */
+export const clearProfileProgress = (): ProfileProgress => {
+  localStorage.removeItem('hd_profile_progress');
+  return emptyProfileProgress();
 };
 
 export const saveProfileProgress = (progress: ProfileProgress) => {
@@ -153,10 +160,10 @@ async function fetchProgress(userId?: string): Promise<ProfileProgress | null> {
     // public.profiles has no is_pro column on this project: PRO is derived from
     // pro_expires_at only, so no tier may name is_pro (PostgREST -> HTTP 400).
     const attempts = [
-      'xp,level,hype_points,name_color,name_glow,name_font,pro_expires_at,active_badge,chat_flair,name_aura_enabled,name_aura_color,is_beta_tester,is_head_mod,is_developer,is_moderator,active_icon',
-      'xp,level,hype_points,name_color,name_glow,name_font,pro_expires_at,active_badge,chat_flair,name_aura_enabled,name_aura_color,is_beta_tester',
-      'xp,level,hype_points,name_color,name_glow,name_font,pro_expires_at,active_badge,chat_flair,name_aura_enabled,name_aura_color',
-      'xp,level,hype_points,pro_expires_at'
+      `xp,level,${DB.points},name_color,name_glow,name_font,pro_expires_at,active_badge,chat_flair,name_aura_enabled,name_aura_color,is_beta_tester,is_head_mod,is_developer,is_moderator,active_icon`,
+      `xp,level,${DB.points},name_color,name_glow,name_font,pro_expires_at,active_badge,chat_flair,name_aura_enabled,name_aura_color,is_beta_tester`,
+      `xp,level,${DB.points},name_color,name_glow,name_font,pro_expires_at,active_badge,chat_flair,name_aura_enabled,name_aura_color`,
+      `xp,level,${DB.points},pro_expires_at`
     ];
     let data: any = null;
     let lastError: any = null;
@@ -181,7 +188,7 @@ async function fetchProgress(userId?: string): Promise<ProfileProgress | null> {
     const progress: ProfileProgress = {
       xp,
       level,
-      hypePoints: Number(data.hype_points ?? fallback.hypePoints ?? 0),
+      volts: Number(data[DB.points] ?? fallback.volts ?? 0),
       nameColor: has('name_color') ? data.name_color || fallback.nameColor || '#06B6D4' : fallback.nameColor || '#06B6D4',
       nameGlow: has('name_glow') ? !!data.name_glow : fallback.nameGlow,
       nameFont: has('name_font') ? data.name_font || fallback.nameFont || 'Inter' : fallback.nameFont || 'Inter',
@@ -242,7 +249,7 @@ export async function awardProgress(userId: string | undefined, xpDelta: number)
     const { data, error } = await db.rpc('award_xp', { p_amount: xpDelta });
     const row = Array.isArray(data) ? data[0] : null;
     if (!error && row) {
-      const progress: ProfileProgress = { ...current, xp: row.xp, level: row.level, hypePoints: row.hype_points };
+      const progress: ProfileProgress = { ...current, xp: row.xp, level: row.level, volts: row[DB.points] };
       saveProfileProgress(progress);
       return { before: Number(row.level_before), progress, granted: Number(row.granted) };
     }
@@ -256,11 +263,11 @@ export async function awardProgress(userId: string | undefined, xpDelta: number)
     ...current,
     xp,
     level: nextLevel,
-    hypePoints: current.hypePoints + levelsGained * 100
+    volts: current.volts + levelsGained * 100
   };
   if (userId) {
     const { data, error } = await db.from('profiles')
-      .upsert({ id: userId, xp, hype_points: progress.hypePoints }, { onConflict: 'id' }).select('xp').maybeSingle();
+      .upsert({ id: userId, xp, [DB.points]: progress.volts }, { onConflict: 'id' }).select('xp').maybeSingle();
     // The server can accept the write and still keep the old XP.
     if (error || Number(data?.xp) !== xp) return null;
     await db.from('profiles').update({ level: nextLevel }).eq('id', userId);

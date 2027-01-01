@@ -1,3 +1,4 @@
+import { WEBSITE } from '../../shared/serverNames';
 import { Bug, ExternalLink } from "lucide-react";
 import React from "react";
 import AnimatedIcon, { ANIMATED_ICON_KEYS, UserAnimatedBadge, iconLabel } from "./components/AnimatedIcon";
@@ -17,6 +18,7 @@ import {
   isEffectivePro,
   loadProfileProgress,
   saveProfileColumns,
+  clearProfileProgress,
   saveProfileProgress,
   type ProfileProgress,
 } from "./lib/profileProgress";
@@ -85,7 +87,7 @@ export function createAccountActions(getContext: () => AccountBindings) {
   }
 
   async function handleSignOut() {
-    const { isBroadcasting, endBroadcast, setSession, setIsModerator, setIsPro, setShowWelcome } = getContext();
+    const { isBroadcasting, endBroadcast, setSession, setIsModerator, setIsPro, setProfileProgress, setShowWelcome } = getContext();
     // Never leave the mic and screen streaming behind the sign-in screen.
     if (isBroadcasting) await endBroadcast();
     try {
@@ -96,6 +98,7 @@ export function createAccountActions(getContext: () => AccountBindings) {
     setSession(null);
     setIsModerator(false);
     setIsPro(false);
+    setProfileProgress(clearProfileProgress());
     localStorage.removeItem('hd_guest');
     setShowWelcome(true);
   }
@@ -111,6 +114,11 @@ export function createAccountActions(getContext: () => AccountBindings) {
     const userId = session?.user?.id;
     if (!userId) return;
     const progress = await loadProfileProgress(userId);
+    // Signed out, or switched account, while this was loading.
+    if (getContext().latestRef.current?.session?.user?.id !== userId) {
+      if (!getContext().latestRef.current?.session) clearProfileProgress();
+      return;
+    }
     setProfileProgress(progress);
     setIsPro(isEffectivePro(progress));
   }
@@ -312,7 +320,7 @@ export function createAccountActions(getContext: () => AccountBindings) {
   function openSignIn() {
     const { setShowWelcome } = getContext();
     localStorage.removeItem('hd_guest');
-    localStorage.removeItem('hypedrop_seen_welcome');
+    localStorage.removeItem('bragbolt_seen_welcome');
     setShowWelcome(true);
   }
 
@@ -326,7 +334,7 @@ export function createAccountActions(getContext: () => AccountBindings) {
 
     const checkoutUrl = import.meta.env.VITE_PRO_CHECKOUT_URL as string | undefined;
     if (!checkoutUrl) {
-      setCheckoutBanner('HypeDrop Pro checkout is not configured yet.');
+      setCheckoutBanner('Bragbolt Pro checkout is not configured yet.');
       return;
     }
 
@@ -373,7 +381,7 @@ export function createAccountActions(getContext: () => AccountBindings) {
       case 'profile':
         return settingsCard(
           'Profile & Plan',
-          'Your HypeDrop account and subscription status.',
+          'Your Bragbolt account and subscription status.',
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex-1 min-w-[180px]">
               <p className="text-sm font-semibold text-white">
@@ -387,7 +395,7 @@ export function createAccountActions(getContext: () => AccountBindings) {
                 {proPassTimeLeft ? `PRO PASS · ${proPassTimeLeft}` : 'PRO'}
               </span>
             ) : (
-              <button onClick={() => setShowProModal(true)} className="px-3 py-1.5 rounded-full border border-amber-500/40 bg-amber-500/10 text-amber-300 text-xs font-bold hover:bg-amber-500/20">
+              <button onClick={() => setShowProModal(true)} className="px-3 py-1.5 rounded border border-amber-500/40 bg-amber-500/10 text-amber-300 text-xs font-bold hover:bg-amber-500/20">
                 Upgrade PRO
               </button>
             )}
@@ -444,7 +452,7 @@ export function createAccountActions(getContext: () => AccountBindings) {
                   onClick={() => setShowProModal(true)}
                   className="mt-2 flex w-full items-center justify-between rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2.5 text-xs font-bold text-amber-300 hover:bg-amber-500/20"
                 >
-                  <span>Animated icons are a HypeDrop PRO perk</span>
+                  <span>Animated icons are a Bragbolt PRO perk</span>
                   <span className="text-2xs">Upgrade PRO</span>
                 </button>
               )}
@@ -452,7 +460,7 @@ export function createAccountActions(getContext: () => AccountBindings) {
             <div className="w-full pt-3 border-t border-line grid grid-cols-2 gap-3">
               <div className="text-xs text-soft">
                 <span className="font-bold text-cyan-300">LVL {profileProgress.level}</span>
-                <p className="mt-1">{profileProgress.xp % 250} / 250 XP · {profileProgress.hypePoints} HypePoints</p>
+                <p className="mt-1">{profileProgress.xp % 250} / 250 XP · {profileProgress.volts} Volts</p>
                 <div className="mt-2 h-1.5 rounded-full bg-well overflow-hidden">
                   <div className="h-full bg-beam" style={{ width: `${((profileProgress.xp % 250) / 250) * 100}%` }} />
                 </div>
@@ -507,7 +515,7 @@ export function createAccountActions(getContext: () => AccountBindings) {
               <div>
                 <h2 className="display text-2xl">Bug Triage</h2>
                 <p className="mb-7 mt-1.5 text-sm text-soft">
-                  {canModerate ? 'Review reported bugs and award Hype Points for verified reports.' : 'Moderator only.'}
+                  {canModerate ? 'Review reported bugs and award Volts for verified reports.' : 'Moderator only.'}
                 </p>
               </div>
               <button
@@ -529,7 +537,7 @@ export function createAccountActions(getContext: () => AccountBindings) {
       case 'integrations':
         return settingsCard(
           'Discord & Web Hub',
-          'Configure Discord defaults and open the HypeDrop web hub.',
+          'Configure Discord defaults and open the Bragbolt web hub.',
           <div className="space-y-3">
             <div>
               <label className="block text-xs text-soft mb-1">Discord Handle</label>
@@ -556,7 +564,7 @@ export function createAccountActions(getContext: () => AccountBindings) {
               />
             </div>
             <a
-              href="https://hyped-rob-run-tracker.pages.dev/clips/"
+              href={`${WEBSITE}/clips/`}
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-2 text-xs text-cyan-400 hover:text-cyan-300"
@@ -882,7 +890,7 @@ export function createAccountActions(getContext: () => AccountBindings) {
       case 'updates':
         return settingsCard(
           'Updates & About',
-          'Check for the latest HypeDrop release.',
+          'Check for the latest Bragbolt release.',
           <div className="space-y-3">
             <p className="text-xs text-soft">Current Version: v{appVersion}</p>
             <div className="flex items-center gap-3">
@@ -913,7 +921,7 @@ export function createAccountActions(getContext: () => AccountBindings) {
               {updateState === 'downloaded' && <span className="text-xs text-emerald-400">Ready to install</span>}
             </div>
             <button onClick={() => window.electronAPI?.quitApp?.()} className="px-4 py-2 bg-signal hover:bg-signal/80 text-ink rounded-lg text-xs font-semibold">
-              Quit HypeDrop
+              Quit Bragbolt
             </button>
             <button onClick={() => setShowReleaseNotes(true)} className="ml-2 rounded-lg bg-raised px-4 py-2 text-xs font-semibold">
               Latest news &amp; technical updates
@@ -922,13 +930,13 @@ export function createAccountActions(getContext: () => AccountBindings) {
               <p className="mb-2 text-2xs font-bold text-red-400">Remove the app</p>
               <button
                 onClick={async () => {
-                  if (!confirm('Are you sure you want to uninstall HypeDrop? Your saved clips folder will not be deleted unless you choose to remove it in the uninstaller.')) return;
+                  if (!confirm('Are you sure you want to uninstall Bragbolt? Your saved clips folder will not be deleted unless you choose to remove it in the uninstaller.')) return;
                   const result = await window.electronAPI?.uninstallApp?.();
                   if (!result?.success) setErrorBanner(result?.message || 'Uninstaller not found.');
                 }}
                 className="px-4 py-2 border border-red-500/40 bg-red-900/20 hover:bg-red-900/40 text-red-300 rounded-lg text-xs font-semibold"
               >
-                Uninstall HypeDrop
+                Uninstall Bragbolt
               </button>
             </div>
           </div>

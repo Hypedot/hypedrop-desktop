@@ -1,10 +1,11 @@
+import { strike } from './pulse';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { submitQuests } from './board';
 import type { ProfileProgress } from './profileProgress';
 import { advance, loadCareer, reach, saveCareer, seedFromLibrary, type Career, type Metric, type Reward } from './progression';
 import { addXp, flushXp } from './xpQueue';
 
-export type Celebration = Reward | { type: 'level'; level: number; hypePoints: number };
+export type Celebration = Reward | { type: 'level'; level: number; volts: number };
 
 type Options = {
   userId: string | undefined;
@@ -41,7 +42,7 @@ export function useProgression({ userId, clips, streak, isRecording, isBroadcast
     if (!result || ownerRef.current !== owner) return;
     const { before, progress } = result;
     onProgressRef.current(progress);
-    if (progress.level > before) celebrate([{ type: 'level', level: progress.level, hypePoints: (progress.level - before) * 100 }]);
+    if (progress.level > before) celebrate([{ type: 'level', level: progress.level, volts: (progress.level - before) * 100 }]);
   }, [userId, owner, celebrate]);
 
   const keep = useCallback((career: Career, rewards: Reward[], timeXp = 0) => {
@@ -60,6 +61,7 @@ export function useProgression({ userId, clips, streak, isRecording, isBroadcast
   const current = useCallback(() => (store.current?.owner === owner ? store.current.career : loadCareer(owner)), [owner]);
 
   const track = useCallback((metric: Metric, amount = 1) => {
+    if (metric === 'clips') strike();
     const { career, rewards, timeXp } = advance(current(), metric, amount, !!userId);
     keep(career, rewards, timeXp);
   }, [current, keep, userId]);

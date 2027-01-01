@@ -1,4 +1,6 @@
 import { openCaptureFile } from "./lib/captureFile";
+import { removePublishedClip } from "./lib/communityClip";
+import { supabase } from "./lib/supabase";
 import type { AppBindings } from './useAppState';
 
 type ClipLibraryBindings = Pick<AppBindings,
@@ -84,11 +86,11 @@ export function createClipLibraryActions(getContext: () => ClipLibraryBindings) 
       },
       onFavorite: () => void toggleFavorite(clip.id),
       onTrim: () => setTrimmingClip(clip),
-      onHypeTrim: () => {
+      onBoltCut: () => {
         const maxSec = 60;
         const duration = Number(clip.durationSec) || 0;
         const endSec = duration > maxSec ? maxSec : duration;
-        setTrimmingClip({ ...clip, durationSec: endSec, maxSec, startSec: 0, hypeTrim: true });
+        setTrimmingClip({ ...clip, durationSec: endSec, maxSec, startSec: 0, boltCut: true });
       },
       onDelete: () => void deleteClip(clip.id),
       onCopyLink: () => {
@@ -107,7 +109,7 @@ export function createClipLibraryActions(getContext: () => ClipLibraryBindings) 
     return false;
   }
 
-  async function handlePublish(postToHypeReel = false) {
+  async function handlePublish(postToSparks = false) {
     const { compressedVideo, isPublishing, formData, setErrorBanner, setSuccessBanner, setIsPublishing, libraryData, session, setCompressedVideo, progression, awardXp, truncateError } = getContext();
     if (!compressedVideo || isPublishing) return;
     if (!requireAccount('Publishing clips')) return;
@@ -130,12 +132,13 @@ export function createClipLibraryActions(getContext: () => ClipLibraryBindings) 
         ...formData,
         title: formData.title.trim(),
         durationSec: compressedVideo.durationSec ?? libraryClip?.durationSec,
-        isHypereel: postToHypeReel,
-        aspectRatio: compressedVideo.source === 'hypereel' ? '9:16' : '16:9'
+        isSpark: postToSparks,
+        aspectRatio: compressedVideo.source === 'boltcut' ? '9:16' : '16:9'
       });
       setCompressedVideo((current: any) => current?.path === compressedVideo.path ? { ...current, publishedUrl: result.publicUrl } : current);
-      setSuccessBanner(result.discord === 'sent' ? "Published to HypeDrop & Discord!" : "Published to HypeDrop!");
+      setSuccessBanner(result.discord === 'sent' ? "Published to Bragbolt & Discord!" : "Published to Bragbolt!");
       if (result.discord === 'failed') setErrorBanner('The clip is online, but the Discord post failed. Check the webhook URL.');
+      if (result.discord === 'unknown') setErrorBanner('The clip is online, but Discord did not confirm the post. Look in the channel before you post it there yourself.');
       progression.track('publishes');
       refreshLibrary();
       // The clip is already online, so a problem with XP must not look like a failed upload.
@@ -147,13 +150,42 @@ export function createClipLibraryActions(getContext: () => ClipLibraryBindings) 
     }
   }
 
+  async function unpublishClip() {
+    const { compressedVideo, session, isPublishing, setIsPublishing, setCompressedVideo, setErrorBanner, setSuccessBanner, truncateError } = getContext();
+    const url = compressedVideo?.publishedUrl;
+    if (!url || isPublishing) return;
+    if (!requireAccount('Removing a published clip')) return;
+    if (!confirm('Remove this clip from Bragbolt? Links to it stop working. The clip on this PC stays in your library.')) return;
+    setErrorBanner(null);
+    setIsPublishing(true);
+    try {
+      const complete = await removePublishedClip(supabase, url, session.user.id);
+      if (compressedVideo.libraryId) await window.electronAPI.markUnpublished(compressedVideo.libraryId);
+      setCompressedVideo((current: any) => current?.path === compressedVideo.path ? { ...current, publishedUrl: null } : current);
+      if (complete) {
+        setSuccessBanner('Removed from Bragbolt.');
+        setTimeout(() => setSuccessBanner(null), 3000);
+      } else {
+        setErrorBanner('The clip is off Bragbolt, but its video could not be removed, so old links may still work. Please tell the Bragbolt team.');
+      }
+      refreshLibrary();
+    } catch (err: any) {
+      setErrorBanner(`The clip could not be removed: ${truncateError(err)}`);
+    } finally {
+      setIsPublishing(false);
+    }
+  }
+
   async function handleImport() {
-    const { setActiveView } = getContext();
-    const entry = await window.electronAPI.importClip();
-    if (entry) {
+    const { setActiveView, setErrorBanner, truncateError } = getContext();
+    try {
+      const entry = await window.electronAPI.importClip();
+      if (!entry) return;
       refreshLibrary();
       openInPublisher({ path: entry.filePath, libraryId: entry.id }, entry.title);
       setActiveView('capture');
+    } catch (err: any) {
+      setErrorBanner(`The video could not be imported: ${truncateError(err)}`);
     }
   }
 
@@ -199,5 +231,5 @@ export function createClipLibraryActions(getContext: () => ClipLibraryBindings) 
     }
   }
 
-  return { refreshLibrary, refreshDiskSpace, formatBytes, saveRecording, openInPublisher, clipActions, requireAccount, handlePublish, handleImport, resolveAutoClip, toggleFavorite, deleteClip };
+  return { refreshLibrary, refreshDiskSpace, formatBytes, saveRecording, openInPublisher, clipActions, requireAccount, handlePublish, handleImport, resolveAutoClip, toggleFavorite, deleteClip, unpublishClip };
 }

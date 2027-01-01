@@ -19,7 +19,7 @@ export default function WatchTogetherStudio({ ctx, watchLink }: { ctx: any; watc
     <div className="space-y-4">
       <div className="glass flex flex-wrap items-center gap-3 p-4">
         <div className="min-w-0 flex-1">
-          <p className="text-2xs font-bold uppercase tracking-wide text-party">Watch Together Host Studio</p>
+          <p className="text-2xs font-bold uppercase tracking-wide text-violet-300">Watch Together Host Studio</p>
           <input
             value={liveTitle}
             maxLength={100}

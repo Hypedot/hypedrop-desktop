@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Flame, Heart, Play, Scissors, Volume2, VolumeX, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import { toggleHype } from '../lib/board';
+import { toggleZap, withZaps } from '../lib/board';
+import { DB } from '../../../shared/serverNames';
 import { UserAnimatedBadge } from './AnimatedIcon';
 
 const ROLE_BADGES = [
@@ -26,18 +27,19 @@ function clipUrl(clip: any) {
 }
 
 function initials(value: string) {
-  return value.split(/\s+/).map(part => part[0]).join('').slice(0, 2).toUpperCase() || 'HD';
+  return value.split(/\s+/).map(part => part[0]).join('').slice(0, 2).toUpperCase() || 'BB';
 }
 
-export default function HypeReelFeed({ session, onCreate, onClose }: { session: any; onCreate: () => void; onClose: () => void }) {
+export default function SparksFeed({ session, onCreate, onClose }: { session: any; onCreate: () => void; onClose: () => void }) {
   const [clips, setClips] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const [muted, setMuted] = useState(true);
   const [progress, setProgress] = useState(0);
   const [playing, setPlaying] = useState(false);
-  const [hypeBusy, setHypeBusy] = useState<string | null>(null);
+  const [zapBusy, setZapBusy] = useState<string | null>(null);
   const feedRef = useRef<HTMLDivElement | null>(null);
   const videoRefs = useRef<Map<string, HTMLVideoElement>>(new Map());
 
@@ -46,18 +48,19 @@ export default function HypeReelFeed({ session, onCreate, onClose }: { session: 
     async function load() {
       try {
         setLoading(true);
-        const { data, error: queryError } = await (supabase as any).rpc('get_hypereel_feed');
+        setError(null);
+        const { data, error: queryError } = await (supabase as any).rpc(DB.sparksFeed);
         let rows: any[] = [];
         if (queryError && (queryError.code === 'PGRST202' || queryError.code === '42883')) {
           const { data: direct, error: directError } = await supabase
             .from('clips')
             .select('id,title,video_url,aspect_ratio,duration_sec,created_at,user_id,creator_handle,discord_handle')
-            .eq('is_hypereel', true)
+            .eq(DB.isSpark, true)
             .not('video_url', 'is', null)
             .order('created_at', { ascending: false })
             .limit(50);
           if (directError) throw directError;
-          rows = (direct || []).map((clip: any) => ({ ...clip, clip_id: String(clip.id), hypes: 0, hyped_by_me: false }));
+          rows = (direct || []).map((clip: any) => ({ ...clip, clip_id: String(clip.id) }));
         } else if (queryError) {
           throw queryError;
         } else {
@@ -73,18 +76,21 @@ export default function HypeReelFeed({ session, onCreate, onClose }: { session: 
           is_pro: !!profile.pro_expires_at && new Date(profile.pro_expires_at).getTime() > Date.now()
         }]));
         if (!cancelled) {
-          setClips(rows.map((clip: any) => ({ ...clip, id: clip.clip_id, profiles: profileById.get(clip.user_id) || {} })));
+          setClips(rows.map((clip: any) => ({ ...withZaps(clip), id: clip.clip_id, profiles: profileById.get(clip.user_id) || {} })));
           setActiveIndex(0);
         }
       } catch (err: any) {
-        if (!cancelled) setError(err?.message || 'Could not load HypeReel clips.');
+        if (!cancelled) {
+          console.warn('[Sparks] Could not load:', err?.message || err);
+          setError(/fetch|network/i.test(String(err?.message)) ? 'Sparks could not be reached. Check your connection.' : err?.message || 'Could not load Sparks.');
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
     }
     void load();
     return () => { cancelled = true; };
-  }, [session?.user?.id]);
+  }, [session?.user?.id, attempt]);
 
   const activeClip = clips[activeIndex];
   const activeUrl = activeClip ? clipUrl(activeClip) : '';
@@ -162,63 +168,68 @@ export default function HypeReelFeed({ session, onCreate, onClose }: { session: 
     });
   }, [muted, activeUrl]);
 
-  const handleHype = async () => {
+  const handleZap = async () => {
     if (!activeClip || !session?.user) return;
-    setHypeBusy(String(activeClip.id));
+    setZapBusy(String(activeClip.id));
     try {
-      const hyped = await toggleHype(String(activeClip.id));
-      const currentHypes = Number(activeClip.hypes ?? 0) || 0;
+      const zapped = await toggleZap(String(activeClip.id));
+      const currentZaps = Number(activeClip.zaps ?? 0) || 0;
       setClips(current => current.map(clip => clip.id === activeClip.id
-        ? { ...clip, hyped_by_me: hyped, hypes: Math.max(0, currentHypes + (hyped ? 1 : -1)) }
+        ? { ...clip, zapped, zaps: Math.max(0, currentZaps + (zapped ? 1 : -1)) }
         : clip));
     } catch (err) {
-      console.warn('[HypeReel] Hype failed:', err);
+      console.warn('[Sparks] Zap failed:', err);
     } finally {
-      setHypeBusy(null);
+      setZapBusy(null);
     }
   };
 
   const duration = useMemo(() => clipDuration(activeClip), [activeClip]);
 
   return (
-    <div className="fixed inset-0 z-[100] flex flex-col bg-black pt-8">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,rgba(92,120,240,.22),transparent_48%),linear-gradient(180deg,rgba(7,8,13,.9),rgba(7,8,13,.35)_35%,rgba(7,8,13,.92))]" />
+    <div className="fixed inset-0 z-[100] flex flex-col bg-ink pt-8">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,rgba(92,120,240,.22),transparent_48%),linear-gradient(180deg,rgba(5,10,40,.9),rgba(5,10,40,.35)_35%,rgba(5,10,40,.92))]" />
       <header className="relative z-20 flex items-center justify-between px-5 py-4">
         <div className="flex items-center gap-3">
           <div className="grid h-10 w-10 place-items-center rounded-2xl bg-iris text-white shadow-[0_0_30px_rgba(92,120,240,.45)]"><Play size={18} fill="currentColor" /></div>
           <div>
-            <p className="display text-lg leading-none">HypeReel</p>
+            <p className="display text-lg leading-none">Sparks</p>
             <p className="mt-1 text-2xs text-soft">Short highlights, up to 60 seconds</p>
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <button onClick={onCreate} className="flex items-center gap-2 rounded-xl bg-ice px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-white"><Scissors size={15} /> Create with HypeTrim</button>
-          <button onClick={onClose} aria-label="Close HypeReel" className="rounded-xl bg-white/10 p-2.5 text-white transition-colors hover:bg-white/20"><X size={18} /></button>
+          <button onClick={onCreate} className="flex items-center gap-2 rounded-xl bg-ice px-4 py-2 text-xs font-bold text-ink transition-colors hover:bg-white"><Scissors size={15} /> Create with BoltCut</button>
+          <button onClick={onClose} aria-label="Close Sparks" className="rounded-xl bg-white/10 p-2.5 text-white transition-colors hover:bg-white/20"><X size={18} /></button>
         </div>
       </header>
 
       <div ref={feedRef} className="relative z-10 flex-1 snap-y snap-mandatory overflow-y-auto overscroll-contain">
         {loading ? (
-          <div className="grid h-full place-items-center text-sm text-soft">Loading HypeReel highlights…</div>
+          <div className="grid h-full place-items-center text-sm text-soft">Loading Sparks…</div>
         ) : error ? (
-          <div className="grid h-full place-items-center px-6 text-center text-sm text-red-200">{error}</div>
+          <div className="grid h-full place-items-center px-6 text-center">
+            <div>
+              <p role="alert" className="text-sm text-chalk">{error}</p>
+              <button onClick={() => setAttempt(value => value + 1)} className="btn-ice mt-5">Try again</button>
+            </div>
+          </div>
         ) : clips.length === 0 ? (
           <div className="grid h-full place-items-center px-6 text-center">
             <div>
               <div className="mx-auto mb-4 grid h-16 w-16 place-items-center rounded-3xl bg-iris/20 text-iris"><Play size={28} /></div>
-              <p className="display text-2xl">No HypeReel clips yet</p>
-              <p className="mt-2 text-sm text-soft">Publish a clip up to 60 seconds and choose HypeReel.</p>
-              <button onClick={onCreate} className="btn-ice mt-5">Create with HypeTrim</button>
+              <p className="display text-2xl">No Sparks yet</p>
+              <p className="mt-2 text-sm text-soft">Publish a clip up to 60 seconds and choose Sparks.</p>
+              <button onClick={onCreate} className="btn-ice mt-5">Create with BoltCut</button>
             </div>
           </div>
         ) : clips.map((clip, index) => {
           const url = clipUrl(clip);
           const isActive = index === activeIndex;
           const profile = clip.profiles || {};
-          const username = clip.creator_handle || clip.discord_handle || profile.username || 'HypeDrop Creator';
+          const username = clip.creator_handle || clip.discord_handle || profile.username || 'Bragbolt Creator';
           const roles = ROLE_BADGES.filter(role => profile[role.key])
             .filter(role => role.key !== 'is_moderator' || (!profile.is_head_mod && !profile.is_developer));
-          const hypes = Number(clip.hypes ?? clip.clip_hypes?.[0]?.count ?? 0) || 0;
+          const zaps = Number(clip.zaps) || 0;
           const isVertical = clip.aspect_ratio !== '16:9';
           return (
             <section key={clip.id} data-index={index} className="relative flex h-full snap-start snap-always items-center justify-center overflow-hidden">
@@ -252,21 +263,21 @@ export default function HypeReelFeed({ session, onCreate, onClose }: { session: 
                             <p className="truncate text-sm font-bold text-white">{username}</p>
                             {roles.map(role => <span key={role.key} className={`rounded border px-1.5 py-px text-[9px] font-extrabold ${role.className}`}>{role.label}</span>)}
                           </div>
-                          <p className="mt-1 truncate text-xs text-white/65">{clip.title || 'Untitled HypeReel'}</p>
+                          <p className="mt-1 truncate text-xs text-white/65">{clip.title || 'Untitled Spark'}</p>
                         </div>
                       </div>
                     </div>
                     <div className="flex shrink-0 flex-col items-center gap-3">
-                      <button onClick={handleHype} disabled={hypeBusy === String(clip.id)} className={`grid h-12 w-12 place-items-center rounded-full border transition-all ${clip.hyped_by_me ? 'border-rose-300 bg-rose-500/80 text-white' : 'border-white/20 bg-black/35 text-white hover:bg-black/55'}`} aria-label="Hype clip">
-                        <Heart size={21} fill={clip.hyped_by_me ? 'currentColor' : 'none'} />
+                      <button onClick={handleZap} disabled={!session?.user || zapBusy === String(clip.id)} title={session?.user ? undefined : 'Sign in to zap clips'} className={`grid h-12 w-12 place-items-center rounded-full border transition-all ${clip.zapped ? 'border-rose-300 bg-rose-500/80 text-white' : 'border-white/20 bg-black/35 text-white hover:bg-black/55'}`} aria-label="Zap clip">
+                        <Heart size={21} fill={clip.zapped ? 'currentColor' : 'none'} />
                       </button>
-                      <span className="rounded-full bg-black/45 px-2.5 py-1 text-[10px] font-bold text-white/80">{hypes} hype{hypes === 1 ? '' : 's'}</span>
+                      <span className="rounded bg-black/45 px-2.5 py-1 text-[10px] font-bold text-white/80">{zaps} zap{zaps === 1 ? '' : 's'}</span>
                     </div>
                   </div>
                   <div className="pointer-events-auto mt-4 flex items-center gap-3">
                     <button onClick={() => setMuted(value => !value)} className="rounded-full bg-black/45 p-2.5 text-white transition-colors hover:bg-black/65" aria-label={muted ? 'Unmute' : 'Mute'}>{muted ? <VolumeX size={16} /> : <Volume2 size={16} />}</button>
                     <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/20"><div className="h-full rounded-full bg-ice transition-[width]" style={{ width: `${Math.min(100, progress * 100)}%` }} /></div>
-                    <span className="rounded-full bg-black/45 px-2.5 py-1 text-[10px] font-bold text-white/80">≤ {Math.ceil(duration)}s</span>
+                    <span className="rounded bg-black/45 px-2.5 py-1 text-[10px] font-bold text-white/80">≤ {Math.ceil(duration)}s</span>
                   </div>
                 </div>
               )}
@@ -289,8 +300,8 @@ export default function HypeReelFeed({ session, onCreate, onClose }: { session: 
       )}
 
       {playing && activeClip && (
-        <button onClick={() => { const video = videoRefs.current.get(String(activeClip.id)); if (video) { if (video.paused) void video.play(); else video.pause(); } }} className="absolute left-5 top-24 z-30 hidden items-center gap-2 rounded-full bg-black/40 px-3 py-2 text-xs font-semibold text-white/75 backdrop-blur transition-colors hover:text-white lg:flex" aria-label="Play or pause">
-          <Flame size={14} className="text-ice" /> HypeDrop LIVE
+        <button onClick={() => { const video = videoRefs.current.get(String(activeClip.id)); if (video) { if (video.paused) void video.play(); else video.pause(); } }} className="absolute left-5 top-24 z-30 hidden items-center gap-2 rounded bg-black/40 px-3 py-2 text-xs font-semibold text-white/75 backdrop-blur transition-colors hover:text-white lg:flex" aria-label="Play or pause">
+          <Flame size={14} className="text-ice" /> Bragbolt LIVE
         </button>
       )}
     </div>

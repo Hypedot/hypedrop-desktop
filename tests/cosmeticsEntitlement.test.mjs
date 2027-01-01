@@ -116,7 +116,7 @@ async function rpcCosmetics(db, userId, patch) {
 async function seedRewards(db) {
   await db.exec(`
     INSERT INTO public.rewards_catalog (id, title, category, hp_cost, metadata) VALUES
-      ('aaaaaaaa-0000-0000-0000-000000000001', 'HypeDrop VIP', 'chat_perk', 0,
+      ('aaaaaaaa-0000-0000-0000-000000000001', 'Bragbolt VIP', 'chat_perk', 0,
        '{"permanent":true,"effect":"name_glow","effect_value":"vip"}'),
       ('aaaaaaaa-0000-0000-0000-000000000002', 'Founding Bug Hunter', 'badge', 0,
        '{"permanent":true,"effect":"badge","effect_value":"founding_bug_hunter"}');
@@ -318,7 +318,7 @@ test('level gates: name font L7, aura color L3, stored cosmetics preserved', asy
 test('PRO pass redemption extends pro_expires_at and never writes is_pro', async () => {
   const db = await freshDb({ withIsPro: true });
   await db.exec(`INSERT INTO public.rewards_catalog (id, title, category, hp_cost, metadata) VALUES
-    ('bbbbbbbb-0000-0000-0000-000000000001', '7-Day HypeDrop PRO Pass', 'pro_pass', 0,
+    ('bbbbbbbb-0000-0000-0000-000000000001', '7-Day Bragbolt PRO Pass', 'pro_pass', 0,
      '{"permanent":false,"days":7,"effect":"pro_pass","effect_value":"7"}')`);
   await asAdmin(db, () => db.query('INSERT INTO public.profiles (id, xp, hype_points) VALUES ($1, 0, 100)', [USER_A]));
 
@@ -359,7 +359,7 @@ test('permanent reward cannot be charged twice (sequential replay of the locked 
   assert.match(second.message, /already own/i);
 });
 
-test('permanent reward deducts HypePoints exactly once', async () => {
+test('permanent reward deducts Volts exactly once', async () => {
   const db = await freshDb();
   await db.exec(`INSERT INTO public.rewards_catalog (id, title, category, hp_cost, metadata) VALUES
     ('cccccccc-0000-0000-0000-000000000001', 'Founding Bug Hunter', 'badge', 40,
@@ -380,7 +380,7 @@ test('permanent reward deducts HypePoints exactly once', async () => {
 test('time-limited PRO pass stays repeatable after the row lock', async () => {
   const db = await freshDb();
   await db.exec(`INSERT INTO public.rewards_catalog (id, title, category, hp_cost, metadata) VALUES
-    ('dddddddd-0000-0000-0000-000000000001', '7-Day HypeDrop PRO Pass', 'pro_pass', 10,
+    ('dddddddd-0000-0000-0000-000000000001', '7-Day Bragbolt PRO Pass', 'pro_pass', 10,
      '{"permanent":false,"days":7,"effect":"pro_pass","effect_value":"7"}')`);
   await asAdmin(db, () => db.query('INSERT INTO public.profiles (id, xp, hype_points) VALUES ($1, 0, 100)', [USER_A]));
 

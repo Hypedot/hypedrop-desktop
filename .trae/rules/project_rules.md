@@ -1,13 +1,13 @@
-# Project Rules — Hypedot / hypedrop-desktop
+# Project Rules — Bragbolt
 
 Read `AGENTS.md` and `docs/agent-workflow.md` first. If this file says something different, they win.
 
 ## Project Stack
 - Electron + Vite + React + TypeScript desktop application.
-- Product: Hypedot / hypedrop-desktop.
+- Product: Bragbolt.
 
 ## Strict Branding
-- Keep all product names, titles, modals, release notes, and UI copy strictly branded as **HypeDrop Studio** and **HypeDrop LIVE**.
+- Keep all product names, titles, modals, release notes, and UI copy strictly branded as **Bragbolt** and **Bragbolt LIVE**.
 - Never introduce third-party or legacy names.
 
 ## Architecture Map

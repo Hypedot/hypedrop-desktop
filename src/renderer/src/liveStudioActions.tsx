@@ -1,6 +1,6 @@
 import LiveChat from './components/LiveChat';
 import { captureDesktop } from "./lib/desktopCapture";
-import { createLiveMixer, requestMicrophone } from "./lib/liveAudio";
+import { createLiveMixer, hasAudibleLiveAudioPath, requestMicrophone, waitForAudibleTrack } from "./lib/liveAudio";
 import { createLivePassthrough } from "./lib/livePassthrough";
 import { releaseBroadcastWebcams, StudioCompositor, syncBroadcastWebcams } from "./lib/studioCompositor";
 import { getActiveScene, getStudioLayoutSnapshot, verticalComposition } from "./lib/studioScenes";
@@ -363,12 +363,19 @@ export function createLiveStudioActions(getContext: () => LiveStudioBindings) {
   } = getContext();
     if (!session || isGuest) {
       setShowProModal(false);
-      requireAccount('Going live on HypeDrop LIVE');
+      requireAccount('Going live on Bragbolt LIVE');
       return;
     }
     if (isBroadcasting || isStartingStream) return;
     if (livePrivacy === 'private' && !livePassword.trim()) {
       setErrorBanner('Enter a password for the private stream.');
+      return;
+    }
+    const settingsHaveAudiblePath = hasAudibleLiveAudioPath(audioSettings);
+    const silentAudioConfirmed = !settingsHaveAudiblePath
+      && confirm('Desktop and Mic audio are both off or at 0%, so viewers will hear silence. Go live silently?');
+    if (!settingsHaveAudiblePath && !silentAudioConfirmed) {
+      setErrorBanner('Raise the Desktop or Mic volume, or enable an audio source, before going live.');
       return;
     }
     setIsStartingStream(true);
@@ -404,7 +411,21 @@ export function createLiveStudioActions(getContext: () => LiveStudioBindings) {
       const mic = await requestMicrophone(audioSettings);
       const mixer = createLiveMixer(stream, mic, audioSettings);
       liveMixerRef.current = mixer;
-      // HypeDrop LIVE Studio compositor: the outgoing program is the canvas
+      const [desktopAudioAvailable, microphoneAvailable] = await Promise.all([
+        systemAudioEnabled ? waitForAudibleTrack(stream.getAudioTracks()) : Promise.resolve(false),
+        mic ? waitForAudibleTrack(mic.getAudioTracks()) : Promise.resolve(false)
+      ]);
+      const actualAudioPath = hasAudibleLiveAudioPath(audioSettings, {
+        desktopAudioAvailable,
+        microphoneAvailable
+      });
+      if (settingsHaveAudiblePath && !actualAudioPath && !confirm(
+        'No live Desktop or Mic audio source is available, so viewers will hear silence. Go live silently?'
+      )) {
+        throw new Error('No live audio source is available. Check the Desktop and Mic audio settings, then try again.');
+      }
+      if (actualAudioPath) await mixer.ready();
+      // Bragbolt LIVE Studio compositor: the outgoing program is the canvas
       // render of the active scene (screen + webcam + image + text layers), so
       // WebRTC viewers, the recorder and the clip buffer all see the same
       // composited picture the creator sees in the preview.
@@ -814,7 +835,7 @@ export function createLiveStudioActions(getContext: () => LiveStudioBindings) {
         setWatchingStream((current: any) => current && current.watch_url !== payload.videoUrl
           ? { ...current, watch_url: payload.videoUrl }
           : current);
-        window.dispatchEvent(new CustomEvent('hypedrop-watch-playback', { detail: payload }));
+        window.dispatchEvent(new CustomEvent('bragbolt-watch-playback', { detail: payload }));
       })
       .on('broadcast', { event: 'watch-queue' }, ({ payload }: any) => {
         if (!Array.isArray(payload?.queue)) return;

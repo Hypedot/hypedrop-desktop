@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>HypeDrop Live</title>
+  <title>Bragbolt Live</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
@@ -50,7 +50,7 @@
   <header class="sticky top-0 z-50 border-b border-white/10 bg-obsidian/90 backdrop-blur-xl">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
       <a href="../" class="font-outfit font-bold tracking-wide text-sm sm:text-base">
-        <span class="text-cyan">HYPED // </span><span>HypeDrop Live</span>
+        <span class="text-cyan">BRAGBOLT // </span><span>Live</span>
       </a>
       <nav class="hidden sm:flex items-center gap-5 text-xs text-gray-400">
         <a href="../clips/" class="hover:text-cyan transition">Clip Hub</a>
@@ -60,7 +60,7 @@
         <div id="account" class="flex items-center gap-2"></div>
         <a href="https://github.com/Hypedot/hypedrop-desktop/releases/latest" target="_blank" rel="noreferrer"
            class="px-3 sm:px-4 py-2 rounded-lg bg-gradient-to-r from-cyan to-gold text-obsidian font-outfit font-bold text-xs shadow-[0_0_18px_rgba(6,182,212,.25)]">
-          Download HypeDrop Desktop
+          Download Bragbolt
         </a>
       </div>
     </div>
@@ -70,18 +70,18 @@
     <div id="status" class="hidden mb-5 p-3 rounded-lg border border-crimson/40 bg-crimson/10 text-crimson text-sm"></div>
     <section id="directory" class="hidden">
       <div class="mb-7">
-        <p class="font-mono text-[10px] tracking-[0.24em] text-cyan uppercase">HypeDrop Live Directory</p>
-        <h1 class="font-outfit text-3xl sm:text-4xl font-bold mt-2">Live Now on HypeDrop</h1>
-        <p class="text-sm text-gray-400 mt-2">Watch active desktop streams from the HypeDrop community.</p>
+        <p class="font-mono text-[10px] tracking-[0.24em] text-cyan uppercase">Bragbolt Live Directory</p>
+        <h1 class="font-outfit text-3xl sm:text-4xl font-bold mt-2">Live Now on Bragbolt</h1>
+        <p class="text-sm text-gray-400 mt-2">Watch active desktop streams from the Bragbolt community.</p>
       </div>
       <div id="directoryGrid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
       <div id="directoryEmpty" class="hidden p-10 rounded-2xl border border-white/10 bg-panel text-center">
         <div class="w-14 h-14 mx-auto rounded-full bg-crimson/10 flex items-center justify-center text-crimson text-2xl">●</div>
         <h2 class="font-outfit text-xl font-semibold mt-4">No streams are live yet</h2>
-        <p class="text-sm text-gray-400 mt-2">Be the first creator to go live from HypeDrop Desktop.</p>
+        <p class="text-sm text-gray-400 mt-2">Be the first creator to go live from Bragbolt.</p>
         <a href="https://github.com/Hypedot/hypedrop-desktop/releases/latest" target="_blank" rel="noreferrer"
            class="inline-block mt-5 px-5 py-2.5 rounded-lg bg-gradient-to-r from-cyan to-gold text-obsidian font-bold text-sm">
-          Download HypeDrop Desktop
+          Download Bragbolt
         </a>
       </div>
     </section>
@@ -151,7 +151,7 @@
         <button id="browseButton" class="px-5 py-2.5 rounded-lg bg-cyan text-obsidian font-bold text-sm">Browse Active Streams</button>
         <a href="https://github.com/Hypedot/hypedrop-desktop/releases/latest" target="_blank" rel="noreferrer"
            class="px-5 py-2.5 rounded-lg border border-gold/40 bg-gold/10 text-gold font-bold text-sm">
-          Download HypeDrop Desktop
+          Download Bragbolt
         </a>
       </div>
     </section>
@@ -160,7 +160,7 @@
   <div id="authModal" class="hidden fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4">
     <div class="w-full max-w-sm rounded-2xl border border-white/10 bg-panel p-6 shadow-2xl">
       <div class="flex items-center justify-between">
-        <h2 id="authTitle" class="font-outfit text-lg font-semibold">Sign in to HypeDrop Live</h2>
+        <h2 id="authTitle" class="font-outfit text-lg font-semibold">Sign in to Bragbolt Live</h2>
         <button id="authClose" class="text-gray-400 hover:text-white text-xl leading-none" aria-label="Close">&times;</button>
       </div>
       <div id="authSection" class="mt-4 space-y-3">
@@ -718,7 +718,7 @@
       authMessage.classList.add('hidden');
       nameMessage.classList.add('hidden');
       const isName = mode === 'username';
-      authTitle.textContent = isName ? 'Choose a username' : 'Sign in to HypeDrop Live';
+      authTitle.textContent = isName ? 'Choose a username' : 'Sign in to Bragbolt Live';
       authSection.classList.toggle('hidden', isName);
       nameSection.classList.toggle('hidden', !isName);
       document.getElementById('newUsername').value = usernameOf();
@@ -872,7 +872,7 @@
         .on('broadcast', { event: 'watch-playback' }, ({ payload }) => {
           if (!payload?.videoUrl || !activeStream) return;
           activeStream = { ...activeStream, watch_url: payload.videoUrl };
-          window.dispatchEvent(new CustomEvent('hypedrop-watch-playback', { detail: payload }));
+          window.dispatchEvent(new CustomEvent('bragbolt-watch-playback', { detail: payload }));
         })
         .on('broadcast', { event: 'watch-queue' }, ({ payload }) => {
           if (!Array.isArray(payload?.queue) || !activeStream) return;

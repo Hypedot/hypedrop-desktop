@@ -29,8 +29,8 @@ export default function CaptureFrame({ stream, poster, filled, marks, recording,
   return (
     <div className={`relative isolate ${className}`}>
       {!small && <GameLight stream={stream} image={poster || null} />}
-      <TickEdge marks={marks} filled={filled} stroke={small ? 2 : 4} radius={small ? 11 : 30} tone={recording ? 'signal' : 'beam'} />
-      <div className={`absolute overflow-hidden bg-deep ${small ? 'inset-[5px] rounded-[7px]' : 'inset-[13px] rounded-[19px]'}`}>
+      <TickEdge marks={marks} filled={filled} stroke={small ? 2 : 4} cut={small ? 10 : 30} tone={recording ? 'signal' : 'beam'} />
+      <div className={`absolute overflow-hidden bg-deep ${small ? 'inset-[5px]' : 'inset-[13px]'} cut`} style={{ '--cut': small ? '7px' : '25px' } as React.CSSProperties}>
         {poster && <img src={poster} alt="" className={`absolute inset-0 h-full w-full object-cover ${picture ? '' : 'opacity-40'}`} />}
         {picture && <video ref={videoRef} autoPlay muted playsInline className="absolute inset-0 h-full w-full object-cover" />}
         {children}

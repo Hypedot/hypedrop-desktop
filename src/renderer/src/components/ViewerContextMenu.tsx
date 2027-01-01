@@ -1,3 +1,4 @@
+import { WEBSITE } from '../../../shared/serverNames';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Activity, Check, Link, Maximize, Minimize, User } from 'lucide-react';
 
@@ -123,7 +124,7 @@ export default function ViewerContextMenu({ username, videoRef, peerRef, onViewP
 
   async function copyWatchLink() {
     try {
-      await navigator.clipboard.writeText(`https://hyped-rob-run-tracker.pages.dev/live/?user=${encodeURIComponent(username)}`);
+      await navigator.clipboard.writeText(`${WEBSITE}/live/?user=${encodeURIComponent(username)}`);
       setNotice('Watch link copied!');
     } catch {
       setNotice('Could not copy the link.');
@@ -148,7 +149,7 @@ export default function ViewerContextMenu({ username, videoRef, peerRef, onViewP
       <span ref={anchorRef} hidden />
       {showStats && <StreamStats videoRef={videoRef} peerRef={peerRef} />}
       {notice && (
-        <div role="status" className="absolute bottom-16 left-1/2 -translate-x-1/2 whitespace-nowrap px-3 py-1.5 rounded-full bg-black/80 text-xs font-bold text-emerald-300">
+        <div role="status" className="absolute bottom-16 left-1/2 -translate-x-1/2 whitespace-nowrap px-3 py-1.5 rounded bg-black/80 text-xs font-bold text-emerald-300">
           {notice}
         </div>
       )}
