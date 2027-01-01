@@ -170,8 +170,9 @@ ManifestDPIAware true
     ${if} $hasPerMachineInstallation == "1"
       ; Needs administrator rights, and Windows asks for those in a window of its own.
       SetSilent silent
-      ; Windows starts a second copy with those rights. Only the first one talks to the app.
-      ${ifNot} ${UAC_IsInnerInstance}
+      ; The outer, unelevated installer must not close the app before the user accepts UAC.
+      ; Only the elevated inner instance exists after consent and may claim the handover.
+      ${if} ${UAC_IsInnerInstance}
         Call claimHandover
       ${endIf}
     ${else}
