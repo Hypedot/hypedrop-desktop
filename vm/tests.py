@@ -116,10 +116,11 @@ New-NetFirewallRule -DisplayName dbg -Direction Inbound -Protocol TCP -LocalPort
  localStorage.setItem('hd_countdown','false'); localStorage.setItem('discordHandle','vm-test-player');
  const r = await electronAPI.setHotkey('record','Control+Shift+F7'); return JSON.stringify(r); })()"""))
     time.sleep(4); close_app(vm)
+    (FEED / 'library.json').write_text(json.dumps([{'id': '1', 'title': 'My recognizable clip', 'filePath': 'C:\\Users\\Player\\Videos\\My test clips\\mine.mp4', 'durationSec': 5, 'createdAt': '2027-01-01T00:00:00.000Z', 'favorite': True}]))
     data = {'Bragbolt': 'bragbolt', 'HypeDrop': 'hypedrop-desktop'}[folder]; name = {'Bragbolt': 'bragbolt', 'HypeDrop': 'hypedrop'}[folder]
     vm.ps(f"""$d='C:\\Users\\Player\\AppData\\Roaming\\{data}'; $f='C:\\Users\\Player\\Videos\\My test clips'; mkdir $f -Force | Out-Null; iwr {HOST}/clip.mp4 -OutFile "$f\\mine.mp4" -UseBasicParsing
 $s = gc "$d\\{name}-settings.json" -Raw | ConvertFrom-Json; $s | Add-Member clipsLocation $f -Force; [IO.File]::WriteAllText("$d\\{name}-settings.json", ($s | ConvertTo-Json -Depth 9))
-[IO.File]::WriteAllText("$f\\library.json", (ConvertTo-Json @(@{{id='1';title='My recognizable clip';filePath="$f\\mine.mp4";durationSec=5;createdAt='2027-01-01T00:00:00.000Z';favorite=$true}}) -Depth 5))
+iwr {HOST}/library.json -OutFile "$f\\library.json" -UseBasicParsing
 icacls $f /grant 'Player:(OI)(CI)F' /T | Out-Null; gc "$d\\{name}-settings.json" """)
     run_as(vm, 'Player', exe, DEBUG); js = page(90); time.sleep(5); before = js(READ); note(disk, 'before the update ' + json.dumps(before)); vm.photo(disk + '-prepared')
     close_app(vm); vm.ps('Unregister-ScheduledTask start-Player -Confirm:$false'); vm.shutdown(); return before
