@@ -1,0 +1,20 @@
+name: Replay before and after
+on: { push: { branches: [test/replay-before-after] } }
+permissions: { contents: read }
+jobs:
+  run:
+    runs-on: windows-latest
+    strategy: { fail-fast: false, matrix: { code: [before, after], round: [1, 2] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - if: matrix.code == 'after'
+        run: git apply after.patch
+      - shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          node bench/run.mjs --quick
+          Get-ChildItem "$([Environment]::GetFolderPath('MyDocuments'))/HypeDrop Benchmark" -Recurse -Filter report.json | ForEach-Object { $r = Get-Content $_ -Raw | ConvertFrom-Json; foreach ($c in $r.cases) { "CASE $($c.mode) failed=$($c.failed) scene=$($c.metrics.gameFps.value) fps=$($c.metrics.fps.value) cpu=$($c.metrics.systemCpu.value) start=$($c.metrics.startMs.value) behind=$($c.metrics.behindMs.value) save=$($c.metrics.saveFps.value) mime=$($c.mimeType)" } }
+          exit 0

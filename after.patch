@@ -1,0 +1,234 @@
+diff --git a/src/renderer/src/captureActions.tsx b/src/renderer/src/captureActions.tsx
+index d828bf0..3a4e7ae 100644
+--- a/src/renderer/src/captureActions.tsx
++++ b/src/renderer/src/captureActions.tsx
+@@ -1,4 +1,5 @@
+ import { openCaptureFile } from "./lib/captureFile";
++import { chooseRecorderType, startRecorder } from "./lib/recorderCodec";
+ import { resolveCaptureSource as resolveCaptureSourceWithConsent } from "./lib/captureSource";
+ import { countdownEnabled, startCountdown } from "./lib/countdown";
+ import { captureDesktop } from "./lib/desktopCapture";
+@@ -244,46 +245,48 @@ export function createCaptureActions(getContext: () => CaptureBindings) {
+       setReplayBufferedSec(0);
+ 
+       const recordingStream = mixer.recordingStream;
+-      const hasAudio = recordingStream.getAudioTracks().length > 0;
+-      const candidates = hasAudio
+-        ? ['video/webm;codecs=vp8,opus', 'video/webm;codecs=h264,opus', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8', 'video/webm;codecs=h264', 'video/webm;codecs=vp9', 'video/webm']
+-        : ['video/webm;codecs=vp8', 'video/webm;codecs=h264', 'video/webm;codecs=vp9', 'video/webm'];
+-      const mimeType = candidates.find((t) => MediaRecorder.isTypeSupported(t)) || '';
+-      const videoBitsPerSecond = qualitySettings.bitrateKbps * 1000;
+-      const recorder = new MediaRecorder(recordingStream, {
+-        ...(mimeType ? { mimeType } : {}),
+-        videoBitsPerSecond,
+-        // A keyframe every second lets a replay start cleanly at any point.
+-        videoKeyFrameIntervalDuration: 1000
+-      } as MediaRecorderOptions);
+-      replayRecorderRef.current = recorder;
++      const choice = await chooseRecorderType({
++        stream: recordingStream, width: qualitySettings.width, height: qualitySettings.height,
++        bitrateKbps: qualitySettings.bitrateKbps, cpuOnly: qualitySettings.encoder === 'cpu'
++      });
++      // stopReplayBuffer has closed everything already.
++      if (run !== replayRunRef.current) return;
+       stream.getVideoTracks()[0].onended = () => {
+         // The captured window closed: pick a new source instead of buffering nothing.
+         if (run === replayRunRef.current && replayEnabledRef.current) void latestRef.current.startReplayBuffer();
+       };
+ 
+-      recorder.ondataavailable = async (e) => {
+-        if (!e.data || e.data.size === 0) return;
+-        if (replayRecorderRef.current !== recorder) return; // last chunk of a buffer that was replaced
+-        const bytes = new Uint8Array(await e.data.slice(0, 4).arrayBuffer());
+-        if (replayRecorderRef.current !== recorder) return;
+-        const hasHeader = bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3;
+-        if (!headerChunkRef.current) {
+-          if (!hasHeader) {
+-            setErrorBanner('Replay buffer header not ready yet — keep recording for a moment.');
+-            return;
++      const attach = (recorder: MediaRecorder) => {
++        replayRecorderRef.current = recorder;
++        recorder.ondataavailable = async (e) => {
++          if (!e.data || e.data.size === 0) return;
++          if (replayRecorderRef.current !== recorder) return; // last chunk of a buffer that was replaced
++          const bytes = new Uint8Array(await e.data.slice(0, 4).arrayBuffer());
++          if (replayRecorderRef.current !== recorder) return;
++          const hasHeader = bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3;
++          if (!headerChunkRef.current) {
++            if (!hasHeader) {
++              setErrorBanner('Replay buffer header not ready yet — keep recording for a moment.');
++              return;
++            }
++            headerChunkRef.current = e.data;
++          } else {
++            rollingChunksRef.current.push(e.data);
++            const maxChunks = replayDurationSecRef.current + REPLAY_SPARE_CHUNKS;
++            while (rollingChunksRef.current.length > maxChunks) rollingChunksRef.current.shift();
+           }
+-          headerChunkRef.current = e.data;
+-        } else {
+-          rollingChunksRef.current.push(e.data);
+-          const maxChunks = replayDurationSecRef.current + REPLAY_SPARE_CHUNKS;
+-          while (rollingChunksRef.current.length > maxChunks) rollingChunksRef.current.shift();
+-        }
+-        const buffered = Math.min(rollingChunksRef.current.length, replayDurationSecRef.current);
+-        setReplayBufferedSec(buffered);
++          const buffered = Math.min(rollingChunksRef.current.length, replayDurationSecRef.current);
++          setReplayBufferedSec(buffered);
++        };
+       };
+-
+-      recorder.start(1000);
++      startRecorder({
++        stream: recordingStream, choice, attach,
++        options: {
++          videoBitsPerSecond: qualitySettings.bitrateKbps * 1000,
++          // A keyframe every second lets a replay start cleanly at any point.
++          videoKeyFrameIntervalDuration: 1000
++        } as MediaRecorderOptions
++      });
+     } catch (err: any) {
+       console.error("Failed to start replay buffer:", err);
+       if (run !== replayRunRef.current) return;
+@@ -517,31 +520,39 @@ export function createCaptureActions(getContext: () => CaptureBindings) {
+       const mixer = createLiveMixer(stream, mic, audioSettings);
+       captureAudioMixerRef.current = mixer;
+       file = await openCaptureFile();
++      const recordingStream = mixer.recordingStream;
++      // Still during the countdown, so testing the graphics card does not delay the recording.
++      const choice = await chooseRecorderType({
++        stream: recordingStream, width: qualitySettings.width, height: qualitySettings.height,
++        bitrateKbps: qualitySettings.bitrateKbps, cpuOnly: qualitySettings.encoder === 'cpu'
++      });
+       // The record key was pressed again before zero.
+       if (!(await counted) || stopRequestedRef.current) return fail("");
+ 
+-      const recordingStream = mixer.recordingStream;
+-      const candidates = ['video/webm;codecs=vp8,opus', 'video/webm;codecs=h264,opus', 'video/webm;codecs=vp9,opus', 'video/webm'];
+-      const mimeType = candidates.find(type => MediaRecorder.isTypeSupported(type));
+-      const recorder = new MediaRecorder(recordingStream, {
+-        ...(mimeType ? { mimeType } : {}),
+-        videoBitsPerSecond: qualitySettings.bitrateKbps * 1000
+-      });
+-      mediaRecorderRef.current = recorder;
+       const output = file;
+-      recorder.ondataavailable = event => { if (event.data.size > 0) output.write(event.data); };
+-      recorder.onstop = () => {
+-        const duration = (Date.now() - startTimeRef.current) / 1000;
+-        mixer.close();
+-        if (captureAudioMixerRef.current === mixer) captureAudioMixerRef.current = null;
+-        streamRef.current = null;
+-      setPreviewStream(null);
+-        void saveRecording(output, duration);
++      const attach = (recorder: MediaRecorder) => {
++        mediaRecorderRef.current = recorder;
++        recorder.ondataavailable = event => { if (event.data.size > 0) output.write(event.data); };
++        recorder.onstop = () => {
++          const duration = (Date.now() - startTimeRef.current) / 1000;
++          mixer.close();
++          if (captureAudioMixerRef.current === mixer) captureAudioMixerRef.current = null;
++          streamRef.current = null;
++        setPreviewStream(null);
++          void saveRecording(output, duration);
++        };
+       };
+       // The game or window closed: finish the clip normally instead of recording a frozen picture.
+       stream.getVideoTracks()[0].onended = () => latestRef.current.stopRecording();
+ 
+-      recorder.start(1000);
++      startRecorder({
++        stream: recordingStream, choice, attach,
++        options: { videoBitsPerSecond: qualitySettings.bitrateKbps * 1000 },
++        onReplaced: () => {
++          startTimeRef.current = Date.now();
++          setErrorBanner('The graphics card did not record, so recording continues without it. The first seconds are missing.');
++        }
++      });
+       window.electronAPI?.sendRecordingStarted();
+       startTimeRef.current = Date.now();
+       isRecordingRef.current = true;
+diff --git a/src/renderer/src/liveStudioActions.tsx b/src/renderer/src/liveStudioActions.tsx
+index 291afb4..766b8ab 100644
+--- a/src/renderer/src/liveStudioActions.tsx
++++ b/src/renderer/src/liveStudioActions.tsx
+@@ -1,5 +1,6 @@
+ import LiveChat from './components/LiveChat';
+ import { captureDesktop } from "./lib/desktopCapture";
++import { chooseRecorderType, startRecorder, type RecorderChoice } from "./lib/recorderCodec";
+ import { createLiveMixer, requestMicrophone } from "./lib/liveAudio";
+ import { createLivePassthrough } from "./lib/livePassthrough";
+ import { releaseBroadcastWebcams, StudioCompositor, syncBroadcastWebcams } from "./lib/studioCompositor";
+@@ -285,42 +286,46 @@ export function createLiveStudioActions(getContext: () => LiveStudioBindings) {
+       // The file open is async: if endBroadcast/releaseLiveMedia invalidated
+       // the session while it was in flight, open() returns null (and has
+       // already discarded the temp file) - never start a recorder then.
++      // The graphics card is tested inside the same guard: nothing may be awaited after it.
++      let choice: RecorderChoice | null = null;
+       const tempPath = await liveRecordingSessionRef.current.open(
+         {
+-          start: recordingTitle => api.startLiveRecording!(recordingTitle),
++          start: async recordingTitle => {
++            choice = await chooseRecorderType({
++              stream, width: qualitySettings.width, height: qualitySettings.height,
++              bitrateKbps: qualitySettings.bitrateKbps, cpuOnly: qualitySettings.encoder === 'cpu', live: true
++            });
++            return api.startLiveRecording!(recordingTitle);
++          },
+           discard: path => api.discardLiveRecording?.(path)
+         },
+         title
+       );
+-      if (!tempPath) return;
+-      const candidates = stream.getAudioTracks().length
+-        ? ['video/webm;codecs=h264,opus', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9', 'video/webm']
+-        : ['video/webm;codecs=h264', 'video/webm;codecs=vp9', 'video/webm'];
+-      const mimeType = candidates.find(type => MediaRecorder.isTypeSupported(type));
+-      const recorder = new MediaRecorder(stream, {
+-        ...(mimeType ? { mimeType } : {}),
+-        videoBitsPerSecond: qualitySettings.bitrateKbps * 1000,
+-        videoKeyFrameIntervalDuration: 1000
+-      } as MediaRecorderOptions);
++      if (!tempPath || !choice) return;
+       liveClipBufferRef.current = { header: null, chunks: [] };
+       liveChunkQueueRef.current = Promise.resolve();
+-      recorder.ondataavailable = event => {
+-        if (!event.data?.size) return;
+-        const buffer = liveClipBufferRef.current;
+-        if (!buffer.header) buffer.header = event.data;
+-        else {
+-          buffer.chunks.push(event.data);
+-          if (buffer.chunks.length > LIVE_CLIP_SECONDS + REPLAY_SPARE_CHUNKS) buffer.chunks.shift();
+-        }
+-        // One at a time, so chunks always reach the file in order.
+-        liveChunkQueueRef.current = liveChunkQueueRef.current
+-          .then(() => event.data.arrayBuffer())
+-          .then(buffer => window.electronAPI?.writeLiveRecordingChunk(new Uint8Array(buffer)))
+-          .catch(err => console.error('[Live Recording] Lost a chunk:', err));
++      const attach = (recorder: MediaRecorder) => {
++        recorder.ondataavailable = event => {
++          if (!event.data?.size) return;
++          const buffer = liveClipBufferRef.current;
++          if (!buffer.header) buffer.header = event.data;
++          else {
++            buffer.chunks.push(event.data);
++            if (buffer.chunks.length > LIVE_CLIP_SECONDS + REPLAY_SPARE_CHUNKS) buffer.chunks.shift();
++          }
++          // One at a time, so chunks always reach the file in order.
++          liveChunkQueueRef.current = liveChunkQueueRef.current
++            .then(() => event.data.arrayBuffer())
++            .then(buffer => window.electronAPI?.writeLiveRecordingChunk(new Uint8Array(buffer)))
++            .catch(err => console.error('[Live Recording] Lost a chunk:', err));
++        };
++        liveRecorderRef.current = recorder;
++        liveRecordingStartedAtRef.current = Date.now();
+       };
+-      liveRecorderRef.current = recorder;
+-      liveRecordingStartedAtRef.current = Date.now();
+-      recorder.start(1000);
++      startRecorder({
++        stream, choice, attach,
++        options: { videoBitsPerSecond: qualitySettings.bitrateKbps * 1000, videoKeyFrameIntervalDuration: 1000 } as MediaRecorderOptions
++      });
+     } catch (err) {
+       console.error('[Live Recording] Could not start recording:', err);
+       liveRecorderRef.current = null;
