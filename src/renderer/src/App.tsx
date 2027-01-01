@@ -86,6 +86,7 @@ declare global {
       listLibrary: () => Promise<any>;
       saveClip: (data: any) => Promise<any>;
       toggleFavorite: (id: string) => Promise<any>;
+      markUnpublished: (id: string) => Promise<any>;
       deleteClip: (id: string) => Promise<any>;
       importClip: () => Promise<any>;
       quitApp: () => void;
@@ -238,7 +239,7 @@ export default function App() {
     startRecording, saveRecording, openInPublisher, chooseSource,
     clipActions, selectCaptureQuality, updateQualitySettings, toggleRecording,
     stopRecording, requireAccount, handlePublish, handleImport,
-    resolveAutoClip, toggleFavorite, deleteClip, quickRepair,
+    resolveAutoClip, toggleFavorite, deleteClip, unpublishClip, quickRepair,
     diagnosticReport, bugDiagnostics, openBugReport, handleSettingsSearch,
     openSignIn, handleProUpgrade, settingsCard, renderSettingsCard,
   } = actions;
@@ -922,6 +923,7 @@ export default function App() {
               <ClipPublisher
                 key={compressedVideo.path}
                 video={compressedVideo}
+                onUnpublish={unpublishClip}
                 form={formData}
                 onChange={patch => setFormData(current => ({ ...current, ...patch }))}
                 publishing={isPublishing}

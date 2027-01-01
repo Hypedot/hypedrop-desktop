@@ -60,6 +60,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   listLibrary: () => ipcRenderer.invoke('library:list'),
   saveClip: (data: any) => ipcRenderer.invoke('library:save-clip', data),
   toggleFavorite: (id: string) => ipcRenderer.invoke('library:toggle-favorite', id),
+  markUnpublished: (id: string) => ipcRenderer.invoke('library:unpublished', id),
   deleteClip: (id: string) => ipcRenderer.invoke('library:delete', id),
   importClip: () => ipcRenderer.invoke('library:import-dialog'),
   onSaveReplayHotkey: (callback: () => void) => {

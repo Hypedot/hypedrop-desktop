@@ -33,3 +33,16 @@ export async function removeCommunityClip(db: any, clip: any): Promise<boolean> 
   console.warn('[Community] The video of a deleted clip is still stored:', path, removed.error?.message || '');
   return false;
 }
+
+/** Takes the player's own published clip offline. Resolves like removeCommunityClip. */
+export async function removePublishedClip(db: any, url: string, userId: string): Promise<boolean> {
+  const { data, error } = await db.from('clips').select('*').eq('video_url', url).limit(10);
+  if (error) throw error;
+  // Gone already, for example removed by a moderator or from another PC.
+  if (!data?.length) return true;
+  const own = data.filter((clip: any) => clip.user_id === userId);
+  if (!own.length) throw new Error('This clip was published from another account. Sign in with that account to remove it.');
+  let complete = true;
+  for (const clip of own) complete = await removeCommunityClip(db, clip) && complete;
+  return complete;
+}

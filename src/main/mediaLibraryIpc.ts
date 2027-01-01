@@ -430,6 +430,17 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
     return getLibrary();
   });
 
+  /** The clip is no longer online. The file on this PC stays. */
+  ipcMain.handle('library:unpublished', async (_, id) => {
+    const library = getLibrary();
+    const clip = library.find((c: any) => c.id === id);
+    if (clip) {
+      clip.publishedUrl = null;
+      saveLibrary(library);
+    }
+    return getLibrary();
+  });
+
   ipcMain.handle('library:delete', async (_, id) => {
     const library = getLibrary();
     const index = library.findIndex((c: any) => c.id === id);
