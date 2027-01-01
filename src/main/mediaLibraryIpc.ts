@@ -138,6 +138,7 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
       if (!liveRecordingTempPath || tempPath !== liveRecordingTempPath || !fs.existsSync(tempPath)) {
         throw new Error('The temporary stream recording is missing.');
       }
+      unsavedClips.add(tempPath);
       await finishLiveRecordingStream();
 
       const id = `${Date.now()}-live`;
@@ -192,8 +193,12 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
       saveLibrary(library);
       if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath);
       if (tempPath === liveRecordingTempPath) liveRecordingTempPath = null;
+      unsavedClips.done(tempPath);
       return entry;
     } catch (err: any) {
+      // Cancelling the save removes the recording on purpose.
+      if (liveSaveCancelled || !fs.existsSync(tempPath)) unsavedClips.done(tempPath);
+      else unsavedClips.failed(tempPath);
       throw new Error(err?.message || 'Could not save live recording.');
     } finally {
       activeLiveFfmpeg = null;
@@ -210,7 +215,7 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
     });
     stream.on('error', err => console.error('[Main] Recording file error:', err));
     captureFiles.set(id, { path, stream });
-    unsavedClips.add(path);
+    unsavedClips.add(path, { recording: true });
     return id;
   });
 
@@ -227,6 +232,7 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
     const file = captureFiles.get(id);
     if (!file) throw new Error('This recording is no longer open.');
     captureFiles.delete(id);
+    if (!discard) unsavedClips.finishing(file.path);
     // A write error (a full disk, for example) destroys the stream; what was written is still usable.
     try {
       if (!file.stream.destroyed) {
@@ -251,7 +257,7 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
       }
       return { filePath: file.path, size };
     } catch (err) {
-      unsavedClips.done(file.path);
+      unsavedClips.failed(file.path);
       throw err;
     }
   });
@@ -264,7 +270,7 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
     try {
       await fs.promises.writeFile(filePath, buf);
     } catch (err) {
-      unsavedClips.done(filePath);
+      unsavedClips.failed(filePath);
       throw err;
     }
     return { filePath, duration };
@@ -309,7 +315,7 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
       });
     } catch (err: any) {
       // Never throw away footage because a conversion failed.
-      unsavedClips.done(inputPath);
+      unsavedClips.failed(inputPath);
       throw new Error(`Could not convert the clip. The raw recording is kept at ${inputPath}. ${err?.message || ''}`);
     }
     unsavedClips.replace(inputPath, outputPath);
@@ -434,9 +440,11 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
       const library = getLibrary();
       library.push(entry);
       saveLibrary(library);
-      return entry;
-    } finally {
       unsavedClips.done(filePath);
+      return entry;
+    } catch (err) {
+      unsavedClips.failed(filePath);
+      throw err;
     }
   });
 

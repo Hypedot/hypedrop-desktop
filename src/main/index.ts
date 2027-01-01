@@ -15,6 +15,7 @@ import { autoUpdater } from 'electron-updater';
 import { spawn } from 'child_process';
 import { registerMediaLibraryIpc, hasActiveLiveFfmpeg } from './mediaLibraryIpc';
 import { unsavedClips } from './unsavedClips';
+import { createQuitGuard } from './quitGuard';
 import { countdownPage } from './countdownPage';
 import { createHotkeys, type HotkeyAction } from './hotkeys';
 import { readyToastPage } from './readyToastPage';
@@ -475,6 +476,7 @@ function toggleRecording() {
     mainWindow.webContents.send('recording-status', true);
     return;
   }
+  if (!isRecording) quitGuard.activityStarted();
   isRecording = !isRecording;
   // The window shows the countdown or the timer as soon as it knows which one comes first.
   if (!isRecording) closeOverlayWindow();
@@ -743,20 +745,11 @@ function createWindow() {
         return { success: false, message: 'Uninstaller not found in this build. Open Windows Settings → Apps → Installed Apps and uninstall HypeDrop there.' };
       }
 
-      try {
-        const uninstaller = spawn(uninstallerPath, [], {
-          detached: true,
-          stdio: 'ignore',
-          windowsHide: false
-        });
-        uninstaller.unref();
-        isQuitting = true;
-        if (tray) { tray.destroy(); tray = null; }
-        app.quit();
-        return { success: true };
-      } catch (err: any) {
-        return { success: false, message: err?.message || 'Could not start the HypeDrop uninstaller.' };
-      }
+      // It starts in will-quit, because quitting can still be cancelled or wait for a clip.
+      pendingUninstaller = uninstallerPath;
+      isQuitting = true;
+      app.quit();
+      return { success: true };
     });
 
     app.on('open-url', (event, url) => {
@@ -919,7 +912,7 @@ function createWindow() {
   // A clip that is still being saved goes first. A recording that is running refuses the update, as before.
   const installWhenSaved = () => {
     if (isRecording) return;
-    void unsavedClips.whenSaved().then(() => installUpdate());
+    void unsavedClips.whenSaved().then(saved => { if (saved) installUpdate(); });
   };
   ipcMain.on('updater:install', installWhenSaved);
   ipcMain.on('update:install-now', installWhenSaved);
@@ -927,6 +920,7 @@ function createWindow() {
 
   ipcMain.on('shell:open-external', (_e, url: string) => openExternalSafely(url));
   ipcMain.on('live:set-active', (_e, active: boolean) => {
+    if (active && !isLive) quitGuard.activityStarted();
     isLive = !!active;
     const takenKey = hotkeys.setLive(isLive);
     if (takenKey) mainWindow?.webContents.send('hotkey:mark-moment', takenKey);
@@ -1061,12 +1055,14 @@ function createWindow() {
     });
 
     ipcMain.on('recording:started', () => {
+      if (!isRecording) quitGuard.activityStarted();
       isRecording = true;
       closeOverlayWindow();
       createOverlayWindow();
     });
 
     ipcMain.on('recording:countdown', () => {
+      if (!isRecording) quitGuard.activityStarted();
       isRecording = true;
       closeOverlayWindow();
       createCountdownWindow();
@@ -1085,47 +1081,52 @@ function createWindow() {
     });
   });
 
-app.on('will-quit', () => { globalShortcut.unregisterAll(); });
+// Set by "Uninstall HypeDrop" until the app has closed or the player decided to stay.
+let pendingUninstaller: string | null = null;
+
+const quitGuard = createQuitGuard({
+  state: () => ({ recording: isRecording, live: isLive, saving: isRecording ? unsavedClips.saving() : unsavedClips.any() }),
+  ask: question => dialog.showMessageBoxSync(question),
+  whenSaved: options => unsavedClips.whenSaved(options),
+  quit: () => app.quit(),
+  onStay: () => {
+    isQuitting = false;
+    pendingUninstaller = null;
+  },
+  onSaveFailed: () => {
+    restoreMainWindow();
+    void dialog.showMessageBox({
+      type: 'error',
+      title: 'HypeDrop did not quit',
+      message: 'Your clip could not be saved, so HypeDrop stayed open. Check the message in the app before you quit.'
+    });
+  }
+});
+
+app.on('will-quit', () => {
+  globalShortcut.unregisterAll();
+  if (!pendingUninstaller) return;
+  const uninstallerPath = pendingUninstaller;
+  pendingUninstaller = null;
+  const failed = (err: any) => dialog.showErrorBox('HypeDrop could not be uninstalled', err?.message || String(err));
+  try {
+    const uninstaller = spawn(uninstallerPath, [], { detached: true, stdio: 'ignore', windowsHide: false });
+    uninstaller.on('error', failed);
+    uninstaller.unref();
+  } catch (err) {
+    failed(err);
+  }
+});
   let quitApproved = false;
-  let quitWhenSaved = false;
   app.on('before-quit', event => {
     if (quitApproved || isQuittingForUpdate) {
       prepareForQuit();
       return;
     }
     // Ask before closing anything: cancelling must leave the window, hotkeys and recording untouched.
-    if (isRecording || isLive || hasActiveLiveFfmpeg()) {
-      const response = dialog.showMessageBoxSync({
-        type: 'warning',
-        buttons: ['Cancel', 'Quit'],
-        defaultId: 0,
-        cancelId: 0,
-        title: 'Streaming/Recording Active',
-        message: 'You are currently streaming or recording. Quit anyway? Anything not saved yet will be lost.'
-      });
-      if (response === 0) {
-        event.preventDefault();
-        isQuitting = false;
-        return;
-      }
-    } else if (unsavedClips.any()) {
-      const response = quitWhenSaved ? 0 : dialog.showMessageBoxSync({
-        type: 'info',
-        buttons: ['Finish saving, then quit', 'Quit now', 'Cancel'],
-        defaultId: 0,
-        cancelId: 2,
-        title: 'Your clip is still being saved',
-        message: 'HypeDrop is still saving your last clip. Quitting now would lose it.'
-      });
-      if (response !== 1) {
-        event.preventDefault();
-        isQuitting = false;
-        if (response === 0 && !quitWhenSaved) {
-          quitWhenSaved = true;
-          void unsavedClips.whenSaved().then(() => { quitWhenSaved = false; app.quit(); });
-        }
-        return;
-      }
+    if (!quitGuard.mayQuit()) {
+      event.preventDefault();
+      return;
     }
     quitApproved = true;
     if (!isLive || !mainWindow || mainWindow.isDestroyed()) {

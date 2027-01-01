@@ -47,3 +47,46 @@ test('a crashed window does not block quitting forever', async () => {
   await waiting;
   assert.equal(clips.any(), false);
 });
+
+
+test('a running recording is not waited for when asked to skip it, until it has to be saved', async () => {
+  const clips = createUnsavedClips();
+  clips.add('active', { recording: true });
+  assert.equal(clips.any(), true);
+  assert.equal(clips.saving(), false);
+  assert.equal(await clips.whenSaved({ skipRecording: true }), true);
+  clips.add('older');
+  let result;
+  void clips.whenSaved({ skipRecording: true }).then(saved => { result = saved; });
+  clips.finishing('active');
+  clips.done('older');
+  await Promise.resolve();
+  assert.equal(result, undefined, 'the stopped recording is being saved now');
+  clips.done('active');
+  await Promise.resolve();
+  assert.equal(result, true);
+});
+
+test('a failed save is reported once everything else has settled', async () => {
+  const clips = createUnsavedClips();
+  clips.add('a');
+  clips.add('b');
+  let result;
+  void clips.whenSaved().then(saved => { result = saved; });
+  clips.failed('a');
+  await Promise.resolve();
+  assert.equal(result, undefined);
+  clips.done('b');
+  await Promise.resolve();
+  assert.equal(result, false);
+  clips.failed('never-tracked');
+  assert.equal(await clips.whenSaved(), true);
+});
+
+test('a crashed window does not count as saved', async () => {
+  const clips = createUnsavedClips();
+  clips.add('raw.webm');
+  const waiting = clips.whenSaved();
+  clips.clear();
+  assert.equal(await waiting, false);
+});
