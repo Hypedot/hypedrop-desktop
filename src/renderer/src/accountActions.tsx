@@ -17,6 +17,7 @@ import {
   isEffectivePro,
   loadProfileProgress,
   saveProfileColumns,
+  clearProfileProgress,
   saveProfileProgress,
   type ProfileProgress,
 } from "./lib/profileProgress";
@@ -85,7 +86,7 @@ export function createAccountActions(getContext: () => AccountBindings) {
   }
 
   async function handleSignOut() {
-    const { isBroadcasting, endBroadcast, setSession, setIsModerator, setIsPro, setShowWelcome } = getContext();
+    const { isBroadcasting, endBroadcast, setSession, setIsModerator, setIsPro, setProfileProgress, setShowWelcome } = getContext();
     // Never leave the mic and screen streaming behind the sign-in screen.
     if (isBroadcasting) await endBroadcast();
     try {
@@ -96,6 +97,7 @@ export function createAccountActions(getContext: () => AccountBindings) {
     setSession(null);
     setIsModerator(false);
     setIsPro(false);
+    setProfileProgress(clearProfileProgress());
     localStorage.removeItem('hd_guest');
     setShowWelcome(true);
   }
@@ -111,6 +113,11 @@ export function createAccountActions(getContext: () => AccountBindings) {
     const userId = session?.user?.id;
     if (!userId) return;
     const progress = await loadProfileProgress(userId);
+    // Signed out, or switched account, while this was loading.
+    if (getContext().latestRef.current?.session?.user?.id !== userId) {
+      if (!getContext().latestRef.current?.session) clearProfileProgress();
+      return;
+    }
     setProfileProgress(progress);
     setIsPro(isEffectivePro(progress));
   }

@@ -17,6 +17,11 @@ export const releaseNotes: ReleaseNote[] = [
       'Auto game capture only picks the window of your game, never a browser tab or chat that mentions it',
       'Push to talk closes your microphone when you switch to another window',
       'HypeDrop tells you when your microphone is missing, blocked or unplugged, instead of recording without your voice',
+      'HypeTrim captions always show up. Two-word captions and ones with % used to disappear, and long ones now wrap onto new lines',
+      'HypeTrim can use any 60 seconds of a long clip, not only the first minute',
+      'Trimming a WebM video cuts exactly where you chose, and trims no longer leave a hidden second copy on your disk',
+      'You are told when the window you stream closes, when an import fails and when sign-in cannot start',
+      'Signing out clears your level and badges from the screen',
       'Private streams are switched off for now while we improve them. Public streams work as before'
     ]
   },

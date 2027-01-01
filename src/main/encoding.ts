@@ -74,12 +74,14 @@ export async function encodeWithFallback(job: EncodeJob): Promise<string> {
     try {
       await new Promise<void>((resolve, reject) => {
         const command = ffmpeg(job.inputPath)
-          .outputOptions([
+          // Separate arguments, not one array: fluent-ffmpeg splits array items that contain exactly one space,
+          // which tore every two-word caption apart.
+          .outputOptions(
             ...(job.beforeVideo || []),
             '-c:v', candidate.name,
             ...candidate.args,
             ...(job.afterVideo || [])
-          ])
+          )
           .output(job.outputPath)
           .on('end', () => resolve())
           .on('error', (err: Error, _stdout: any, stderr: any) => {

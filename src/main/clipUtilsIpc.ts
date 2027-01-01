@@ -6,6 +6,7 @@ import { createHash } from 'crypto';
 import ffmpeg from 'fluent-ffmpeg';
 import ffmpegPath from 'ffmpeg-static';
 import { encodeWithFallback } from './encoding';
+import { captionFilter } from './hypereelCaption';
 import { hypereelFrameExpressions } from './hypereelFrame';
 
 const IGNORED_WINDOW_TITLES = [
@@ -220,11 +221,12 @@ $process=Get-Process -Id $ownerId -ErrorAction SilentlyContinue
     const dir = path.dirname(inputPath);
     const ext = path.extname(inputPath);
     const base = path.basename(inputPath, ext);
-    const outputPath = join(dir, `${base}-trimmed${ext}`);
     const duration = Math.max(0.1, endSec - startSec);
     const ffmpegBinary = ffmpegPath ? ffmpegPath.replace('app.asar', 'app.asar.unpacked') : undefined;
 
     const runTrim = (reencode: boolean) => new Promise<{ ok: true; outputPath: string }>((resolve, reject) => {
+      // H.264 does not fit in a WebM file, so only the copy keeps the original format.
+      const outputPath = join(dir, `${base}-trimmed${reencode ? '.mp4' : ext}`);
       if (fs.existsSync(outputPath)) {
         try {
           fs.unlinkSync(outputPath);
@@ -252,7 +254,8 @@ $process=Get-Process -Id $ownerId -ErrorAction SilentlyContinue
           else reject(new Error('Trimmed file not created'));
         })
         .on('error', (err, _stdout, stderr) => {
-          reject(new Error(`FFmpeg trim error: ${err.message}. Stderr: ${stderr}`));
+          fs.rmSync(outputPath, { force: true });
+          reject(new Error(`FFmpeg trim error: ${err.message}. ${String(stderr || '').slice(-500)}`));
         })
         .run();
     });
@@ -262,7 +265,6 @@ $process=Get-Process -Id $ownerId -ErrorAction SilentlyContinue
       return await runTrim(true);
     } catch (encodeError) {
       console.warn('[Main] Exact trim failed; falling back to a keyframe cut:', encodeError);
-      fs.rmSync(outputPath, { force: true });
       return await runTrim(false);
     }
   });
@@ -299,21 +301,8 @@ $process=Get-Process -Id $ownerId -ErrorAction SilentlyContinue
       trim.push('-t', (end - start).toFixed(3));
     }
 
-    // drawtext option escaping: filtergraph separators and quote characters must be escaped.
-    const escapeDrawtext = (value: string) => value
-      .replace(/\\/g, '\\\\')
-      .replace(/'/g, "\\'")
-      .replace(/:/g, '\\:')
-      .replace(/,/g, '\\,')
-      .replace(/\[/g, '\\[')
-      .replace(/\]/g, '\\]')
-      .replace(/%/g, '\\%')
-      .replace(/;/g, '\\;');
-
     const captionText = typeof caption === 'string' ? caption.trim().slice(0, 120) : '';
-    const drawtextFor = (withCaption: boolean) => (withCaption && captionText)
-      ? `drawtext=fontfile='C\\:/Windows/Fonts/arial.ttf':text='${escapeDrawtext(captionText)}':fontsize=72:fontcolor=white:borderw=4:bordercolor=black@0.65:x=(w-text_w)/2:y=h-180`
-      : '';
+    const drawtextFor = (withCaption: boolean) => (withCaption ? captionFilter(captionText) : '');
 
     const useBlur = mode === 'blur';
     // HypeDrop LIVE Studio handoff: when the clip carries a saved 9:16 scene

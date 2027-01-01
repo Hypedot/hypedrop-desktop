@@ -257,7 +257,7 @@ export default function HypeReelFeed({ session, onCreate, onClose }: { session: 
                       </div>
                     </div>
                     <div className="flex shrink-0 flex-col items-center gap-3">
-                      <button onClick={handleHype} disabled={hypeBusy === String(clip.id)} className={`grid h-12 w-12 place-items-center rounded-full border transition-all ${clip.hyped_by_me ? 'border-rose-300 bg-rose-500/80 text-white' : 'border-white/20 bg-black/35 text-white hover:bg-black/55'}`} aria-label="Hype clip">
+                      <button onClick={handleHype} disabled={!session?.user || hypeBusy === String(clip.id)} title={session?.user ? undefined : 'Sign in to hype clips'} className={`grid h-12 w-12 place-items-center rounded-full border transition-all ${clip.hyped_by_me ? 'border-rose-300 bg-rose-500/80 text-white' : 'border-white/20 bg-black/35 text-white hover:bg-black/55'}`} aria-label="Hype clip">
                         <Heart size={21} fill={clip.hyped_by_me ? 'currentColor' : 'none'} />
                       </button>
                       <span className="rounded-full bg-black/45 px-2.5 py-1 text-[10px] font-bold text-white/80">{hypes} hype{hypes === 1 ? '' : 's'}</span>

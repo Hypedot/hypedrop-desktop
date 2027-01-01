@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { X, Scissors, Smartphone, ZoomIn, Type, LayoutTemplate } from 'lucide-react';
 import AnimatedIcon from './AnimatedIcon';
 import { fileUrl } from '../lib/fileUrl';
+import { moveTrim } from '../lib/trimRange';
 import { horizontalFocusX, verticalFocusY } from '../lib/studioScenes';
 
 interface ClipTrimmerProps {
@@ -28,9 +29,11 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed, onExported }: Cl
   useEffect(() => {
     if (videoRef.current) {
       const handleLoadedMetadata = () => {
-        const d = Math.min(videoRef.current?.duration || clip.durationSec || 10, maxSec);
+        // Some WebM files do not know their own length.
+        const own = videoRef.current?.duration;
+        const d = own && Number.isFinite(own) ? own : clip.durationSec || 10;
         setDuration(d);
-        setEndSec(prev => Math.min(prev, d));
+        setEndSec(prev => Math.min(clip.durationSec ? prev : maxSec, d));
         setStartSec(prev => Math.min(prev, Math.max(0, d - 0.1)));
       };
       videoRef.current.addEventListener('loadedmetadata', handleLoadedMetadata);
@@ -40,16 +43,11 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed, onExported }: Cl
     }
   }, []);
 
-  const handleStartChange = (val: number) => {
-    const s = Math.max(0, Math.min(val, endSec - 0.1));
-    setStartSec(Number(s.toFixed(1)));
-    if (videoRef.current) videoRef.current.currentTime = s;
-  };
-
-  const handleEndChange = (val: number) => {
-    const e = Math.max(startSec + 0.1, Math.min(val, Math.min(duration, maxSec)));
-    setEndSec(Number(e.toFixed(1)));
-    if (videoRef.current) videoRef.current.currentTime = e;
+  const handleMove = (side: 'start' | 'end', value: number) => {
+    const next = moveTrim({ start: startSec, end: endSec }, side, value, duration, maxSec);
+    setStartSec(next.start);
+    setEndSec(next.end);
+    if (videoRef.current) videoRef.current.currentTime = next[side];
   };
 
   const selectedDuration = Math.max(0.1, endSec - startSec).toFixed(1);
@@ -68,7 +66,8 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed, onExported }: Cl
           filePath: res.outputPath,
           title: `${clip.title || 'Clip'} (Trimmed)`,
           durationSec: Math.round(Number(selectedDuration)),
-          source: 'import'
+          source: 'import',
+          temporary: true
         });
         onTrimmed();
         onClose();
@@ -104,7 +103,8 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed, onExported }: Cl
           filePath: res.outputPath,
           title: `${clip.title || 'Clip'} (HypeTrim)`,
           durationSec: Math.round(Number(selectedDuration)),
-          source: 'hypereel'
+          source: 'hypereel',
+          temporary: true
         });
         if (onExported) onExported('HypeTrim exported to your clips!', entry);
         else onTrimmed();
@@ -211,10 +211,10 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed, onExported }: Cl
                 <input
                   type="range"
                   min={0}
-                  max={Math.min(duration, maxSec)}
+                  max={duration}
                   step={0.1}
                   value={startSec}
-                  onChange={e => handleStartChange(parseFloat(e.target.value))}
+                  onChange={e => handleMove('start', parseFloat(e.target.value))}
                   className="w-full accent-[#5C78F0] cursor-pointer"
                 />
               </div>
@@ -224,10 +224,10 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed, onExported }: Cl
                 <input
                   type="range"
                   min={0}
-                  max={Math.min(duration, maxSec)}
+                  max={duration}
                   step={0.1}
                   value={endSec}
-                  onChange={e => handleEndChange(parseFloat(e.target.value))}
+                  onChange={e => handleMove('end', parseFloat(e.target.value))}
                   className="w-full accent-[#5C78F0] cursor-pointer"
                 />
               </div>

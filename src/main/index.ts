@@ -45,13 +45,21 @@ const DOWNLOAD_PAGE = 'https://github.com/Hypedot/hypedrop-desktop/releases/late
 
 // A crash before the window is up must still be recoverable: try to update first, and if that is not
 // possible either, offer a direct download link instead of dying silently.
+let handlingCrash = false;
 async function offerUpdateOnCrash(reason: unknown) {
-  console.error('[Main] Uncaught exception during startup:', reason);
+  console.error('[Main] Uncaught exception:', reason);
+  if (handlingCrash) return;
+  handlingCrash = true;
   try {
     await autoUpdater.checkForUpdates();
-    return;
   } catch (err) {
     console.warn('[Main] Update check after a startup crash failed:', err);
+  }
+  // Many errors are harmless. Only speak up when the window never appears and no update is on its way.
+  await new Promise(resolve => setTimeout(resolve, 15000));
+  if (userSessionStarted || startupDownloadActive || isQuittingForUpdate) {
+    handlingCrash = false;
+    return;
   }
   try {
     const { response } = await dialog.showMessageBox({
@@ -662,13 +670,17 @@ function createWindow() {
 
     currentOAuthServer = server;
 
-    server.listen(54321, '127.0.0.1', () => {
-      shell.openExternal(oauthUrl);
-    });
-
-    server.on('error', (err) => {
+    // The browser can only hand the sign-in back while this is listening, so do not send anyone there without it.
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(54321, '127.0.0.1', () => resolve());
+    }).catch(err => {
       console.error('OAuth server error:', err);
+      if (currentOAuthServer === server) currentOAuthServer = null;
+      throw new Error('Sign-in could not start because another program is using port 54321.');
     });
+    server.on('error', err => console.error('OAuth server error:', err));
+    openExternalSafely(oauthUrl);
 
     return true;
   });

@@ -60,6 +60,12 @@ export const getProfileProgress = (): ProfileProgress => {
   }
 };
 
+/** Forgets the account on this PC, so the next person never sees its level, badges or roles. */
+export const clearProfileProgress = (): ProfileProgress => {
+  localStorage.removeItem('hd_profile_progress');
+  return emptyProfileProgress();
+};
+
 export const saveProfileProgress = (progress: ProfileProgress) => {
   localStorage.setItem('hd_profile_progress', JSON.stringify(progress));
 };

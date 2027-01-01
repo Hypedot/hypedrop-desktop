@@ -436,6 +436,8 @@ export function createCaptureActions(getContext: () => CaptureBindings) {
       if (auto) {
         // Non-intrusive: a small pill plus a quiet banner, and the clip waits in the review tray
         // instead of opening the publisher.
+        // A recording that began meanwhile has its own status.
+        setStatusMessage(current => (current === 'COMPRESSING REPLAY...' ? '' : current));
         setSuccessBanner('Auto-Clip saved — review it under Session Auto-Clips in your Library.');
         setTimeout(() => setSuccessBanner(null), 4000);
         refreshLibrary();

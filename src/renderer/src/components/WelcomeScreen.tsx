@@ -6,7 +6,9 @@ import Backdrop from './Backdrop';
 
 export default function WelcomeScreen({ onGetStarted, onSignedIn }: { onGetStarted: () => void; onSignedIn: () => void }) {
   const [showEmail, setShowEmail] = useState(false);
+  const [problem, setProblem] = useState('');
   const handleOAuth = async (provider: 'discord' | 'google') => {
+    setProblem('');
     try {
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider,
@@ -26,6 +28,10 @@ export default function WelcomeScreen({ onGetStarted, onSignedIn }: { onGetStart
       }
     } catch (err: any) {
       console.error("OAuth error:", err);
+      if (/port 54321/.test(err?.message || '')) {
+        setProblem('Sign-in could not start because another program is in the way. Restart your PC and try again, or continue with email.');
+        return;
+      }
       const authUrl = `https://tleofeyinfkwdlcfwhtx.supabase.co/auth/v1/authorize?provider=${provider}`;
       if (window.electronAPI?.openExternal) {
         window.electronAPI.openExternal(authUrl);
@@ -53,6 +59,7 @@ export default function WelcomeScreen({ onGetStarted, onSignedIn }: { onGetStart
             <button onClick={() => handleOAuth('discord')} className="btn-ice h-14 text-base">Continue with Discord</button>
             <button onClick={() => handleOAuth('google')} className="btn-glass h-14 text-base">Continue with Google</button>
             <button onClick={() => setShowEmail(true)} className="btn-glass h-14 text-base">Continue with email</button>
+            {problem && <p role="alert" className="text-sm text-red-300">{problem}</p>}
             <button onClick={onGetStarted} className="btn-glass mt-4 h-14 text-base border-cyan-500/40 text-cyan-200">
               Try Early Access <span className="text-chalk/70 font-medium">(No Account Needed)</span>
             </button>

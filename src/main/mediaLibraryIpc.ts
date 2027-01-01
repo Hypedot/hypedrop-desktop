@@ -318,7 +318,7 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
   });
 
   ipcMain.handle('publish-clip', async (_, { filePath, title, discordHandle, region, mode, category, webhookUrl, clipId, userId, accessToken, durationSec, isHypereel, aspectRatio }) => {
-    const fileBuffer = fs.readFileSync(filePath);
+    const fileBuffer = await fs.promises.readFile(filePath);
     const fileName = `desktop/${Date.now()}.mp4`;
 
     const { error: uploadError, data: uploadData } = await supabase.storage
@@ -501,7 +501,12 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
     const inputPath = filePaths[0];
     const id = Date.now().toString();
     const destPath = join(getClipsDir(), `${id}${extname(inputPath).toLowerCase()}`);
-    fs.copyFileSync(inputPath, destPath);
+    try {
+      await fs.promises.copyFile(inputPath, destPath);
+    } catch (err) {
+      await fs.promises.rm(destPath, { force: true }).catch(() => {});
+      throw err;
+    }
     
     const entry = {
       id,

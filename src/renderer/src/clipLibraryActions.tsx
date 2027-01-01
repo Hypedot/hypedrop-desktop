@@ -148,12 +148,15 @@ export function createClipLibraryActions(getContext: () => ClipLibraryBindings) 
   }
 
   async function handleImport() {
-    const { setActiveView } = getContext();
-    const entry = await window.electronAPI.importClip();
-    if (entry) {
+    const { setActiveView, setErrorBanner, truncateError } = getContext();
+    try {
+      const entry = await window.electronAPI.importClip();
+      if (!entry) return;
       refreshLibrary();
       openInPublisher({ path: entry.filePath, libraryId: entry.id }, entry.title);
       setActiveView('capture');
+    } catch (err: any) {
+      setErrorBanner(`The video could not be imported: ${truncateError(err)}`);
     }
   }
 

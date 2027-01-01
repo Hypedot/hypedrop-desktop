@@ -22,7 +22,7 @@ import UpdatePill from "./components/UpdatePill";
 import WelcomeScreen from "./components/WelcomeScreen";
 import { releaseNotes } from "./data/releaseNotes";
 import { markActivity } from "./lib/activity";
-import { createHealthMonitor } from "./lib/broadcastHealth";
+import { createClosedCaptureCheck, createHealthMonitor } from "./lib/broadcastHealth";
 import { watchGoLiveAlerts } from "./lib/follows";
 import { findGameWindow } from "./lib/captureSource";
 import { formatProTimeLeft, isEffectivePro } from "./lib/profileProgress";
@@ -551,9 +551,18 @@ export default function App() {
       return;
     }
     const check = createHealthMonitor();
+    const captureClosed = createClosedCaptureCheck();
     let cancelled = false;
+    let warned: MediaStreamTrack | undefined;
     const run = async () => {
-      const result = await check([...livePeersRef.current.values()], liveStreamRef.current?.getVideoTracks()[0]);
+      // Viewers get the studio picture, which keeps running after the captured window is gone.
+      const captured = state.liveCaptureRef.current?.getVideoTracks()[0];
+      const closed = captureClosed(captured);
+      if (closed && warned !== captured) {
+        warned = captured;
+        setErrorBanner('The window you were streaming has closed. You are still live: choose another source or end the stream.');
+      }
+      const result = await check([...livePeersRef.current.values()], closed ? captured : liveStreamRef.current?.getVideoTracks()[0]);
       if (!cancelled) setBroadcastHealth(result);
     };
     healthCheckRef.current = () => void run();
@@ -925,7 +934,10 @@ export default function App() {
                   setSuccessBanner('Link copied!');
                   setTimeout(() => setSuccessBanner(null), 2500);
                 }}
-                onClose={() => setCompressedVideo(null)}
+                onClose={() => {
+                  setCompressedVideo(null);
+                  setStatusMessage(current => (current.startsWith('READY TO PREVIEW') ? '' : current));
+                }}
                 betaTester={profileProgress.isBetaTester}
               />
             )}
