@@ -427,6 +427,8 @@ export interface AppActions {
   requireAccount(action: string): boolean;
   handlePublish(postToHypeReel?: boolean): Promise<void>;
   handleImport(): Promise<void>;
+  /** Takes the open clip offline. The file on this PC stays. */
+  unpublishClip(): Promise<void>;
   resolveAutoClip(id: string, keep: boolean): Promise<void>;
   toggleFavorite(id: string): Promise<void>;
   deleteClip(id: string): Promise<void>;
