@@ -26,6 +26,8 @@ jobs:
       matrix:
         # v1.8.3 is the last version with the old name, so this is the update its players get.
         from: [this version, v1.8.3]
+        # Installed in the player's own folder, or in Program Files for everyone on the PC.
+        for: [one user, all users]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -48,5 +50,5 @@ jobs:
       - name: Use a normal screen size
         shell: pwsh
         run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
-      - name: Update from ${{ matrix.from }} to the next
-        run: node tests/windows-update.mjs --old ${{ matrix.from == 'this version' && '.' || 'old' }} --out dist/update-test
+      - name: Update from ${{ matrix.from }} to the next, for ${{ matrix.for }}
+        run: node tests/windows-update.mjs --old ${{ matrix.from == 'this version' && '.' || 'old' }} --out dist/update-test ${{ matrix.for == 'all users' && '--all-users' || '' }}

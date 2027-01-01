@@ -4,7 +4,8 @@
 // Version 1.8.3 and older were called HypeDrop, so the update also has to rename everything on the PC.
 // It closes Bragbolt, clears its update cache and uninstalls it. That is why it refuses to run anywhere but on
 // a GitHub-hosted runner or in Windows Sandbox, and there is no switch to override that. Needs `npm run build` first.
-// Usage: node tests/windows-update.mjs [--old <project folder>] [--new <project folder>] [--out <folder>]
+// Usage: node tests/windows-update.mjs [--old <project folder>] [--new <project folder>] [--out <folder>] [--all-users]
+// With --all-users the app is in Program Files. Windows asks for permission then, so that update has no window of its own.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -20,9 +21,10 @@ if (!disposable) {
 }
 const option = (name, fallback) => { const at = process.argv.indexOf(`--${name}`); return path.resolve(at < 0 ? fallback : process.argv[at + 1]); };
 const oldApp = option('old', '.'), newApp = option('new', '.'), out = option('out', 'dist/update-test');
+const allUsers = process.argv.includes('--all-users'), scope = allUsers ? '/allusers' : '/currentuser', HIVE = allUsers ? 'HKLM' : 'HKCU';
 const PORT = 8123, OLD = '9.0.0', NEW = '9.0.1';
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-const programs = path.join(process.env.LOCALAPPDATA, 'Programs');
+const programs = allUsers ? process.env.ProgramFiles : path.join(process.env.LOCALAPPDATA, 'Programs');
 const packageOf = project => JSON.parse(fs.readFileSync(path.join(project, 'package.json'), 'utf8'));
 const names = project => { const { name, build } = packageOf(project); return { folder: name, exe: `${build.win.executableName || build.productName}.exe`, programs: build.productName }; };
 const before = names(oldApp), after = names(newApp);
@@ -52,7 +54,7 @@ function build(project, version) {
 const HANDOVER_FILE = 'update-handover';
 const powershell = (...args) => execFileSync('powershell.exe', ['-NoProfile', ...args], { encoding: 'utf8' }).trim();
 const installedVersion = () => powershell('-Command',
-  "(Get-ItemProperty -ErrorAction SilentlyContinue 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' | Where-Object DisplayName -match '^(HypeDrop|Bragbolt)').DisplayVersion");
+  "(Get-ItemProperty -ErrorAction SilentlyContinue '" + HIVE + ":\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' | Where-Object DisplayName -match '^(HypeDrop|Bragbolt)').DisplayVersion");
 
 const alreadyThere = installedVersion();
 if (alreadyThere) { console.error(`Refused: version ${alreadyThere} is installed here.`); process.exit(2); }
@@ -71,7 +73,7 @@ const server = http.createServer((request, response) => {
 
 // Version 1.7.5 and older sometimes crash during a first installation, hence the attempts.
 for (let attempt = 1; !installedVersion(); attempt++) {
-  try { execFileSync(path.join(oldFiles, setup(oldFiles)), ['/S']); } catch (error) {
+  try { execFileSync(path.join(oldFiles, setup(oldFiles)), ['/S', scope]); } catch (error) {
     console.log(`The installer crashed (${error.status.toString(16)})`);
     if (oldApp === newApp && attempt === 1) process.exitCode = 1;
     if (attempt > 15) throw error;
@@ -83,7 +85,7 @@ await wait(5000);
 
 // An installer that turns up after the app called the update off must leave the running app alone.
 const lateProblems = [];
-if (oldApp === newApp) {
+if (oldApp === newApp && !allUsers) {
   const late = path.join(out, 'late');
   fs.mkdirSync(late);
   fs.copyFileSync(path.join(newFiles, setup(newFiles)), path.join(late, setup(newFiles)));
@@ -107,7 +109,7 @@ for (const [name, text] of Object.entries(kept)) {
   fs.mkdirSync(path.dirname(path.join(data, name)), { recursive: true });
   fs.writeFileSync(path.join(data, name), text);
 }
-const shortcuts = () => powershell('-Command', "$s=New-Object -ComObject WScript.Shell; foreach($d in [Environment]::GetFolderPath('Desktop'),[Environment]::GetFolderPath('Programs')){ Get-ChildItem $d -Filter *.lnk | Where-Object BaseName -match '^(HypeDrop|Bragbolt)' | ForEach-Object { $_.BaseName + '>' + (Test-Path $s.CreateShortcut($_.FullName).TargetPath) } }").split(/\r?\n/).filter(Boolean);
+const shortcuts = () => powershell('-Command', "$s=New-Object -ComObject WScript.Shell; foreach($d in 'Desktop','Programs','CommonDesktopDirectory','CommonPrograms' | ForEach-Object { [Environment]::GetFolderPath($_) }){ Get-ChildItem $d -Filter *.lnk | Where-Object BaseName -match '^(HypeDrop|Bragbolt)' | ForEach-Object { $_.BaseName + '>' + (Test-Path $s.CreateShortcut($_.FullName).TargetPath) } }").split(/\r?\n/).filter(Boolean);
 console.log('Shortcuts before:', shortcuts().join(', '));
 // Only now, or the first start would already update itself.
 server.listen(PORT, '127.0.0.1');
@@ -159,7 +161,7 @@ for (let i = Math.max(first, 0); i < cover.length; i++) {
 const places = new Set(lines.filter(line => ['open', 'change'].includes(line[1]) && /^(HypeDrop|Bragbolt)/i.test(line[2]) && !isMain(line)).map(line => line[3]));
 console.log(`Empty screen: ${gaps} times, ${empty} ms in total, longest ${longest} ms. Startup window places: ${[...places].join(', ')}`);
 if (first < 0) problems.push('The startup window was never seen');
-if (gaps) problems.push(`The screen was empty ${gaps} times, up to ${longest} ms`);
+if (gaps && !allUsers) problems.push(`The screen was empty ${gaps} times, up to ${longest} ms`);
 if (places.size > 1) problems.push(`The window jumped between ${[...places].join(' and ')}`);
 
 const links = shortcuts(), product = packageOf(newApp).build.productName;
@@ -173,7 +175,7 @@ if (!listed) problems.push('The clip is gone from the list');
 else if (path.dirname(listed.filePath).toLowerCase() !== path.join(newData, 'clips').toLowerCase() || !fs.existsSync(listed.filePath)) problems.push(`The clip points to ${listed.filePath}`);
 
 // One app, in one folder, and nothing on the PC that still has the old name.
-const entries = powershell('-Command', "Get-ItemProperty -ErrorAction SilentlyContinue 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' | Where-Object DisplayName -match '^(HypeDrop|Bragbolt)' | ForEach-Object { $_.DisplayName + '>' + $_.UninstallString }").split(/\r?\n/).filter(Boolean);
+const entries = powershell('-Command', "Get-ItemProperty -ErrorAction SilentlyContinue 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*','HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*','HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' | Where-Object DisplayName -match '^(HypeDrop|Bragbolt)' | ForEach-Object { $_.DisplayName + '>' + $_.UninstallString }").split(/\r?\n/).filter(Boolean);
 console.log('Installed apps:', entries.join(', '));
 if (entries.length !== 1) problems.push(`Windows lists ${entries.length} apps`);
 const newDir = path.join(programs, after.programs);
@@ -183,6 +185,6 @@ const leftovers = [programs, process.env.APPDATA, newDir, newData].filter(dir =>
 if (leftovers.length || /hype/i.test(entries.join())) problems.push(`The old name is still at ${[...leftovers, ...entries].join(', ')}`);
 close(after.exe);
 await wait(1500);
-execFileSync(path.join(newDir, `Uninstall ${after.exe}`), ['/S', '/currentuser', `_?=${newDir}`]);
-console.log(problems.length ? `FAILED\n- ${problems.join('\n- ')}` : 'PASSED: the update was seamless');
+execFileSync(path.join(newDir, `Uninstall ${after.exe}`), ['/S', scope, `_?=${newDir}`]);
+console.log(problems.length ? `FAILED\n- ${problems.join('\n- ')}` : `PASSED: the update ${allUsers ? 'for all users kept everything' : 'was seamless'}`);
 process.exit(problems.length ? 1 : process.exitCode);

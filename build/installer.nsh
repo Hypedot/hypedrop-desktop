@@ -30,6 +30,8 @@ ManifestDPIAware true
   !addincludedir "${BUILD_RESOURCES_DIR}"
   !include "oldName.nsh"
   !include "installModePerUser.nsh"
+  !macroundef setInstallModePerAllUsers
+  !include "installModePerAllUsers.nsh"
 !macroend
 
 !macro customHeader
