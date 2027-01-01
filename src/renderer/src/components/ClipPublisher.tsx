@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Copy, Clapperboard, Scissors, Smartphone, UploadCloud, X } from 'lucide-react';
+import { Copy, Clapperboard, Scissors, Smartphone, Trash2, UploadCloud, X } from 'lucide-react';
 import { fileUrl } from '../lib/fileUrl';
 import BetaBadge from './BetaBadge';
 
@@ -15,6 +15,7 @@ type Props = {
   onHypeTrim?: () => void;
   onTrimToSixty?: () => void;
   onCopyLink: (url: string) => void;
+  onUnpublish: () => void;
   onClose: () => void;
   betaTester?: boolean;
   libraryClips?: any[];
@@ -22,7 +23,7 @@ type Props = {
 
 const field = 'w-full rounded-lg border border-line bg-well p-2 text-sm text-white';
 
-export default function ClipPublisher({ video, form, onChange, publishing, onPublish, onTrim, onHypeTrim, onTrimToSixty, onCopyLink, onClose, betaTester, libraryClips }: Props) {
+export default function ClipPublisher({ video, form, onChange, publishing, onPublish, onTrim, onHypeTrim, onTrimToSixty, onCopyLink, onUnpublish, onClose, betaTester, libraryClips }: Props) {
   const [postToHypeReel, setPostToHypeReel] = useState(false);
   const libraryClip = libraryClips?.find(clip => clip.id === video.libraryId);
   const durationSec = Number(video.durationSec ?? libraryClip?.durationSec) || 0;
@@ -95,9 +96,14 @@ export default function ClipPublisher({ video, form, onChange, publishing, onPub
           </div>
           <div className="flex flex-wrap gap-2">
             {video.publishedUrl ? (
-              <button type="button" onClick={() => onCopyLink(video.publishedUrl!)} className="flex items-center gap-2 rounded-lg bg-ice text-ink px-4 py-2 text-xs font-bold hover:bg-white">
-                <Copy size={14} /> Copy link
-              </button>
+              <>
+                <button type="button" onClick={() => onCopyLink(video.publishedUrl!)} className="flex items-center gap-2 rounded-lg bg-ice text-ink px-4 py-2 text-xs font-bold hover:bg-white">
+                  <Copy size={14} /> Copy link
+                </button>
+                <button type="button" onClick={onUnpublish} disabled={publishing} className="flex items-center gap-2 rounded-lg bg-red-900/40 px-4 py-2 text-xs font-bold text-red-200 hover:bg-red-900/70 disabled:opacity-50">
+                  <Trash2 size={14} /> {publishing ? 'Removing…' : 'Remove from HypeDrop'}
+                </button>
+              </>
             ) : (
               <button type="submit" disabled={publishing} className="flex items-center gap-2 rounded-lg bg-ice text-ink px-4 py-2 text-xs font-bold hover:bg-white disabled:opacity-50">
                 <UploadCloud size={14} /> {publishing ? 'Publishing…' : 'Publish'}
