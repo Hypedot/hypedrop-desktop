@@ -994,7 +994,9 @@ function createWindow() {
     // Later, because the installer that brought this version may still be closing.
     setTimeout(() => removeOldDownloads(process.env.LOCALAPPDATA), 60000);
     // An offline feed must never block app launch.
-    if (app.isPackaged) {
+    // The installer opened this version again because the update could not go on. Do not start it a second time
+    // right away. The app still shows that there is an update.
+    if (app.isPackaged && !process.argv.includes('--update-stopped')) {
       startupCheckRequested = true;
       startupGate = true;
       startupCheckTimer = setTimeout(finishStartupCheck, 2500);

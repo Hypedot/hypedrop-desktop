@@ -77,12 +77,38 @@ ManifestDPIAware true
       System::Store L
     FunctionEnd
 
+    ; Opens the version that is still installed, for the player and not as administrator.
+    ; Coming from an old version it still has the old name and folder.
+    Function reopenInstalledApp
+      ${if} $oldFolder != ""
+      ${andIf} ${FileExists} "$oldFolder\${OLD_EXECUTABLE}"
+        ${StdUtils.ExecShellAsUser} $0 "$oldFolder\${OLD_EXECUTABLE}" "open" "--update-stopped"
+      ${elseIf} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+        ${StdUtils.ExecShellAsUser} $0 "$INSTDIR\${APP_EXECUTABLE_FILENAME}" "open" "--update-stopped"
+      ${endIf}
+    FunctionEnd
+
+    ; The old uninstaller could not finish, usually because a file is in use. It has put its files back then.
+    ; This replaces the check of electron-builder 24, which ends here and leaves the player without the app.
+    Function checkOldUninstaller
+      ${if} ${errors}
+        DetailPrint `Uninstall was not successful. Not able to launch uninstaller!`
+        Return
+      ${endIf}
+      ${if} $R0 != 0
+        MessageBox MB_OK|MB_ICONEXCLAMATION "$(uninstallFailed): $R0"
+        ${if} ${isUpdated}
+          Call reopenInstalledApp
+        ${endIf}
+        SetErrorLevel 2
+        Quit
+      ${endIf}
+    FunctionEnd
+
     Function .onInstFailed
       ${if} ${isUpdated}
         MessageBox MB_OK|MB_ICONEXCLAMATION "Bragbolt update failed. If the previous version is still installed, it will be reopened. If files were already replaced, reinstall Bragbolt to recover."
-        ${if} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
-          ${StdUtils.ExecShellAsUser} $0 "$INSTDIR\${APP_EXECUTABLE_FILENAME}" "open" ""
-        ${endIf}
+        Call reopenInstalledApp
       ${endIf}
     FunctionEnd
 
@@ -297,6 +323,16 @@ ManifestDPIAware true
   !define MUI_PAGE_CUSTOMFUNCTION_SHOW updateWindowShow
 !macroend
 
+!macro customUnInstallCheck
+  Call checkOldUninstaller
+!macroend
+
+; 0 when the program runs for any Windows user. Needs administrator rights to see the others.
+!macro findProcessOfAnyUser FILE RESULT
+  nsExec::Exec `"$SYSDIR\cmd.exe" /c tasklist /FI "IMAGENAME eq ${FILE}" /FO csv | "$SYSDIR\find.exe" /I "${FILE}"`
+  Pop ${RESULT}
+!macroend
+
 !macro customCheckAppRunning
   !ifndef BUILD_UNINSTALLER
     ${if} $updateWindow == "1"
@@ -322,11 +358,12 @@ ManifestDPIAware true
     ${andIf} $hasPerMachineInstallation == "1"
       ; FIND_PROCESS filters by the current Windows user, which is the separate
       ; administrator here. Search every session and both executable names.
+      ; Not with nsProcess: in a real update it did not find the app of another user.
       StrCpy $R1 0
       ${do}
-        ${nsProcess::FindProcess} "${APP_EXECUTABLE_FILENAME}" $R0
+        !insertmacro findProcessOfAnyUser "${APP_EXECUTABLE_FILENAME}" $R0
         ${if} $R0 != 0
-          ${nsProcess::FindProcess} "${OLD_EXECUTABLE}" $R0
+          !insertmacro findProcessOfAnyUser "${OLD_EXECUTABLE}" $R0
         ${endIf}
         ${if} $R0 != 0
           ${exitDo}
@@ -337,11 +374,11 @@ ManifestDPIAware true
       ${if} $R0 == 0
         ; The initiating process already exited. Anything left belongs to another
         ; session/user; never kill it automatically during an all-users update.
-        MessageBox MB_OK|MB_ICONEXCLAMATION "Bragbolt is still running for another Windows user. Ask that user to close Bragbolt, then run the update again. Their process was not closed."
-        ${if} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
-          ${StdUtils.ExecShellAsUser} $0 "$INSTDIR\${APP_EXECUTABLE_FILENAME}" "open" ""
-        ${endIf}
-        Abort
+        MessageBox MB_OK|MB_ICONEXCLAMATION "Bragbolt is still running for another Windows user. Ask that user to close it, then update again. Their process was not closed.$\r$\n$\r$\nYour current version opens now. If Windows asks for permission again, choose No to keep using it."
+        Call reopenInstalledApp
+        ; Not Abort, which would show the message of .onInstFailed as well.
+        SetErrorLevel 1
+        Quit
       ${endIf}
     ${else}
       !insertmacro _CHECK_APP_RUNNING
