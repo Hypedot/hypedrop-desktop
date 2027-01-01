@@ -24,7 +24,7 @@ const PORT = 8123, OLD = '9.0.0', NEW = '9.0.1';
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const programs = path.join(process.env.LOCALAPPDATA, 'Programs');
 const packageOf = project => JSON.parse(fs.readFileSync(path.join(project, 'package.json'), 'utf8'));
-const names = project => { const { name, build } = packageOf(project); return { folder: name, exe: `${build.win.executableName}.exe` }; };
+const names = project => { const { name, build } = packageOf(project); return { folder: name, exe: `${build.win.executableName || build.productName}.exe`, programs: build.productName }; };
 const before = names(oldApp), after = names(newApp);
 const caches = [before, after].map(({ folder }) => path.join(process.env.LOCALAPPDATA, `${folder}-updater`));
 const dataOf = ({ folder }) => path.join(process.env.APPDATA, folder);
@@ -176,7 +176,7 @@ else if (path.dirname(listed.filePath).toLowerCase() !== path.join(newData, 'cli
 const entries = powershell('-Command', "Get-ItemProperty -ErrorAction SilentlyContinue 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' | Where-Object DisplayName -match '^(HypeDrop|Bragbolt)' | ForEach-Object { $_.DisplayName + '>' + $_.UninstallString }").split(/\r?\n/).filter(Boolean);
 console.log('Installed apps:', entries.join(', '));
 if (entries.length !== 1) problems.push(`Windows lists ${entries.length} apps`);
-const newDir = path.join(programs, after.folder);
+const newDir = path.join(programs, after.programs);
 if (!fs.existsSync(path.join(newDir, after.exe))) problems.push(`${after.exe} is not in ${newDir}`);
 const leftovers = [programs, process.env.APPDATA, newDir, newData].filter(dir => fs.existsSync(dir))
   .flatMap(dir => fs.readdirSync(dir).filter(name => /hype/i.test(name)).map(name => path.join(dir, name)));

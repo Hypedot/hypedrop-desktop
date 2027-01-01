@@ -1,14 +1,17 @@
 ; Until version 1.8.3 the app, its program file and its folder had another name. This is the only installer file
 ; that still knows it. It can be deleted together with src/main/oldName.ts.
 !define OLD_EXECUTABLE "HypeDrop.exe"
-!define OLD_FOLDER "\hypedrop-desktop"
-!define OLD_FOLDER_LENGTH 17
-
+; Versions up to 1.5 were in Programs\hypedrop-desktop, later ones in Programs\HypeDrop.
 ; The new version goes into a folder with the new name, next to where the old one was.
 !macro leaveOldFolder
-  StrCpy $R0 $INSTDIR "" -${OLD_FOLDER_LENGTH}
-  ${if} $R0 == "${OLD_FOLDER}"
-    StrCpy $INSTDIR $INSTDIR -${OLD_FOLDER_LENGTH}
+  !insertmacro renameFolder "\hypedrop-desktop" 17
+  !insertmacro renameFolder "\HypeDrop" 9
+!macroend
+
+!macro renameFolder NAME LENGTH
+  StrCpy $R0 $INSTDIR "" -${LENGTH}
+  ${if} $R0 == "${NAME}"
+    StrCpy $INSTDIR $INSTDIR -${LENGTH}
     StrCpy $INSTDIR "$INSTDIR\${APP_FILENAME}"
   ${endIf}
 !macroend

@@ -18,9 +18,10 @@ test('an installed old version is replaced, not joined by a second app', () => {
   assert.equal(build.nsis.guid, 'baf07bec-f248-5126-a5c7-539406530ad5');
   // The app moves the data from a folder with the old name to one with this name.
   assert.equal(NEW_DATA, name);
-  // The installer cuts exactly the old folder name off the end.
-  const nsh = read('build/oldName.nsh');
-  assert.equal(nsh.match(/OLD_FOLDER "(.*)"/)[1].length, Number(nsh.match(/OLD_FOLDER_LENGTH (\d+)/)[1]));
+  // The installer cuts exactly these folder names off the end.
+  const folders = [...read('build/oldName.nsh').matchAll(/renameFolder "(.*)" (\d+)/g)];
+  assert.equal(folders.length, 2);
+  for (const [, folder, length] of folders) assert.equal(folder.length, Number(length));
 });
 
 /** Everything that may still contain the old name, and why. */
