@@ -9,34 +9,26 @@ export type ReleaseNote = {
 
 export const releaseNotes: ReleaseNote[] = [
   {
-    version: 'v1.9.0',
+    version: 'v1.8.4',
     date: 'January 2027',
     title: 'Meet Bragbolt',
     highlights: [
-      'A new name that is alive: 3D metal letters that breathe, with lightning running through them',
-      'Lightning strikes the name when you save a clip, start a recording or reach a new level',
-      'The name shows what the app is doing. Its bolt is white when calm, red while recording and violet while live',
-      'A new look on every screen, cut from the same sharp shapes as the letters',
-      'A new icon: a B with a bolt as its spine',
-      'New names to match: Sparks is the vertical feed, BoltCut makes vertical clips, and Volts are your points',
-      'Your clips, settings, level, points and account stay exactly as they were. If you pinned the app to your taskbar, pin it once more'
-    ]
-  },
-  {
-    version: 'v1.8.4',
-    date: 'January 2027',
-    title: 'Safer Recordings',
-    highlights: [
-      'Quitting or updating while a clip is still being saved no longer loses it. Bragbolt can finish saving first',
-      'Auto game capture only picks the window of your game, never a browser tab or chat that mentions it',
+      'HypeDrop is now Bragbolt: a new name, icon and look on every screen. Your clips, settings, level, points and account stay as they were',
+      'A living 3D metal name with lightning when you save a clip, start a recording or reach a new level',
+      'Sparks is the vertical feed, BoltCut makes vertical clips, and Volts are your points',
+      'Take a clip you published offline again',
+      'Quitting or updating while a clip is being saved no longer loses it',
+      'Exports and imports finish completely or leave the original file untouched',
+      'Retrying a publish after a lost connection no longer posts the clip twice',
+      'Trimming a WebM video cuts exactly where you chose',
+      'Bragbolt asks before you go live without any sound',
+      'You are told when your microphone is missing, blocked or unplugged',
+      'Auto capture picks only your game window, never a browser tab or chat that mentions it',
       'Push to talk closes your microphone when you switch to another window',
-      'Bragbolt tells you when your microphone is missing, blocked or unplugged, instead of recording without your voice',
-      'BoltCut captions always show up. Two-word captions and ones with % used to disappear, and long ones now wrap onto new lines',
-      'BoltCut can use any 60 seconds of a long clip, not only the first minute',
-      'Trimming a WebM video cuts exactly where you chose, and trims no longer leave a hidden second copy on your disk',
-      'You are told when the window you stream closes, when an import fails and when sign-in cannot start',
-      'Signing out clears your level and badges from the screen',
-      'Private streams are switched off for now while we improve them. Public streams work as before'
+      'BoltCut captions always show up, and you can use any 60 seconds of a long clip',
+      'Private streams are switched off for now. Public streams work as before',
+      'If you pinned the app to your taskbar, please pin it once more',
+      'This first update downloads the whole app, about 200 MB. Windows may warn about an unknown publisher'
     ]
   },
   {
