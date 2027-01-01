@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Trash2, ExternalLink, Play, Globe } from "lucide-react";
+import { removeCommunityClip } from "../lib/communityClip";
 import { supabase } from "../lib/supabase";
 
 export default function CommunityFeed({ session, isModerator }: { session: any; isModerator: boolean }) {
@@ -32,23 +33,9 @@ export default function CommunityFeed({ session, isModerator }: { session: any; 
     if (!confirm(`Are you sure you want to delete "${clip.title || 'Untitled Clip'}"?`)) return;
 
     try {
-      // 1. Delete file from storage bucket if file_path or storage path exists
-      if (clip.file_path) {
-        // extract filename or path relative to clips bucket
-        const pathParts = clip.file_path.split('/clips/');
-        const storagePath = pathParts.length > 1 ? pathParts[1] : clip.file_path;
-        await supabase.storage.from('clips').remove([storagePath]);
-      }
-
-      // 2. Delete row from public.clips
-      const { error } = await supabase
-        .from('clips')
-        .delete()
-        .eq('id', clip.id);
-
-      if (error) throw error;
-
-      setClips(clips.filter(c => c.id !== clip.id));
+      const complete = await removeCommunityClip(supabase, clip);
+      setClips(current => current.filter(c => c.id !== clip.id));
+      if (!complete) alert('The clip was removed from the feed, but its video could not be removed. Please tell the HypeDrop team.');
     } catch (err: any) {
       alert('Failed to delete clip: ' + (err?.message || String(err)));
     }
