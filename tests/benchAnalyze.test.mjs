@@ -189,7 +189,8 @@ test('the counters work on this Windows computer', { skip: process.platform !== 
   let text = '';
   child.stdout.setEncoding('utf8').on('data', data => { text += data; });
   const started = Date.now();
-  while ((text.match(/^P\|/gm) || []).length < 5 && Date.now() - started < 60000) await new Promise(resolve => setTimeout(resolve, 200));
+  // Whole lines only: the last one may have arrived in part, and is not read below.
+  while ((text.match(/^P\|.*\n/gm) || []).length < 5 && Date.now() - started < 60000) await new Promise(resolve => setTimeout(resolve, 200));
   child.kill();
   const samples = text.split('\n').slice(0, -1).map(parseSample).filter(Boolean);
   const list = samples.filter(sample => sample.kind === 'processes');
