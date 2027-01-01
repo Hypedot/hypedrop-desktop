@@ -1,0 +1,88 @@
+name: Windows permission tests (temporary)
+on:
+  push:
+    branches: [test/uac-vm]
+permissions:
+  contents: read
+concurrency:
+  group: uac-vm
+  cancel-in-progress: true
+env:
+  COMMIT: 3c2444869484fdaef8dad916d4608e80fa79b7c4
+jobs:
+  installers:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: installers
+          key: installers-3c24448-v1
+          enableCrossOsArchive: true
+      - uses: actions/checkout@v4
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          ref: ${{ env.COMMIT }}
+          path: app
+      - uses: actions/setup-node@v4
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          node-version: 24
+      - name: Build 1.8.4 and 1.8.5 from the same code
+        if: steps.cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          cd app
+          test "$(git rev-parse HEAD)" = "$COMMIT"
+          npm ci
+          npm run build
+          mkdir ../installers
+          for v in 1.8.4 1.8.5; do
+            npx electron-builder --win nsis --x64 --publish never -c.extraMetadata.version=$v -c.directories.output=dist-$v
+            cp dist-$v/Bragbolt-Setup.exe ../installers/Bragbolt-$v-test.exe
+          done
+          cd ../installers && sha256sum *.exe | tee SHA256.txt
+  vm:
+    needs: installers
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: installers
+          key: installers-3c24448-v1
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Prepare
+        run: |
+          cat installers/SHA256.txt
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm; sleep 1; ls -l /dev/kvm
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo apt-get update -q; sudo apt-get install -yq qemu-system-x86 qemu-utils ovmf genisoimage imagemagick >/dev/null
+          pip install -q pywinrm
+          df -h / /mnt; free -g; nproc
+      - uses: actions/cache/restore@v4
+        id: base
+        with:
+          path: base.qcow2
+          key: windows-base-v1
+      - name: Install Windows
+        if: steps.base.outputs.cache-hit != 'true'
+        run: python3 -u vm/install.py
+      - uses: actions/cache/save@v4
+        if: steps.base.outputs.cache-hit != 'true'
+        with:
+          path: base.qcow2
+          key: windows-base-v1
+      - name: Tests
+        if: hashFiles('vm/tests.py') != ''
+        run: python3 -u vm/tests.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results
+          path: results
+          if-no-files-found: ignore
