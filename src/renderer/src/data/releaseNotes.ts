@@ -13,7 +13,7 @@ export const releaseNotes: ReleaseNote[] = [
     date: 'January 2027',
     title: 'Meet Bragbolt',
     highlights: [
-      'HypeDrop is now Bragbolt: a new name, icon and look on every screen. Your clips, settings, level, points and account stay as they were',
+      'Bragbolt brings a new name, icon and look to every screen. Your clips, settings, level, points and account stay as they were',
       'A living 3D metal name with lightning when you save a clip, start a recording or reach a new level',
       'Sparks is the vertical feed, BoltCut makes vertical clips, and Volts are your points',
       'Take a clip you published offline again',
