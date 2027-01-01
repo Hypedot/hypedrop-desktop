@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Flame, Heart, Play, Scissors, Volume2, VolumeX, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import { toggleHype } from '../lib/board';
+import { toggleZap, withZaps } from '../lib/board';
+import { DB } from '../../../shared/serverNames';
 import { UserAnimatedBadge } from './AnimatedIcon';
 
 const ROLE_BADGES = [
@@ -29,7 +30,7 @@ function initials(value: string) {
   return value.split(/\s+/).map(part => part[0]).join('').slice(0, 2).toUpperCase() || 'BB';
 }
 
-export default function HypeReelFeed({ session, onCreate, onClose }: { session: any; onCreate: () => void; onClose: () => void }) {
+export default function SparksFeed({ session, onCreate, onClose }: { session: any; onCreate: () => void; onClose: () => void }) {
   const [clips, setClips] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
@@ -38,7 +39,7 @@ export default function HypeReelFeed({ session, onCreate, onClose }: { session: 
   const [muted, setMuted] = useState(true);
   const [progress, setProgress] = useState(0);
   const [playing, setPlaying] = useState(false);
-  const [hypeBusy, setHypeBusy] = useState<string | null>(null);
+  const [zapBusy, setZapBusy] = useState<string | null>(null);
   const feedRef = useRef<HTMLDivElement | null>(null);
   const videoRefs = useRef<Map<string, HTMLVideoElement>>(new Map());
 
@@ -48,18 +49,18 @@ export default function HypeReelFeed({ session, onCreate, onClose }: { session: 
       try {
         setLoading(true);
         setError(null);
-        const { data, error: queryError } = await (supabase as any).rpc('get_hypereel_feed');
+        const { data, error: queryError } = await (supabase as any).rpc(DB.sparksFeed);
         let rows: any[] = [];
         if (queryError && (queryError.code === 'PGRST202' || queryError.code === '42883')) {
           const { data: direct, error: directError } = await supabase
             .from('clips')
             .select('id,title,video_url,aspect_ratio,duration_sec,created_at,user_id,creator_handle,discord_handle')
-            .eq('is_hypereel', true)
+            .eq(DB.isSpark, true)
             .not('video_url', 'is', null)
             .order('created_at', { ascending: false })
             .limit(50);
           if (directError) throw directError;
-          rows = (direct || []).map((clip: any) => ({ ...clip, clip_id: String(clip.id), hypes: 0, hyped_by_me: false }));
+          rows = (direct || []).map((clip: any) => ({ ...clip, clip_id: String(clip.id) }));
         } else if (queryError) {
           throw queryError;
         } else {
@@ -75,7 +76,7 @@ export default function HypeReelFeed({ session, onCreate, onClose }: { session: 
           is_pro: !!profile.pro_expires_at && new Date(profile.pro_expires_at).getTime() > Date.now()
         }]));
         if (!cancelled) {
-          setClips(rows.map((clip: any) => ({ ...clip, id: clip.clip_id, profiles: profileById.get(clip.user_id) || {} })));
+          setClips(rows.map((clip: any) => ({ ...withZaps(clip), id: clip.clip_id, profiles: profileById.get(clip.user_id) || {} })));
           setActiveIndex(0);
         }
       } catch (err: any) {
@@ -167,19 +168,19 @@ export default function HypeReelFeed({ session, onCreate, onClose }: { session: 
     });
   }, [muted, activeUrl]);
 
-  const handleHype = async () => {
+  const handleZap = async () => {
     if (!activeClip || !session?.user) return;
-    setHypeBusy(String(activeClip.id));
+    setZapBusy(String(activeClip.id));
     try {
-      const hyped = await toggleHype(String(activeClip.id));
-      const currentHypes = Number(activeClip.hypes ?? 0) || 0;
+      const zapped = await toggleZap(String(activeClip.id));
+      const currentZaps = Number(activeClip.zaps ?? 0) || 0;
       setClips(current => current.map(clip => clip.id === activeClip.id
-        ? { ...clip, hyped_by_me: hyped, hypes: Math.max(0, currentHypes + (hyped ? 1 : -1)) }
+        ? { ...clip, zapped, zaps: Math.max(0, currentZaps + (zapped ? 1 : -1)) }
         : clip));
     } catch (err) {
-      console.warn('[Sparks] Hype failed:', err);
+      console.warn('[Sparks] Zap failed:', err);
     } finally {
-      setHypeBusy(null);
+      setZapBusy(null);
     }
   };
 
@@ -228,7 +229,7 @@ export default function HypeReelFeed({ session, onCreate, onClose }: { session: 
           const username = clip.creator_handle || clip.discord_handle || profile.username || 'Bragbolt Creator';
           const roles = ROLE_BADGES.filter(role => profile[role.key])
             .filter(role => role.key !== 'is_moderator' || (!profile.is_head_mod && !profile.is_developer));
-          const hypes = Number(clip.hypes ?? clip.clip_hypes?.[0]?.count ?? 0) || 0;
+          const zaps = Number(clip.zaps) || 0;
           const isVertical = clip.aspect_ratio !== '16:9';
           return (
             <section key={clip.id} data-index={index} className="relative flex h-full snap-start snap-always items-center justify-center overflow-hidden">
@@ -267,10 +268,10 @@ export default function HypeReelFeed({ session, onCreate, onClose }: { session: 
                       </div>
                     </div>
                     <div className="flex shrink-0 flex-col items-center gap-3">
-                      <button onClick={handleHype} disabled={!session?.user || hypeBusy === String(clip.id)} title={session?.user ? undefined : 'Sign in to hype clips'} className={`grid h-12 w-12 place-items-center rounded-full border transition-all ${clip.hyped_by_me ? 'border-rose-300 bg-rose-500/80 text-white' : 'border-white/20 bg-black/35 text-white hover:bg-black/55'}`} aria-label="Hype clip">
-                        <Heart size={21} fill={clip.hyped_by_me ? 'currentColor' : 'none'} />
+                      <button onClick={handleZap} disabled={!session?.user || zapBusy === String(clip.id)} title={session?.user ? undefined : 'Sign in to zap clips'} className={`grid h-12 w-12 place-items-center rounded-full border transition-all ${clip.zapped ? 'border-rose-300 bg-rose-500/80 text-white' : 'border-white/20 bg-black/35 text-white hover:bg-black/55'}`} aria-label="Zap clip">
+                        <Heart size={21} fill={clip.zapped ? 'currentColor' : 'none'} />
                       </button>
-                      <span className="rounded bg-black/45 px-2.5 py-1 text-[10px] font-bold text-white/80">{hypes} hype{hypes === 1 ? '' : 's'}</span>
+                      <span className="rounded bg-black/45 px-2.5 py-1 text-[10px] font-bold text-white/80">{zaps} zap{zaps === 1 ? '' : 's'}</span>
                     </div>
                   </div>
                   <div className="pointer-events-auto mt-4 flex items-center gap-3">

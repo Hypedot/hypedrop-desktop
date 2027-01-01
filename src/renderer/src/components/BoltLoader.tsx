@@ -6,7 +6,7 @@ type Props = {
 };
 
 /** The capture frame, charging up. */
-export default function HypeLoader({ label = 'Loading Bragbolt…', size = 'md' }: Props) {
+export default function BoltLoader({ label = 'Loading Bragbolt…', size = 'md' }: Props) {
   const width = size === 'sm' ? 56 : size === 'lg' ? 144 : 96;
   return (
     <div className="flex select-none flex-col items-center justify-center p-6" role="status" aria-label={label}>

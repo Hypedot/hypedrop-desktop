@@ -1,8 +1,8 @@
-# HypeDrop Agent Workflow
+# Bragbolt Agent Workflow
 
 Shared contract for the two human partners and all approved AI agents
 working on `Hypedot/hypedrop-desktop`. GitHub Issues, Pull Requests, and
-the "HypeDrop – Development & Security HQ" Project board are the only
+the "Bragbolt – Development & Security HQ" Project board are the only
 shared communication layer — agents cannot see each other's sessions.
 
 This document complements `AGENTS.md`. Where they overlap, `AGENTS.md`

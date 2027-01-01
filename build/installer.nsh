@@ -28,6 +28,7 @@ ManifestDPIAware true
 !macro customWelcomePage
   !macroundef setInstallModePerUser
   !addincludedir "${BUILD_RESOURCES_DIR}"
+  !include "oldName.nsh"
   !include "installModePerUser.nsh"
 !macroend
 
@@ -202,11 +203,15 @@ ManifestDPIAware true
         Sleep 100
         !insertmacro FIND_PROCESS "${APP_EXECUTABLE_FILENAME}" $R0
         ${if} $R0 != 0
+          !insertmacro FIND_PROCESS "${OLD_EXECUTABLE}" $R0
+        ${endIf}
+        ${if} $R0 != 0
           ${exitDo}
         ${endIf}
         IntOp $R1 $R1 + 1
       ${loopUntil} $R1 > 20
     ${endIf}
+    !insertmacro askToCloseOldApp
   !endif
   !insertmacro _CHECK_APP_RUNNING
 !macroend

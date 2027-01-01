@@ -1,3 +1,4 @@
+import { currentNames, DB } from '../../../shared/serverNames';
 import { supabase } from './supabase';
 
 const db = supabase as any;
@@ -144,14 +145,14 @@ export async function loadQuestsShop(userId: string): Promise<QuestsShopData> {
       );
       return {
         id,
-        title: textValue(row, ['title', 'name'], 'Untitled Quest'),
-        description: textValue(row, ['description', 'details', 'summary']),
+        title: currentNames(textValue(row, ['title', 'name'], 'Untitled Quest')),
+        description: currentNames(textValue(row, ['description', 'details', 'summary'])),
         kind,
         actionType: textValue(row, ['action_type', 'action', 'event_type'], 'Complete the quest'),
         target,
         progress: Math.min(target, progress),
         xpReward: numberValue(row, ['xp_reward', 'reward_xp', 'xp_payout', 'xp']),
-        hpReward: numberValue(row, ['hp_reward', 'hype_points_reward', 'reward_hp', 'hp_payout', 'hype_points', 'hp']),
+        hpReward: numberValue(row, ['hp_reward', `${DB.points}_reward`, 'reward_hp', 'hp_payout', DB.points, 'hp']),
         completed: progressRow?.completed === true || progressRow?.status === 'completed' || progress >= target,
         claimed,
         affiliateUrl: textValue(row, ['affiliate_url', 'offer_url', 'url']) || null,
@@ -168,8 +169,8 @@ export async function loadQuestsShop(userId: string): Promise<QuestsShopData> {
       const label = durationLabel(row, meta);
       return {
         id: String(row.id),
-        name: textValue(row, ['name', 'title'], metaText(meta, 'title') || 'Mystery Reward'),
-        description: textValue(row, ['description', 'details']) || metaText(meta, 'description'),
+        name: currentNames(textValue(row, ['name', 'title'], metaText(meta, 'title') || 'Mystery Reward')),
+        description: currentNames(textValue(row, ['description', 'details']) || metaText(meta, 'description')),
         costHp: numberValue(row, ['cost_hp', 'hp_cost', 'cost', 'price_hp', 'price']) || metaNumber(meta, ['hp_cost', 'cost_hp', 'cost', 'price_hp', 'price']),
         durationLabel: label,
         permanent: row.is_permanent === true || row.permanent === true || metaPermanent || label === 'Permanent',

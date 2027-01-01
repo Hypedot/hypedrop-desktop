@@ -17,8 +17,8 @@ The automated checks do not exercise Windows capture devices, external services 
 
 ## Electron media and cosmetics checks
 
-Run `npm run test:media` on Windows. The isolated Electron window checks generated MP4 and WebM playback and seeking from file and localhost origins, both HypeTrim portrait exports, and denial of files outside the library. It uses the app's media handler and export code.
+Run `npm run test:media` on Windows. The isolated Electron window checks generated MP4 and WebM playback and seeking from file and localhost origins, both BoltCut portrait exports, and denial of files outside the library. It uses the app's media handler and export code.
 
-If Electron cannot start its OS sandbox, set `HYPE_TEST_NO_SANDBOX=1` for the test run only. Web security remains enabled. Run the normal test on Windows with the sandbox available before release.
+If Electron cannot start its OS sandbox, set `BRAGBOLT_TEST_NO_SANDBOX=1` for the test run only. Web security remains enabled. Run the normal test on Windows with the sandbox available before release.
 
-The automated cosmetics test simulates the database and checks saving and reloading aura, font and icon settings. Verify the migration on staging, then equip cosmetics with a signed-in test account and restart the app. Check the settings and chat appearance. Publish a portrait clip and verify playback in the HypeReel feed.
+The automated cosmetics test simulates the database and checks saving and reloading aura, font and icon settings. Verify the migration on staging, then equip cosmetics with a signed-in test account and restart the app. Check the settings and chat appearance. Publish a portrait clip and verify playback in the Sparks feed.

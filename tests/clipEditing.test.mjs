@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { captionFilter, captionLines, escapeDrawtext } from '../src/main/hypereelCaption.ts';
+import { captionFilter, captionLines, escapeDrawtext } from '../src/main/boltCutCaption.ts';
 import { moveTrim } from '../src/renderer/src/lib/trimRange.ts';
 import { createClosedCaptureCheck } from '../src/renderer/src/lib/broadcastHealth.ts';
 

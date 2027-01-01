@@ -6,7 +6,7 @@ const PROFILES = {
   check: { warmup: 5, measure: 12, rest: 2, rounds: 1 }
 };
 
-export const HELP = `HypeDrop recording benchmark
+export const HELP = `Bragbolt recording benchmark
 
   node bench/run.mjs                     Full run, about 15 minutes
   node bench/run.mjs --quick             One round, about 3 minutes
@@ -35,6 +35,6 @@ export function parseOptions(args, documents) {
   if (presentmon && !window) throw new Error('--presentmon only works together with --window.');
   return {
     help, profile, ...PROFILES[profile], modes: withD ? ['A', 'B', 'C', 'D'] : ['A', 'B', 'C'],
-    scene: !window, window, presentmon, bitrateKbps: 12000, output: join(documents, 'HypeDrop Benchmark')
+    scene: !window, window, presentmon, bitrateKbps: 12000, output: join(documents, 'Bragbolt Benchmark')
   };
 }

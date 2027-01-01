@@ -34,11 +34,11 @@ try {
     commit: command('git', ['rev-parse', '--short', 'HEAD']) || 'unknown commit',
     sourceChanged: !!command('git', ['status', '--porcelain', '--untracked-files=no', '--', 'src'])
   };
-  console.log(`Close HypeDrop and other programs first, and do not use the computer until it is done.\nTemporary recordings are deleted at the end.\n`);
+  console.log(`Close Bragbolt and other programs first, and do not use the computer until it is done.\nTemporary recordings are deleted at the end.\n`);
   const electron = createRequire(import.meta.url)('electron');
   const result = spawnSync(electron, [entry], {
     // The app writes raw recordings to the temp folder. Giving it this one keeps them together.
-    env: { ...process.env, HYPE_BENCH_JOB: JSON.stringify(job), TEMP: temp, TMP: temp }, stdio: 'inherit'
+    env: { ...process.env, BRAGBOLT_BENCH_JOB: JSON.stringify(job), TEMP: temp, TMP: temp }, stdio: 'inherit'
   });
   if (result.error) throw result.error;
   code = result.status ?? 1;

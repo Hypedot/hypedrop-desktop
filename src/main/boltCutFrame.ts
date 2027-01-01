@@ -15,7 +15,7 @@ function posExpr(value: unknown, outer: string, inner: string, centered: string)
   return `clip(${outer}*${v.toFixed(3)}-${inner}/2\\,0\\,${outer}-${inner})`;
 }
 
-export interface HypereelFrameExpressions {
+export interface BoltCutFrameExpressions {
   /** x offset for `crop=1080:1920:x:y` in 'center' (Action Center Zoom) mode. */
   cropX: string;
   /** y offset for `crop=1080:1920:x:y`; only matters when the source is taller than 9:16. */
@@ -26,7 +26,7 @@ export interface HypereelFrameExpressions {
   overlayY: string;
 }
 
-export function hypereelFrameExpressions(focusX?: number, focusY?: number): HypereelFrameExpressions {
+export function boltCutFrameExpressions(focusX?: number, focusY?: number): BoltCutFrameExpressions {
   return {
     cropX: posExpr(focusX, 'in_w', '1080', '(in_w-1080)/2'),
     cropY: posExpr(focusY, 'in_h', '1920', '(in_h-1920)/2'),

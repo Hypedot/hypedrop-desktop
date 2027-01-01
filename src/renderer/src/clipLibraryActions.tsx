@@ -86,11 +86,11 @@ export function createClipLibraryActions(getContext: () => ClipLibraryBindings) 
       },
       onFavorite: () => void toggleFavorite(clip.id),
       onTrim: () => setTrimmingClip(clip),
-      onHypeTrim: () => {
+      onBoltCut: () => {
         const maxSec = 60;
         const duration = Number(clip.durationSec) || 0;
         const endSec = duration > maxSec ? maxSec : duration;
-        setTrimmingClip({ ...clip, durationSec: endSec, maxSec, startSec: 0, hypeTrim: true });
+        setTrimmingClip({ ...clip, durationSec: endSec, maxSec, startSec: 0, boltCut: true });
       },
       onDelete: () => void deleteClip(clip.id),
       onCopyLink: () => {
@@ -109,7 +109,7 @@ export function createClipLibraryActions(getContext: () => ClipLibraryBindings) 
     return false;
   }
 
-  async function handlePublish(postToHypeReel = false) {
+  async function handlePublish(postToSparks = false) {
     const { compressedVideo, isPublishing, formData, setErrorBanner, setSuccessBanner, setIsPublishing, libraryData, session, setCompressedVideo, progression, awardXp, truncateError } = getContext();
     if (!compressedVideo || isPublishing) return;
     if (!requireAccount('Publishing clips')) return;
@@ -132,8 +132,8 @@ export function createClipLibraryActions(getContext: () => ClipLibraryBindings) 
         ...formData,
         title: formData.title.trim(),
         durationSec: compressedVideo.durationSec ?? libraryClip?.durationSec,
-        isHypereel: postToHypeReel,
-        aspectRatio: compressedVideo.source === 'hypereel' ? '9:16' : '16:9'
+        isSpark: postToSparks,
+        aspectRatio: compressedVideo.source === 'boltcut' ? '9:16' : '16:9'
       });
       setCompressedVideo((current: any) => current?.path === compressedVideo.path ? { ...current, publishedUrl: result.publicUrl } : current);
       setSuccessBanner(result.discord === 'sent' ? "Published to Bragbolt & Discord!" : "Published to Bragbolt!");
@@ -155,7 +155,7 @@ export function createClipLibraryActions(getContext: () => ClipLibraryBindings) 
     const url = compressedVideo?.publishedUrl;
     if (!url || isPublishing) return;
     if (!requireAccount('Removing a published clip')) return;
-    if (!confirm('Remove this clip from HypeDrop? Links to it stop working. The clip on this PC stays in your library.')) return;
+    if (!confirm('Remove this clip from Bragbolt? Links to it stop working. The clip on this PC stays in your library.')) return;
     setErrorBanner(null);
     setIsPublishing(true);
     try {
@@ -163,10 +163,10 @@ export function createClipLibraryActions(getContext: () => ClipLibraryBindings) 
       if (compressedVideo.libraryId) await window.electronAPI.markUnpublished(compressedVideo.libraryId);
       setCompressedVideo((current: any) => current?.path === compressedVideo.path ? { ...current, publishedUrl: null } : current);
       if (complete) {
-        setSuccessBanner('Removed from HypeDrop.');
+        setSuccessBanner('Removed from Bragbolt.');
         setTimeout(() => setSuccessBanner(null), 3000);
       } else {
-        setErrorBanner('The clip is off HypeDrop, but its video could not be removed, so old links may still work. Please tell the HypeDrop team.');
+        setErrorBanner('The clip is off Bragbolt, but its video could not be removed, so old links may still work. Please tell the Bragbolt team.');
       }
       refreshLibrary();
     } catch (err: any) {

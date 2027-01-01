@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { DB } from '../../../shared/serverNames';
 import { today } from './progression';
 
 const db = supabase as any;
@@ -6,7 +7,7 @@ const db = supabase as any;
 export type BoardRange = 'today' | 'week' | 'all';
 export type BoardRow = { place: number; user_id: string; username: string; level: number; quests: number; xp: number; is_me: boolean; is_beta_tester?: boolean; active_icon?: string | null };
 export type HighlightRange = 'day' | 'week' | 'month';
-export type Highlight = { clip_id: string; title: string; creator: string; creator_icon?: string | null; video_url: string; created_at: string; hypes: number; hyped_by_me: boolean };
+export type Highlight = { clip_id: string; title: string; creator: string; creator_icon?: string | null; video_url: string; created_at: string; zaps: number; zapped: boolean };
 
 /** Null means the server does not have this feature yet (supabase/migrations/20261231090000_progression.sql). */
 async function read<T>(name: string, range: string): Promise<T[] | null> {
@@ -18,10 +19,12 @@ async function read<T>(name: string, range: string): Promise<T[] | null> {
   return Array.isArray(data) ? data : null;
 }
 export const loadBoard = (range: BoardRange) => read<BoardRow>('get_daily_leaderboard', range);
-export const loadHighlights = (range: HighlightRange) => read<Highlight>('get_clip_highlights', range);
+/** The same clip with our own words for the likes. */
+export const withZaps = <T extends Record<string, any>>(row: T) => ({ ...row, zaps: Number(row[DB.zaps] ?? row[DB.zapRows]?.[0]?.count ?? 0) || 0, zapped: !!row[DB.zappedByMe] });
+export const loadHighlights = async (range: HighlightRange) => (await read<any>('get_clip_highlights', range))?.map(withZaps) as Highlight[] | undefined ?? null;
 
-export async function toggleHype(clipId: string): Promise<boolean> {
-  const { data, error } = await db.rpc('toggle_clip_hype', { p_clip_id: clipId });
+export async function toggleZap(clipId: string): Promise<boolean> {
+  const { data, error } = await db.rpc(DB.toggleZap, { p_clip_id: clipId });
   if (error) throw error;
   return data === true;
 }

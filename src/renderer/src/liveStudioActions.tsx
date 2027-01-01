@@ -425,7 +425,7 @@ export function createLiveStudioActions(getContext: () => LiveStudioBindings) {
         throw new Error('No live audio source is available. Check the Desktop and Mic audio settings, then try again.');
       }
       if (actualAudioPath) await mixer.ready();
-      // HypeDrop LIVE Studio compositor: the outgoing program is the canvas
+      // Bragbolt LIVE Studio compositor: the outgoing program is the canvas
       // render of the active scene (screen + webcam + image + text layers), so
       // WebRTC viewers, the recorder and the clip buffer all see the same
       // composited picture the creator sees in the preview.
@@ -835,7 +835,7 @@ export function createLiveStudioActions(getContext: () => LiveStudioBindings) {
         setWatchingStream((current: any) => current && current.watch_url !== payload.videoUrl
           ? { ...current, watch_url: payload.videoUrl }
           : current);
-        window.dispatchEvent(new CustomEvent('hypedrop-watch-playback', { detail: payload }));
+        window.dispatchEvent(new CustomEvent('bragbolt-watch-playback', { detail: payload }));
       })
       .on('broadcast', { event: 'watch-queue' }, ({ payload }: any) => {
         if (!Array.isArray(payload?.queue)) return;

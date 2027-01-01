@@ -160,7 +160,7 @@ export function renderHtml(report) {
   const { options, environment, summary, warnings, differences, breakdown, missing = [] } = report;
   const recorded = options.modes.filter(mode => mode !== 'A');
   const facts = [
-    ['HypeDrop', `${environment.appVersion} (${environment.commit})`], ['Date', environment.date], ['Windows', environment.system],
+    ['Bragbolt', `${environment.appVersion} (${environment.commit})`], ['Date', environment.date], ['Windows', environment.system],
     ['Processor', `${environment.cpu}, ${environment.cores} threads`], ['Graphics', environment.gpus?.join(', ') || 'Unavailable'],
     ['Memory', `${environment.memoryGb} GB`], ['Screen', environment.displayHz ? `${environment.display}, ${environment.displayHz} Hz` : environment.display],
     ['Picture', options.scene ? 'Built-in test scene' : 'A game window chosen by the user'],
@@ -172,7 +172,7 @@ export function renderHtml(report) {
 <div class="scroll"><table><thead><tr><th>Process</th><th>CPU</th><th>Memory</th></tr></thead><tbody>${breakdown[mode]
     .map(item => `<tr><th>${escape(item.label)}</th><td>${number(item.cpu, 1)} %</td><td>${number(item.memoryMb, 0)} MB</td></tr>`).join('')}</tbody></table></div>`).join('\n');
   return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${missing.length ? 'Incomplete: ' : ''}HypeDrop recording benchmark</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${missing.length ? 'Incomplete: ' : ''}Bragbolt recording benchmark</title>
 <style>
   :root { color-scheme: dark; }
   body { margin: 0 auto; max-width: 1180px; padding: 40px 24px 80px; background: #040A26; color: #F6F8FF; font: 15px/1.5 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; }

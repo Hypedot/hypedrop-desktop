@@ -6,8 +6,8 @@ import { createHash } from 'crypto';
 import ffmpeg from 'fluent-ffmpeg';
 import ffmpegPath from 'ffmpeg-static';
 import { encodeWithFallback } from './encoding';
-import { captionFilter } from './hypereelCaption';
-import { hypereelFrameExpressions } from './hypereelFrame';
+import { captionFilter } from './boltCutCaption';
+import { boltCutFrameExpressions } from './boltCutFrame';
 import { fileJobs } from './fileJobs';
 import { writeWhole } from './wholeFile';
 
@@ -39,12 +39,12 @@ async function fileIconDataUrl(filePath?: string | null) {
 const lastExport = new Map<string, string>();
 
 /** Every export gets its own name, so two of the same clip cannot write into each other. */
-function nextExport(inputPath: string, kind: 'trimmed' | 'hypereel', ext: string) {
+function nextExport(inputPath: string, kind: 'trimmed' | 'boltcut', ext: string) {
   const key = `${kind}:${inputPath}`;
   const previous = lastExport.get(key);
   lastExport.delete(key);
   if (previous && previous !== inputPath && !fileJobs.holds(previous)) fs.rmSync(previous, { force: true });
-  const base = path.basename(inputPath, path.extname(inputPath)).replace(/-(hypereel|trimmed)(-[0-9a-z]+)?$/i, '');
+  const base = path.basename(inputPath, path.extname(inputPath)).replace(/-(boltcut|trimmed)(-[0-9a-z]+)?$/i, '');
   const outputPath = join(path.dirname(inputPath), `${base}-${kind}-${Date.now().toString(36)}${++exportCounter}${ext}`);
   return { outputPath, finished() { lastExport.set(key, outputPath); fileJobs.handOff(outputPath); } };
 }
@@ -105,7 +105,7 @@ $process=Get-Process -Id $ownerId -ErrorAction SilentlyContinue
             const title = String(foreground.title || '').trim();
             const ignoredProcesses = new Set([
               'explorer', 'chrome', 'msedge', 'firefox', 'brave', 'opera', 'discord',
-              'code', 'devenv', 'hypedrop', 'bragbolt', 'electron', 'taskmgr', 'applicationframehost',
+              'code', 'devenv', 'bragbolt', 'electron', 'taskmgr', 'applicationframehost',
               'searchhost', 'shellexperiencehost', 'dwm', 'cmd', 'powershell', 'windowsterminal'
             ]);
             const ignoredTitle = title.trim().toLowerCase() === OWN_TITLE || IGNORED_WINDOW_TITLES.some(value =>
@@ -278,11 +278,11 @@ $process=Get-Process -Id $ownerId -ErrorAction SilentlyContinue
   }));
 
   /**
-   * One-tap HypeTrim (9:16) export: reframes a clip to 1080x1920 either by zoom-cropping the
+   * One-tap BoltCut (9:16) export: reframes a clip to 1080x1920 either by zoom-cropping the
    * center ("Action Center Zoom") or by filling the frame with a blurred copy of itself
    * ("Blurred Backdrop"), with an optional caption burned in via drawtext.
    */
-  ipcMain.handle('clip:hypereel', (_e, { inputPath, startSec, endSec, mode, caption, focusX, focusY }: {
+  ipcMain.handle('clip:boltcut', (_e, { inputPath, startSec, endSec, mode, caption, focusX, focusY }: {
     inputPath: string;
     startSec?: number;
     endSec?: number;
@@ -294,7 +294,7 @@ $process=Get-Process -Id $ownerId -ErrorAction SilentlyContinue
     if (typeof inputPath !== 'string' || !fs.existsSync(inputPath)) {
       throw new Error('The source clip is missing.');
     }
-    const target = nextExport(inputPath, 'hypereel', '.mp4');
+    const target = nextExport(inputPath, 'boltcut', '.mp4');
     const ffmpegBinary = ffmpegPath ? ffmpegPath.replace('app.asar', 'app.asar.unpacked') : undefined;
     if (ffmpegBinary) ffmpeg.setFfmpegPath(ffmpegBinary);
 
@@ -314,7 +314,7 @@ $process=Get-Process -Id $ownerId -ErrorAction SilentlyContinue
     // composition, bias the crop/overlay toward where the creator placed their
     // content on BOTH axes instead of always centering. Vertical focus matters:
     // horizontal focusX alone cannot reproduce every vertical composition.
-    const frame = hypereelFrameExpressions(focusX, focusY);
+    const frame = boltCutFrameExpressions(focusX, focusY);
     const encode = (withCaption: boolean, outputPath: string) => {
       const drawtext = drawtextFor(withCaption);
       const blurFilter =
@@ -350,7 +350,7 @@ $process=Get-Process -Id $ownerId -ErrorAction SilentlyContinue
       } catch (captionError) {
         if (!captionText || job.cancelled()) throw captionError;
         // A missing font or unsupported drawtext must not lose the export: retry clean.
-        console.warn('[Main] HypeTrim caption failed, exporting without it:', captionError);
+        console.warn('[Main] BoltCut caption failed, exporting without it:', captionError);
         await encode(false, unfinished);
       }
     });

@@ -11,7 +11,7 @@ try {
   writeFileSync(join(dir, 'index.html'), '<!doctype html><html><body></body></html>');
   writeFileSync(join(dir, 'preload.cjs'), `
     const { contextBridge, ipcRenderer } = require('electron');
-    contextBridge.exposeInMainWorld('testApi', { trim: data => ipcRenderer.invoke('clip:hypereel', data) });
+    contextBridge.exposeInMainWorld('testApi', { trim: data => ipcRenderer.invoke('clip:boltcut', data) });
   `);
   const ffmpeg = require('ffmpeg-static');
   for (const [name, codec] of [['sample.mp4', 'libx264'], ['sample.webm', 'libvpx']]) {
@@ -21,9 +21,9 @@ try {
   const entry = join(dir, 'main.cjs');
   await build({ entryPoints: ['tests/electron-media-main.ts'], outfile: entry, bundle: true,
     platform: 'node', format: 'cjs', packages: 'external' });
-  const flags = process.env.HYPE_TEST_NO_SANDBOX === '1' ? ['--disable-gpu', '--no-sandbox'] : [];
+  const flags = process.env.BRAGBOLT_TEST_NO_SANDBOX === '1' ? ['--disable-gpu', '--no-sandbox'] : [];
   const result = spawnSync(require('electron'), ['--enable-logging', ...flags, entry], {
-    env: { ...process.env, HYPE_MEDIA_TEST_DIR: dir }, stdio: 'inherit', timeout: 240000
+    env: { ...process.env, BRAGBOLT_MEDIA_TEST_DIR: dir }, stdio: 'inherit', timeout: 240000
   });
   console.log('Electron test exit', { status: result.status, signal: result.signal, error: result.error?.message });
   if (result.error) throw result.error;

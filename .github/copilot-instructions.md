@@ -1,4 +1,4 @@
-# HypeDrop Desktop — AI Engineering & Architecture Rules
+# Bragbolt — AI Engineering & Architecture Rules
 
 Read `AGENTS.md` and `docs/agent-workflow.md` first. If this file says something different, they win.
 
@@ -8,20 +8,20 @@ Read `AGENTS.md` and `docs/agent-workflow.md` first. If this file says something
 - **Versioning:** Do NOT modify `package.json` `"version"` unless explicitly instructed.
 - **No Blind Repo Scans:** Do NOT run repo-wide file searches or read unrelated files. Read only the exact target files referenced in the task.
 
-## 2. Repository Map (`C:\hypedrop-desktop`)
+## 2. Repository Map
 - `src/main/index.ts` — Electron main process, window lifecycle, `electron-updater` startup splash/updater, FFmpeg clip remuxing/recording, global hotkeys, and IPC handlers.
 - `src/main/splash.html` — Frameless startup splash & auto-updater progress UI (`440x180` -> `760x480`).
 - `src/main/discordRpc.ts` — Local IPC Discord Rich Presence (`SET_ACTIVITY` over `discord-ipc-0`).
 - `src/preload/index.ts` — Context-bridged `window.electronAPI` IPC surface.
 - `src/renderer/src/App.tsx` — Main React workspace (`max-w-[1360px] mx-auto`), Globe landing feed, Live Studio, WebRTC streaming, and Settings.
 - `src/renderer/src/components/`:
-  - `BroadcastDock.tsx` — HypeDrop Studio bottom dock bar & collapsible `PreFlightChecklist`.
+  - `BroadcastDock.tsx` — Bragbolt bottom dock bar & collapsible `PreFlightChecklist`.
   - `StudioModals.tsx` — `GuestStreamWelcome` (streaming-only login gate) & `PreLiveLawsModal`.
   - `WatchPartyTheater.tsx` — Watch2Gether 2-mode stage (synced URL player + live screen/browser share + shared queue).
-  - `QuestsShop.tsx` — Daily/weekly/sponsored quests + `HypePoints` Rewards Shop.
+  - `QuestsShop.tsx` — Daily/weekly/sponsored quests + `Volts` Rewards Shop.
   - `AudioSettingsPanel.tsx` — Per-source mixer, mic test/meter, noise gate, Push-to-Talk, mono input.
   - `RecordingQualityPanel.tsx` — Quality presets (`Low`, `Standard`, `High`, `Custom`), GPU/codec selector.
-  - `HypeLoader.tsx` — Dual-orb cyan/coral-gold loading spinner.
+  - `BoltLoader.tsx` — Dual-orb cyan/coral-gold loading spinner.
 - `src/renderer/src/data/releaseNotes.ts` — In-app changelog data.
 - `src/renderer/src/lib/quests.ts` & `recordingSettings.ts` — Supabase quest helpers & persisted audio/video settings.
 - `build/installer.nsh` & `build/installer-ui.html` — NSIS Windows installer hooks & custom setup wizard UI.

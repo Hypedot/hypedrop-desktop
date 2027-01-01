@@ -35,7 +35,7 @@ export default function CommunityFeed({ session, isModerator }: { session: any; 
     try {
       const complete = await removeCommunityClip(supabase, clip);
       setClips(current => current.filter(c => c.id !== clip.id));
-      if (!complete) alert('The clip was removed from the feed, but its video could not be removed. Please tell the HypeDrop team.');
+      if (!complete) alert('The clip was removed from the feed, but its video could not be removed. Please tell the Bragbolt team.');
     } catch (err: any) {
       alert('Failed to delete clip: ' + (err?.message || String(err)));
     }

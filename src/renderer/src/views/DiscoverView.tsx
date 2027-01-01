@@ -1,3 +1,4 @@
+import { WEBSITE } from '../../../shared/serverNames';
 import React from 'react';
 import { ExternalLink, Radio, Scissors, UploadCloud, Users } from 'lucide-react';
 import AdSlot from '../components/AdSlot';
@@ -91,7 +92,7 @@ export default function DiscoverView({ ctx }: { ctx: any }) {
           <h3 className="text-sm font-medium text-soft">Level</h3>
           <button onClick={() => setActiveView('challenges')} aria-label={`Level ${profileProgress.level}. Open your medals`} className="-my-1 mt-1 block h-[68px] w-[68px]"><LevelMedal level={profileProgress.level} /></button>
           <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-raised"><div className="h-full rounded-full bg-beam" style={{ width: `${(xp / 250) * 100}%` }} /></div>
-          <p className="mt-2 text-xs text-soft">{250 - xp} XP to the next level, <span className="text-amber-300">{profileProgress.hypePoints} Volts</span></p>
+          <p className="mt-2 text-xs text-soft">{250 - xp} XP to the next level, <span className="text-amber-300">{profileProgress.volts} Volts</span></p>
         </div>
         <div>
           <h3 className="text-sm font-medium text-soft">Clips kept</h3>
@@ -103,7 +104,7 @@ export default function DiscoverView({ ctx }: { ctx: any }) {
       <section>
         <div className="mb-4 flex items-baseline justify-between">
           <h2 className="display text-xl">Browse by game</h2>
-          <a href="https://hyped-rob-run-tracker.pages.dev/clips/" target="_blank" rel="noreferrer" className="flex items-center gap-1.5 text-sm font-medium text-cyan-300 hover:text-chalk">Web clip hub <ExternalLink size={14} /></a>
+          <a href={`${WEBSITE}/clips/`} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 text-sm font-medium text-cyan-300 hover:text-chalk">Web clip hub <ExternalLink size={14} /></a>
         </div>
         <div className="flex flex-wrap gap-2">
           {GAMES.map(game => (

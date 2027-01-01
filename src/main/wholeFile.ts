@@ -3,17 +3,17 @@ import { dirname, extname, join } from 'path';
 import { randomUUID } from 'crypto';
 import type { FileJob } from './fileJobs';
 
-const UNFINISHED = /^hypedrop-[0-9a-f-]{36}\.unfinished\.\w+$/;
+const UNFINISHED = /^bragbolt-[0-9a-f-]{36}\.unfinished\.\w+$/;
 
 /**
  * Writes a file under a temporary name next to its destination and renames it once it is complete. Whatever goes
  * wrong, nothing half-written ever carries the real name.
  */
 export async function writeWhole(target: string, job: FileJob, write: (unfinished: string) => Promise<void>): Promise<void> {
-  const unfinished = join(dirname(target), `hypedrop-${randomUUID()}.unfinished${extname(target)}`);
+  const unfinished = join(dirname(target), `bragbolt-${randomUUID()}.unfinished${extname(target)}`);
   try {
     await write(unfinished);
-    if (job.cancelled()) throw new Error('Cancelled because HypeDrop is closing.');
+    if (job.cancelled()) throw new Error('Cancelled because Bragbolt is closing.');
     if (!fs.existsSync(unfinished) || fs.statSync(unfinished).size === 0) throw new Error('The new file is empty.');
     await rename(unfinished, target);
   } catch (err) {
@@ -36,7 +36,7 @@ async function rename(from: string, to: string) {
   }
 }
 
-/** Removes what a crash or a forced quit left behind. Only for when no other HypeDrop is running. */
+/** Removes what a crash or a forced quit left behind. Only for when no other Bragbolt is running. */
 export function removeUnfinished(dir: string) {
   let names: string[] = [];
   try { names = fs.readdirSync(dir).filter(name => UNFINISHED.test(name)); } catch { return; }

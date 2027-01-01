@@ -69,7 +69,7 @@ test('landscape and vertical compositions persist independently per scene', () =
     assert.deepEqual(getLayerRect(layer, 'landscape'), { x: 0.1, y: 0.1, w: 0.5, h: 0.5 });
     assert.deepEqual(getLayerRect(layer, 'vertical'), { x: 0.2, y: 0.05, w: 0.6, h: 0.35 });
 
-    // The HypeReel vertical composition reflects only the 9:16 rects.
+    // The Sparks vertical composition reflects only the 9:16 rects.
     const composition = verticalComposition(getActiveScene(reloaded));
     assert.equal(composition[0].rect.w, 0.6);
     assert.equal(composition[0].rect.h, 0.35);
@@ -154,7 +154,7 @@ test('mirror flag persists through sanitize and reload', () => {
   }
 });
 
-test('HypeTrim 9:16 handoff computes focus from the saved composition', () => {
+test('BoltCut 9:16 handoff computes focus from the saved composition', () => {
   let layout = defaultStudioLayout();
   const sceneId = layout.activeSceneId;
   const screen = getActiveScene(layout).layers[0];

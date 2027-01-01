@@ -101,8 +101,8 @@ test('quitting while the video is measured stops that too', async t => {
 
 test('the next start removes leftovers of a crash and nothing else', t => {
   const { clipsDir } = app(t);
-  const keep = ['1000.mp4', 'library.json', 'my.unfinished.mp4', 'hypedrop-notes.unfinished.mp4'];
-  for (const name of [...keep, 'hypedrop-11111111-2222-3333-4444-555555555555.unfinished.mp4']) fs.writeFileSync(path.join(clipsDir, name), 'x');
+  const keep = ['1000.mp4', 'library.json', 'my.unfinished.mp4', 'bragbolt-notes.unfinished.mp4'];
+  for (const name of [...keep, 'bragbolt-11111111-2222-3333-4444-555555555555.unfinished.mp4']) fs.writeFileSync(path.join(clipsDir, name), 'x');
   removeUnfinished(clipsDir);
   assert.deepEqual(fs.readdirSync(clipsDir).sort(), keep.sort());
   removeUnfinished(path.join(clipsDir, 'missing'));

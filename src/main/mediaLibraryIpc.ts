@@ -9,6 +9,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { encodeWithFallback, lastVideoTimestamp } from './encoding';
 import { showMarkerToast } from './markerToast';
 import { unsavedClips } from './unsavedClips';
+import { DB } from '../shared/serverNames';
 import { fileJobs } from './fileJobs';
 import { importVideo, type Probe } from './importVideo';
 import { createPublishJournal, discordFailure, publishClip, type DiscordResult } from './publishClip';
@@ -129,7 +130,7 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
     liveRecordingTempPath = null;
     offeredLiveRecording = null;
     const safeTitle = String(title || 'live').replace(/[^a-z0-9_-]+/gi, '-').replace(/^-+|-+$/g, '').slice(0, 80);
-    liveRecordingTempPath = join(os.tmpdir(), `hypedrop-live-${Date.now()}-${safeTitle || 'stream'}.webm`);
+    liveRecordingTempPath = join(os.tmpdir(), `bragbolt-live-${Date.now()}-${safeTitle || 'stream'}.webm`);
     liveRecordingWriteFailed = false;
     liveMarkers = [];
     liveRecordingWriteStream = fs.createWriteStream(liveRecordingTempPath, { flags: 'w' });
@@ -404,7 +405,7 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
     return { path: outputPath, size };
   });
 
-  ipcMain.handle('publish-clip', async (_, { filePath, title, discordHandle, region, mode, category, webhookUrl, clipId, userId, accessToken, durationSec, isHypereel, aspectRatio }) => {
+  ipcMain.handle('publish-clip', async (_, { filePath, title, discordHandle, region, mode, category, webhookUrl, clipId, userId, accessToken, durationSec, isSpark, aspectRatio }) => {
     const file = await fs.promises.stat(filePath);
     // The same file by the same player is the same publication, also after a restart.
     const key = [userId || 'guest', clipId || filePath, file.size, Math.round(file.mtimeMs)].join('|');
@@ -424,7 +425,7 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
           category,
           upvotes: 0,
           duration_sec: Number.isFinite(Number(durationSec)) ? Number(durationSec) : null,
-          is_hypereel: !!isHypereel,
+          [DB.isSpark]: !!isSpark,
           aspect_ratio: aspectRatio === '9:16' ? '9:16' : '16:9'
         };
         const messageOf = (error: any) => (error ? String(error.message || error) : null);
@@ -528,9 +529,9 @@ export function registerMediaLibraryIpc({ getClipsDir, getLibrary, saveLibrary, 
         createdAt: new Date().toISOString(),
         publishedUrl: null,
         favorite: false,
-        source, // 'capture' | 'replay' | 'auto' | 'import' | 'live' | 'hypereel'
+        source, // 'capture' | 'replay' | 'auto' | 'import' | 'live' | 'boltcut'
         ...(pendingReview ? { pendingReview: true } : {}),
-        // Saved Bragbolt LIVE Studio 9:16 composition, used by HypeTrim exports.
+        // Saved Bragbolt LIVE Studio 9:16 composition, used by BoltCut exports.
         ...(Array.isArray(studioLayout) && studioLayout.length ? { studioLayout } : {})
       };
       const library = getLibrary();

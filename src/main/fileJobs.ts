@@ -82,7 +82,7 @@ export function createFileJobs({ handOffMs = HAND_OFF_MS } = {}) {
       if (!any()) return resolve(true);
       waiting.push({ ok: true, run: resolve });
     }),
-    /** HypeDrop closes now. Stops everything without waiting, because the app does not wait either. */
+    /** Bragbolt closes now. Stops everything without waiting, because the app does not wait either. */
     cancelAll() {
       for (const job of running.values()) {
         job.cancelled = true;
@@ -95,14 +95,14 @@ export function createFileJobs({ handOffMs = HAND_OFF_MS } = {}) {
 const WHAT: Record<JobKind, { doing: string; lost: string }> = {
   export: { doing: 'exporting a clip', lost: 'The unfinished export is thrown away. The original clip stays in your library.' },
   import: { doing: 'importing a video', lost: 'The unfinished import is thrown away. The original file is not touched.' },
-  publish: { doing: 'publishing a clip', lost: 'The clip may or may not be online yet. Publish it again next time, and HypeDrop continues without posting it twice.' }
+  publish: { doing: 'publishing a clip', lost: 'The clip may or may not be online yet. Publish it again next time, and Bragbolt continues without posting it twice.' }
 };
 
 type Deps = {
   jobs: Pick<ReturnType<typeof createFileJobs>, 'any' | 'kinds' | 'idle'>;
   ask: (question: QuitQuestion) => number;
   quit: () => void;
-  /** HypeDrop keeps running for now, so the window must work normally. */
+  /** Bragbolt keeps running for now, so the window must work normally. */
   onWait: () => void;
   onStay: () => void;
   onFailed: () => void;
@@ -122,7 +122,7 @@ export function createJobGuard({ jobs, ask, quit, onWait, onStay, onFailed }: De
       if (waiting) {
         const choice = ask({
           type: 'info', buttons: ['Keep waiting', 'Quit now', 'Do not quit'], defaultId: 0, cancelId: 0,
-          title: 'Almost done', message: `HypeDrop is still ${doing} and quits after that. ${lost}`
+          title: 'Almost done', message: `Bragbolt is still ${doing} and quits after that. ${lost}`
         });
         if (choice === 1) { waiting = null; return true; }
         if (choice === 2) { waiting = null; onStay(); }
@@ -131,7 +131,7 @@ export function createJobGuard({ jobs, ask, quit, onWait, onStay, onFailed }: De
       }
       const choice = ask({
         type: 'info', buttons: ['Finish, then quit', 'Quit now', 'Cancel'], defaultId: 0, cancelId: 2,
-        title: 'HypeDrop is still working', message: `HypeDrop is still ${doing}. If you quit now: ${lost}`
+        title: 'Bragbolt is still working', message: `Bragbolt is still ${doing}. If you quit now: ${lost}`
       });
       if (choice === 1) return true;
       if (choice !== 0) { onStay(); return false; }

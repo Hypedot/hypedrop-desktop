@@ -1,6 +1,6 @@
 # Recording benchmark
 
-Measures what recording costs on a Windows PC, using the app's own recording code. It is a developer tool: it is not part of the installer, and it changes nothing in HypeDrop.
+Measures what recording costs on a Windows PC, using the app's own recording code. It is a developer tool: it is not part of the installer, and it changes nothing in Bragbolt.
 
 ## Run it
 
@@ -23,12 +23,12 @@ node bench/run.mjs --with-d   also recording and replay together
 
 Before you start:
 
-- Close HypeDrop, browsers and downloads. Plug a laptop in.
+- Close Bragbolt, browsers and downloads. Plug a laptop in.
 - Set the screen to 60, 120 or 240 Hz.
 - Turn PC sound on. Beeps are played, and the report uses them to check sound sync.
 - Do not use the computer until it is done. Press **Esc** on the test scene to stop.
 
-The report is saved in `Documents\HypeDrop Benchmark` as `report.html` and `report.json`. Temporary recordings are deleted. A picture of what was recorded from the test scene is saved next to the report, never of a real game.
+The report is saved in `Documents\Bragbolt Benchmark` as `report.html` and `report.json`. Temporary recordings are deleted. A picture of what was recorded from the test scene is saved next to the report, never of a real game.
 
 ### Complete or incomplete
 

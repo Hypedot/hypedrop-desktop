@@ -8,7 +8,7 @@ type Props = {
   onOpen: () => void;
   onFavorite: () => void;
   onTrim: () => void;
-  onHypeTrim?: () => void;
+  onBoltCut?: () => void;
   onDelete: () => void;
   onCopyLink: () => void;
 };
@@ -17,7 +17,7 @@ export const clipLength = (seconds: number) => `${Math.floor((seconds || 0) / 60
 
 const action = 'rounded-lg p-2 text-soft transition-colors hover:bg-raised hover:text-chalk';
 
-export default function ClipCard({ clip, onOpen, onFavorite, onTrim, onHypeTrim, onDelete, onCopyLink }: Props) {
+export default function ClipCard({ clip, onOpen, onFavorite, onTrim, onBoltCut, onDelete, onCopyLink }: Props) {
   const title = clip.title || 'Untitled clip';
   const marks = clip.markers?.length || 0;
   return (
@@ -48,7 +48,7 @@ export default function ClipCard({ clip, onOpen, onFavorite, onTrim, onHypeTrim,
             ? <button onClick={onCopyLink} title="Copy link" aria-label="Copy link" className={action}><Link2 size={16} /></button>
             : <button onClick={onOpen} title="Preview and publish" aria-label="Preview and publish" className={action}><UploadCloud size={16} /></button>}
           <button onClick={onTrim} title={marks ? 'Open Highlight Studio' : 'Trim'} aria-label={marks ? 'Open Highlight Studio' : 'Trim'} className={action}><Scissors size={16} /></button>
-          {onHypeTrim && <button onClick={onHypeTrim} title="BoltCut 9:16" aria-label="BoltCut 9:16" className={action}><Smartphone size={16} /></button>}
+          {onBoltCut && <button onClick={onBoltCut} title="BoltCut 9:16" aria-label="BoltCut 9:16" className={action}><Smartphone size={16} /></button>}
           <button onClick={onDelete} title="Delete" aria-label="Delete" className={`${action} hover:text-red-300`}><Trash2 size={16} /></button>
         </div>
       </div>

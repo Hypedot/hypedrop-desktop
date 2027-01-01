@@ -6,7 +6,7 @@ import { moveTrim } from '../lib/trimRange';
 import { horizontalFocusX, verticalFocusY } from '../lib/studioScenes';
 
 interface ClipTrimmerProps {
-  clip: { id: string; title: string; filePath: string; durationSec?: number; maxSec?: number; startSec?: number; hypeTrim?: boolean; studioLayout?: { rect: { x: number; y: number; w: number; h: number }; visible: boolean; kind: string }[] };
+  clip: { id: string; title: string; filePath: string; durationSec?: number; maxSec?: number; startSec?: number; boltCut?: boolean; studioLayout?: { rect: { x: number; y: number; w: number; h: number }; visible: boolean; kind: string }[] };
   onClose: () => void;
   onTrimmed: () => void;
   onExported?: (message: string, entry?: any) => void;
@@ -22,8 +22,8 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed, onExported }: Cl
   const [trimming, setTrimming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // BoltCut (9:16) export state
-  const [hypeMode, setHypeMode] = useState<'center' | 'blur'>('center');
-  const [hypeCaption, setHypeCaption] = useState('');
+  const [cutMode, setCutMode] = useState<'center' | 'blur'>('center');
+  const [cutCaption, setCutCaption] = useState('');
   const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
@@ -85,16 +85,16 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed, onExported }: Cl
   const studioFocusX = clip.studioLayout?.length ? horizontalFocusX(clip.studioLayout as any) : undefined;
   const studioFocusY = clip.studioLayout?.length ? verticalFocusY(clip.studioLayout as any) : undefined;
 
-  const handleSaveHypeTrim = async () => {
+  const handleSaveBoltCut = async () => {
     setExporting(true);
     setError(null);
     try {
-      const res = await window.electronAPI?.exportHypereel?.({
+      const res = await window.electronAPI?.exportBoltCut?.({
         inputPath: clip.filePath,
         startSec,
         endSec,
-        mode: hypeMode,
-        caption: hypeCaption.trim() || undefined,
+        mode: cutMode,
+        caption: cutCaption.trim() || undefined,
         focusX: studioFocusX,
         focusY: studioFocusY
       });
@@ -103,7 +103,7 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed, onExported }: Cl
           filePath: res.outputPath,
           title: `${clip.title || 'Clip'} (BoltCut)`,
           durationSec: Math.round(Number(selectedDuration)),
-          source: 'hypereel',
+          source: 'boltcut',
           temporary: true
         });
         if (onExported) onExported('BoltCut exported to your clips!', entry);
@@ -124,7 +124,7 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed, onExported }: Cl
         <div className="flex items-center justify-between px-6 py-4 border-b border-line">
           <div className="flex items-center gap-2">
             <AnimatedIcon icon="scissors" size={20} className="text-cyan-300" />
-            <h2 className="display text-xl">{clip.hypeTrim ? 'BoltCut' : 'Trim clip'}</h2>
+            <h2 className="display text-xl">{clip.boltCut ? 'BoltCut' : 'Trim clip'}</h2>
           </div>
           <button onClick={onClose} className="p-1.5 rounded-lg text-dim hover:text-white hover:bg-surface transition-all">
             <X size={20} />
@@ -160,15 +160,15 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed, onExported }: Cl
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={() => setHypeMode('center')}
-                  className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold border transition-colors ${hypeMode === 'center' ? 'bg-iris text-white border-iris' : 'bg-surface border-line text-soft hover:text-white'}`}
+                  onClick={() => setCutMode('center')}
+                  className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold border transition-colors ${cutMode === 'center' ? 'bg-iris text-white border-iris' : 'bg-surface border-line text-soft hover:text-white'}`}
                 >
                   <ZoomIn size={13} /> Action Center Zoom
                 </button>
                 <button
                   type="button"
-                  onClick={() => setHypeMode('blur')}
-                  className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold border transition-colors ${hypeMode === 'blur' ? 'bg-iris text-white border-iris' : 'bg-surface border-line text-soft hover:text-white'}`}
+                  onClick={() => setCutMode('blur')}
+                  className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold border transition-colors ${cutMode === 'blur' ? 'bg-iris text-white border-iris' : 'bg-surface border-line text-soft hover:text-white'}`}
                 >
                   <Smartphone size={13} /> Blurred Backdrop
                 </button>
@@ -179,9 +179,9 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed, onExported }: Cl
               <span className="flex items-center gap-1.5"><Type size={12} /> Caption text <span className="text-dim font-normal">(optional)</span></span>
               <input
                 type="text"
-                value={hypeCaption}
+                value={cutCaption}
                 maxLength={120}
-                onChange={e => setHypeCaption(e.target.value)}
+                onChange={e => setCutCaption(e.target.value)}
                 placeholder="e.g. INSANE CLUTCH"
                 className="mt-1.5 w-full rounded-lg border border-line bg-deep p-2 text-sm text-white placeholder:text-dim"
               />
@@ -189,7 +189,7 @@ export default function ClipTrimmer({ clip, onClose, onTrimmed, onExported }: Cl
 
             <button
               type="button"
-              onClick={handleSaveHypeTrim}
+              onClick={handleSaveBoltCut}
               disabled={exporting || trimming}
               className="w-full rounded-xl bg-ice px-4 py-2.5 text-xs font-bold text-ink hover:bg-white transition-all flex items-center justify-center gap-2 disabled:opacity-50"
             >

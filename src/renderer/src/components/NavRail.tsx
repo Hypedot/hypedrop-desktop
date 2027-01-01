@@ -12,7 +12,7 @@ const groups = [
     { id: 'capture', icon: Video, label: 'Recorder' },
     { id: 'live', icon: Radio, label: 'Live' },
     { id: 'library', icon: Library, label: 'Library' },
-    { id: 'hypereel', icon: Clapperboard, label: 'Sparks' }
+    { id: 'sparks', icon: Clapperboard, label: 'Sparks' }
   ],
   [
     { id: 'discover', icon: Compass, label: 'Discover' },

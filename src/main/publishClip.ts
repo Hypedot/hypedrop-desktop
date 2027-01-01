@@ -65,7 +65,7 @@ type Deps = {
   announce: ((url: string) => Promise<DiscordResult>) | null;
 };
 
-const UNCONFIRMED = 'HypeDrop could not confirm whether the clip is online. Check your connection and publish it again. It will not be posted twice.';
+const UNCONFIRMED = 'Bragbolt could not confirm whether the clip is online. Check your connection and publish it again. It will not be posted twice.';
 
 export async function publishClip(key: string, deps: Deps): Promise<{ publicUrl: string; discord: DiscordResult; resumed: boolean }> {
   const { journal, urlOf, isPublished } = deps;

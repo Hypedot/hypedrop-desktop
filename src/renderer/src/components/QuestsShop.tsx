@@ -6,7 +6,7 @@ type Props = {
   data: QuestsShopData;
   loading: boolean;
   signedIn: boolean;
-  hypePoints: number;
+  volts: number;
   activeAction: string | null;
   onRefresh: () => void;
   onClaim: (quest: QuestProgress) => void;
@@ -26,7 +26,7 @@ export default function QuestsShop({
   data,
   loading,
   signedIn,
-  hypePoints,
+  volts,
   activeAction,
   onRefresh,
   onClaim,
@@ -43,7 +43,7 @@ export default function QuestsShop({
           <p className="mt-2 text-sm text-soft">Finish quests to earn Volts, then spend them on rewards.</p>
         </div>
         <div className="flex items-end gap-6">
-          <p className="text-right"><span className="numerals text-5xl text-amber-300">{hypePoints.toLocaleString()}</span><span className="ml-2 text-sm text-soft">Volts</span></p>
+          <p className="text-right"><span className="numerals text-5xl text-amber-300">{volts.toLocaleString()}</span><span className="ml-2 text-sm text-soft">Volts</span></p>
           <button onClick={onRefresh} disabled={loading} className="btn-glass">{loading ? 'Refreshing…' : 'Refresh'}</button>
         </div>
       </div>
@@ -131,7 +131,7 @@ export default function QuestsShop({
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
             {data.rewards.map(reward => {
               const redeeming = activeAction === `reward:${reward.id}`;
-              const unavailable = !signedIn || hypePoints < reward.costHp || (reward.owned && reward.permanent);
+              const unavailable = !signedIn || volts < reward.costHp || (reward.owned && reward.permanent);
               return (
                 <div key={reward.id} className="glass overflow-hidden">
                   {reward.imageUrl && <img src={reward.imageUrl} alt="" className="h-32 w-full object-cover" />}

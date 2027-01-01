@@ -14,7 +14,8 @@ import HighlightStudio from "./components/HighlightStudio";
 import { markMoment } from "./lib/highlights";
 import Countdown from "./components/Countdown";
 import CreatorProfile from "./components/CreatorProfile";
-import HypeReelFeed from "./components/HypeReelFeed";
+import { DOWNLOAD_PAGE } from "../../shared/serverNames";
+import SparksFeed from "./components/SparksFeed";
 import NavRail from "./components/NavRail";
 import PulseField from "./components/PulseField";
 import ReportBugModal from "./components/ReportBugModal";
@@ -97,7 +98,7 @@ declare global {
       detectGame?: () => Promise<any>;
       showReadyToClip?: (data: { game?: string; thumbnail?: string; icon?: string; bufferSeconds?: number }) => void;
       trimClip?: (data: { inputPath: string; startSec: number; endSec: number }) => Promise<any>;
-      exportHypereel?: (data: { inputPath: string; startSec?: number; endSec?: number; mode?: 'center' | 'blur'; caption?: string; focusX?: number; focusY?: number }) => Promise<any>;
+      exportBoltCut?: (data: { inputPath: string; startSec?: number; endSec?: number; mode?: 'center' | 'blur'; caption?: string; focusX?: number; focusY?: number }) => Promise<any>;
       resolveAutoClip?: (id: string, keep: boolean) => Promise<any>;
       onAuthCallback?: (callback: (url: string) => void) => () => void;
       startOAuth?: (url: string) => Promise<any>;
@@ -258,10 +259,10 @@ export default function App() {
     window.electronAPI?.getAppVersion()
       .then(version => {
         setAppVersion(version);
-        const previousVersion = localStorage.getItem('hypedrop_last_seen_version');
+        const previousVersion = localStorage.getItem('bragbolt_last_seen_version');
         const hasNotes = releaseNotes.some(note => note.version.replace(/^v/i, '') === version.replace(/^v/i, ''));
         if (previousVersion !== version && hasNotes) setShowWhatsNew(true);
-        localStorage.setItem('hypedrop_last_seen_version', version);
+        localStorage.setItem('bragbolt_last_seen_version', version);
       })
       .catch(() => setAppVersion('unknown'));
     refreshLibrary();
@@ -316,7 +317,7 @@ export default function App() {
             setShowWelcome(false);
             setIsGuest(false);
             checkModerator(data.session.user.id);
-            localStorage.setItem('hypedrop_seen_welcome', 'true');
+            localStorage.setItem('bragbolt_seen_welcome', 'true');
             localStorage.removeItem('hd_guest');
           }
         } else if (url.hash) {
@@ -331,7 +332,7 @@ export default function App() {
               setShowWelcome(false);
               setIsGuest(false);
               checkModerator(data.session.user.id);
-              localStorage.setItem('hypedrop_seen_welcome', 'true');
+              localStorage.setItem('bragbolt_seen_welcome', 'true');
               localStorage.removeItem('hd_guest');
             }
           }
@@ -614,8 +615,8 @@ export default function App() {
         args: payload.action === 'seek' ? [payload.currentTime || 0, true] : []
       }), '*');
     };
-    window.addEventListener('hypedrop-watch-playback', syncPlayback);
-  return () => window.removeEventListener('hypedrop-watch-playback', syncPlayback);
+    window.addEventListener('bragbolt-watch-playback', syncPlayback);
+  return () => window.removeEventListener('bragbolt-watch-playback', syncPlayback);
   }, []);
 
   useEffect(() => {
@@ -784,7 +785,7 @@ export default function App() {
     },
     onInstall: () => window.electronAPI?.installUpdate(),
     // Fallback when the in-app updater cannot download: hand the user the installer directly.
-    onDownloadInstaller: () => window.electronAPI?.openExternal?.('https://github.com/Hypedot/hypedrop-desktop/releases/latest')
+    onDownloadInstaller: () => window.electronAPI?.openExternal?.(DOWNLOAD_PAGE)
   };
 
   // Bug Triage is moderator-only: it never appears in the nav or in search for anyone else.
@@ -814,12 +815,12 @@ export default function App() {
   return (
       <WelcomeScreen 
         onGetStarted={() => {
-          localStorage.setItem('hypedrop_seen_welcome', 'true');
+          localStorage.setItem('bragbolt_seen_welcome', 'true');
           localStorage.setItem('hd_guest', '1');
           setShowWelcome(false);
         }} 
         onSignedIn={() => {
-          localStorage.setItem('hypedrop_seen_welcome', 'true');
+          localStorage.setItem('bragbolt_seen_welcome', 'true');
           localStorage.removeItem('hd_guest');
           setIsGuest(false);
           setShowWelcome(false);
@@ -881,14 +882,14 @@ export default function App() {
         onReportBug={openBugReport}
       />
       <div className="relative z-10 flex-1 flex flex-col min-w-0">
-        {activeView === 'hypereel' && (
-          <HypeReelFeed
+        {activeView === 'sparks' && (
+          <SparksFeed
             session={session}
             onCreate={() => {
               const latest = libraryData.clips[0];
               if (latest?.filePath) {
                 const duration = Number(latest.durationSec) || 0;
-                setTrimmingClip({ ...latest, durationSec: duration > 60 ? 60 : duration, maxSec: 60, startSec: 0, hypeTrim: true });
+                setTrimmingClip({ ...latest, durationSec: duration > 60 ? 60 : duration, maxSec: 60, startSec: 0, boltCut: true });
                 setActiveView('capture');
                 scrollRef.current?.scrollTo(0, 0);
               } else {
@@ -915,11 +916,11 @@ export default function App() {
                 publishing={isPublishing}
                 onPublish={handlePublish}
                 libraryClips={libraryData.clips}
-                onHypeTrim={() => {
+                onBoltCut={() => {
                   const clip = libraryData.clips.find(item => item.id === compressedVideo.libraryId);
                   if (clip) {
                     const duration = Number(clip.durationSec) || 0;
-                    setTrimmingClip({ ...clip, durationSec: duration > 60 ? 60 : duration, maxSec: 60, startSec: 0, hypeTrim: true });
+                    setTrimmingClip({ ...clip, durationSec: duration > 60 ? 60 : duration, maxSec: 60, startSec: 0, boltCut: true });
                     setActiveView('capture');
                   }
                 }}
@@ -927,7 +928,7 @@ export default function App() {
                   const clip = libraryData.clips.find(item => item.id === compressedVideo.libraryId);
                   if (clip) {
                     const duration = Number(clip.durationSec) || 0;
-                    setTrimmingClip({ ...clip, durationSec: duration > 60 ? 60 : duration, maxSec: 60, startSec: 0, hypeTrim: true });
+                    setTrimmingClip({ ...clip, durationSec: duration > 60 ? 60 : duration, maxSec: 60, startSec: 0, boltCut: true });
                     setActiveView('capture');
                   }
                 }}

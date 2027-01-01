@@ -1,5 +1,5 @@
 {
-  "name": "hypedrop-desktop",
+  "name": "bragbolt",
   "version": "1.8.3",
   "description": "Bragbolt - Game screen-capture and clip-sharing studio",
   "main": "out/main/index.js",
@@ -16,7 +16,7 @@
     "release:win": "electron-vite build && electron-builder --win --publish always"
   },
   "build": {
-    "appId": "com.hyped.hypedrop",
+    "appId": "com.bragbolt.desktop",
     "productName": "Bragbolt",
     "icon": "resources/icon.ico",
     "files": [
@@ -39,7 +39,7 @@
     "win": {
       "target": "nsis",
       "icon": "resources/icon.ico",
-      "executableName": "HypeDrop"
+      "executableName": "Bragbolt"
     },
     "nsis": {
       "artifactName": "Bragbolt-Setup.${ext}",
@@ -47,6 +47,7 @@
       "uninstallerIcon": "resources/icon.ico",
       "installerHeaderIcon": "resources/icon.ico",
       "include": "build/installer.nsh",
+      "guid": "baf07bec-f248-5126-a5c7-539406530ad5",
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,

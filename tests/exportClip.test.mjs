@@ -58,8 +58,8 @@ test('a trim appears under its real name only when it is complete', async t => {
 
 for (const [name, channel, data] of [
   ['a trim', 'clip:trim', {}],
-  ['a HypeTrim', 'clip:hypereel', { mode: 'blur' }],
-  ['a HypeTrim with a caption', 'clip:hypereel', { mode: 'blur', caption: 'INSANE CLUTCH' }]
+  ['a BoltCut', 'clip:boltcut', { mode: 'blur' }],
+  ['a BoltCut with a caption', 'clip:boltcut', { mode: 'blur', caption: 'INSANE CLUTCH' }]
 ]) test(`quitting during ${name} stops ffmpeg and leaves nothing behind`, async t => {
   const world = app(t);
   const run = world.call(channel, { inputPath: world.input, startSec: 0, endSec: 20, ...data });
@@ -86,7 +86,7 @@ test('a source that cannot be read fails without leaving a file', async t => {
   const world = app(t);
   fs.writeFileSync(world.input, 'not a video');
   await assert.rejects(world.call('clip:trim', { inputPath: world.input, startSec: 0, endSec: 1 }));
-  await assert.rejects(world.call('clip:hypereel', { inputPath: world.input, startSec: 0, endSec: 1 }));
+  await assert.rejects(world.call('clip:boltcut', { inputPath: world.input, startSec: 0, endSec: 1 }));
   assert.deepEqual(world.files(), []);
   assert.equal(world.jobs.any(), false);
 });

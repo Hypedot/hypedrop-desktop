@@ -200,6 +200,6 @@ test('restart to update explains failed-save and recovered-recording blocks', ()
   const main = fs.readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8');
   assert.match(main, /Restart to update is not ready/);
   assert.match(main, /Restart to update cancelled/);
-  assert.match(main, /clip could not be saved, so HypeDrop did not restart to update/);
+  assert.match(main, /clip could not be saved, so Bragbolt did not restart to update/);
   assert.match(main, /attentionPaths\(\)\.join/);
 });

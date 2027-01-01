@@ -21,7 +21,7 @@ export default function Celebrations({ items, onDone, paused, quiet }: Props) {
 
   if (!ready) return null;
   return next.type === 'level'
-    ? <LevelUp key={`level-${next.level}`} level={next.level} hypePoints={next.hypePoints} quiet={quiet} onDone={onDone} />
+    ? <LevelUp key={`level-${next.level}`} level={next.level} volts={next.volts} quiet={quiet} onDone={onDone} />
     : <Toast key={next.type === 'quest' ? next.quest.id : next.type === 'medal' ? `${next.track.metric}${next.tier}` : 'sweep'} item={next} quiet={quiet} onDone={onDone} hurry={items.length > 2} />;
 }
 
@@ -60,7 +60,7 @@ function Toast({ item, onDone, quiet, hurry }: { item: Exclude<Celebration, { ty
   );
 }
 
-function LevelUp({ level, hypePoints, quiet, onDone }: { level: number; hypePoints: number; quiet: boolean; onDone: () => void }) {
+function LevelUp({ level, volts, quiet, onDone }: { level: number; volts: number; quiet: boolean; onDone: () => void }) {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const index = rankIndex(level);
   const newRank = RANKS[index].from === level;
@@ -89,7 +89,7 @@ function LevelUp({ level, hypePoints, quiet, onDone }: { level: number; hypePoin
         <div className="after-hit">
           <h2 className="display mt-8 text-5xl">{newRank ? `You are ${/^[AEIOU]/.test(RANKS[index].name) ? 'an' : 'a'} ${RANKS[index].name}` : `Level ${level}`}</h2>
           <p className="mt-4 text-lg text-soft">
-            <span className="font-semibold text-amber-300">+{hypePoints} Volts</span>
+            <span className="font-semibold text-amber-300">+{volts} Volts</span>
             {nextRank && <>, {nextRank.from - level} {nextRank.from - level === 1 ? 'level' : 'levels'} to {nextRank.name}</>}
           </p>
           <button ref={buttonRef} onClick={onDone} className="btn-ice mt-8 h-12 px-8 text-base">Keep going</button>

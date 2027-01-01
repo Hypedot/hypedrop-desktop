@@ -1,3 +1,4 @@
+import { DB } from '../../../shared/serverNames';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Copy, KeyRound, Search, ShieldCheck, UserCog, Users, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
@@ -9,7 +10,7 @@ type AdminUser = {
   username: string;
   email: string | null;
   level: number;
-  hype_points: number;
+  [DB.points]: number;
   is_head_mod: boolean;
   is_developer: boolean;
   is_moderator: boolean;
@@ -289,7 +290,7 @@ function TeamRoles() {
                     <RoleBadges user={user} />
                   </p>
                   <p className="truncate text-2xs text-dim">
-                    {user.email || 'no email'} · LVL {user.level} · {user.hype_points} pts
+                    {user.email || 'no email'} · LVL {user.level} · {user[DB.points]} pts
                     {user.created_at ? ` · joined ${new Date(user.created_at).toLocaleDateString()}` : ''}
                   </p>
                 </div>

@@ -58,13 +58,13 @@ export default function HighlightStudio({ clip, onClose, onSaved, onTrimWhole }:
     videoRef.current?.pause();
     try {
       const source = { inputPath: clip.filePath, startSec: range.start, endSec: range.end };
-      const result = format === 'wide' ? await api.trimClip?.(source) : await api.exportHypereel?.({ ...source, mode: framing });
+      const result = format === 'wide' ? await api.trimClip?.(source) : await api.exportBoltCut?.({ ...source, mode: framing });
       if (!result?.ok || !result.outputPath) throw new Error('The highlight could not be saved.');
       await api.saveClip({
         filePath: result.outputPath,
         title: title.trim() || `${clip.title || 'Stream'}, ${clock(marker.t)}`,
         durationSec: Math.max(1, Math.round(range.end - range.start)),
-        source: format === 'wide' ? 'import' : 'hypereel',
+        source: format === 'wide' ? 'import' : 'boltcut',
         temporary: true
       });
       setSaved({ ...saved, [selected]: format === 'wide' ? 'Saved' : 'Saved 9:16' });

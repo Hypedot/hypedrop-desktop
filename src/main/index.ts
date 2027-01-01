@@ -14,6 +14,8 @@ import { createClient } from '@supabase/supabase-js';
 import { autoUpdater } from 'electron-updater';
 import { spawn } from 'child_process';
 import { registerMediaLibraryIpc, hasActiveLiveFfmpeg, hasUndecidedLiveRecording, handleRendererGone } from './mediaLibraryIpc';
+import { currentLibrary, currentPath, moveOldData, OLD_PROTOCOL, removeOldDownloads, settingsFile } from './oldName';
+import { DOWNLOAD_PAGE } from '../shared/serverNames';
 import { unsavedClips } from './unsavedClips';
 import { createQuitGuard } from './quitGuard';
 import { createJobGuard, fileJobs } from './fileJobs';
@@ -40,12 +42,18 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 if (ffmpegPath) ffmpeg.setFfmpegPath(ffmpegPath.replace('app.asar', 'app.asar.unpacked'));
 if (ffprobeStatic) ffmpeg.setFfprobePath(ffprobeStatic.path.replace('app.asar', 'app.asar.unpacked'));
 
-const APP_SETTINGS_FILE = join(app.getPath('userData'), 'hypedrop-settings.json');
+// Before anything reads or opens the data folder.
+const DATA_DIR = app.isPackaged ? moveOldData(app.getPath('userData')) : app.getPath('userData');
+if (DATA_DIR !== app.getPath('userData')) {
+  app.setPath('userData', DATA_DIR);
+  app.setPath('sessionData', DATA_DIR);
+}
+const APP_PROTOCOL = 'bragbolt';
+const APP_SETTINGS_FILE = settingsFile(DATA_DIR);
 let CLIPS_DIR = join(app.getPath('userData'), 'clips');
 let LIBRARY_FILE = join(CLIPS_DIR, 'library.json');
 
 // Where a user can get a fresh build if the app ever fails to start.
-const DOWNLOAD_PAGE = 'https://github.com/Hypedot/hypedrop-desktop/releases/latest';
 
 // A crash before the window is up must still be recoverable: try to update first, and if that is not
 // possible either, offer a direct download link instead of dying silently.
@@ -100,7 +108,7 @@ let startupWindow: ReturnType<typeof createStartupWindow> | null = null;
 
 function applyClipsLocation(location?: string) {
   const settings = loadAppSettings();
-  const customLocation = typeof location === 'string' && location ? location : settings.clipsLocation;
+  const customLocation = currentPath(typeof location === 'string' && location ? location : settings.clipsLocation, DATA_DIR);
   if (typeof customLocation === 'string' && customLocation) {
     CLIPS_DIR = customLocation;
   } else {
@@ -116,6 +124,12 @@ function applyClipsLocation(location?: string) {
   }
   LIBRARY_FILE = join(CLIPS_DIR, 'library.json');
   if (!fs.existsSync(LIBRARY_FILE)) fs.writeFileSync(LIBRARY_FILE, JSON.stringify([]));
+  try {
+    const updated = currentLibrary(getLibrary(), DATA_DIR);
+    if (updated) saveLibrary(updated);
+  } catch (err) {
+    console.error('[Main] The clip list could not be updated to the new folder:', err);
+  }
 }
 
 applyClipsLocation();
@@ -707,20 +721,15 @@ function createWindow() {
   });
 }
 
-  app.setAsDefaultProtocolClient('hypedrop');
-
-  if (process.defaultApp) {
-    if (process.argv.length >= 2) {
-      app.setAsDefaultProtocolClient('hypedrop', process.execPath, [path.resolve(process.argv[1])]);
-    }
-  } else {
-    app.setAsDefaultProtocolClient('hypedrop');
+  for (const protocol of [APP_PROTOCOL, OLD_PROTOCOL]) {
+    if (process.defaultApp && process.argv.length >= 2) app.setAsDefaultProtocolClient(protocol, process.execPath, [path.resolve(process.argv[1])]);
+    else app.setAsDefaultProtocolClient(protocol);
   }
 
   const startPrimaryInstance = () => {
     app.on('second-instance', (_event, commandLine) => {
       restoreMainWindow();
-      const url = commandLine.find(arg => arg.startsWith('hypedrop://'));
+      const url = commandLine.find(arg => [APP_PROTOCOL, OLD_PROTOCOL].some(protocol => arg.startsWith(`${protocol}://`)));
       if (url) {
         mainWindow?.webContents.send('auth:callback', url);
       }
@@ -744,7 +753,7 @@ function createWindow() {
       let uninstallerPath: string | null = null;
       try {
         const entries = fs.readdirSync(installDir);
-        const exact = entries.find(name => name.toLowerCase() === 'uninstall hypedrop.exe');
+        const exact = entries.find(name => name.toLowerCase() === 'uninstall bragbolt.exe');
         const fallback = entries.find(name => /^uninstall.*\.exe$/i.test(name));
         uninstallerPath = exact
           ? join(installDir, exact)
@@ -931,7 +940,7 @@ function createWindow() {
     if (blocked) {
       void dialog.showMessageBox({
         type: 'warning', title: 'Restart to update is not ready',
-        message: `HypeDrop cannot restart to update because ${blocked}. Save or discard it first, then try again.`
+        message: `Bragbolt cannot restart to update because ${blocked}. Save or discard it first, then try again.`
       });
       return;
     }
@@ -942,7 +951,7 @@ function createWindow() {
       if (!done.every(Boolean) || hasUndecidedLiveRecording() || unsavedClips.hasAttention()) {
         void dialog.showMessageBox({
           type: 'error', title: 'Restart to update cancelled',
-          message: 'Your clip could not be saved, so HypeDrop did not restart to update. Check the recording message in the app, save or discard the recording, then try again.' +
+          message: 'Your clip could not be saved, so Bragbolt did not restart to update. Check the recording message in the app, save or discard the recording, then try again.' +
             (unsavedClips.hasAttention() ? `\n\nRecovered recording:\n${unsavedClips.attentionPaths().join('\n')}` : '')
         });
         return;
@@ -984,6 +993,8 @@ function createWindow() {
     handleLocalMedia(getLibrary);
     if (!(await isPrimaryInstance)) return;
     removeUnfinished(CLIPS_DIR);
+    // Later, because the installer that brought this version may still be closing.
+    setTimeout(() => removeOldDownloads(process.env.LOCALAPPDATA), 60000);
     // An offline feed must never block app launch.
     if (app.isPackaged) {
       startupCheckRequested = true;
@@ -1118,7 +1129,7 @@ function createWindow() {
     });
   });
 
-// Set by "Uninstall HypeDrop" until the app has closed or the player decided to stay.
+// Set by "Uninstall Bragbolt" until the app has closed or the player decided to stay.
 let pendingUninstaller: string | null = null;
 let quitApproved = false;
 let liveQuitTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1161,8 +1172,8 @@ const quitGuard = createQuitGuard({
     restoreMainWindow();
     void dialog.showMessageBox({
       type: 'error',
-      title: 'HypeDrop did not quit',
-      message: 'Your clip could not be saved, so HypeDrop stayed open. Check the message in the app before you quit.'
+      title: 'Bragbolt did not quit',
+      message: 'Your clip could not be saved, so Bragbolt stayed open. Check the message in the app before you quit.'
     });
   }
 });
@@ -1184,8 +1195,8 @@ const jobGuard = createJobGuard({
     restoreMainWindow();
     void dialog.showMessageBox({
       type: 'error',
-      title: 'HypeDrop did not quit',
-      message: 'Something HypeDrop was still working on did not finish, so it stayed open. Check the message in the app before you quit.'
+      title: 'Bragbolt did not quit',
+      message: 'Something Bragbolt was still working on did not finish, so it stayed open. Check the message in the app before you quit.'
     });
   }
 });
@@ -1196,7 +1207,7 @@ app.on('will-quit', () => {
   if (!pendingUninstaller) return;
   const uninstallerPath = pendingUninstaller;
   pendingUninstaller = null;
-  const failed = (err: any) => dialog.showErrorBox('HypeDrop could not be uninstalled', err?.message || String(err));
+  const failed = (err: any) => dialog.showErrorBox('Bragbolt could not be uninstalled', err?.message || String(err));
   try {
     const uninstaller = spawn(uninstallerPath, [], { detached: true, stdio: 'ignore', windowsHide: false });
     uninstaller.on('error', failed);
@@ -1210,7 +1221,7 @@ app.on('will-quit', () => {
       const response = dialog.showMessageBoxSync({
         type: 'info', buttons: ['Keep waiting', 'Quit now'], defaultId: 0, cancelId: 0,
         title: 'Still closing your stream',
-        message: 'HypeDrop is marking your stream as ended before quitting.'
+        message: 'Bragbolt is marking your stream as ended before quitting.'
       });
       if (response === 0) {
         // Only block this second quit attempt. The approved stream shutdown continues:

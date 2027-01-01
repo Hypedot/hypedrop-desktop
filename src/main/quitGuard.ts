@@ -1,5 +1,5 @@
 /**
- * Decides whether HypeDrop may quit, so nothing recorded is lost without the player knowing
+ * Decides whether Bragbolt may quit, so nothing recorded is lost without the player knowing
  * (pure, so it can be tested without Electron).
  */
 export type QuitState = { recording: boolean; live: boolean; saving: boolean; undecided: boolean; attention?: boolean; attentionPaths?: string[] };
@@ -20,7 +20,7 @@ type Deps = {
   /** False when a save failed. */
   whenSaved: (options: { skipRecording: boolean }) => Promise<boolean>;
   quit: () => void;
-  /** HypeDrop stays open after all, although it was about to quit. */
+  /** Bragbolt stays open after all, although it was about to quit. */
   onStay: () => void;
   /** The player stayed to save or discard the stream recording. */
   onReviewRecording: () => void;
@@ -42,7 +42,7 @@ const undecidedQuestion: QuitQuestion = {
   defaultId: 0,
   cancelId: 0,
   title: 'Stream recording not saved',
-  message: 'Your last stream recording has not been saved or discarded. If you quit now, you cannot save it from HypeDrop. ' +
+  message: 'Your last stream recording has not been saved or discarded. If you quit now, you cannot save it from Bragbolt. ' +
     'Choose Cancel to save or discard it first.'
 };
 
@@ -56,7 +56,7 @@ const attentionQuestion = (state: QuitState): QuitQuestion => ({
   defaultId: 0,
   cancelId: 0,
   title: 'Recovered recording needs attention',
-  message: 'A recording was recovered on disk but is not in your library yet. If you quit now, HypeDrop may not be able to reopen it.' +
+  message: 'A recording was recovered on disk but is not in your library yet. If you quit now, Bragbolt may not be able to reopen it.' +
     (state.attentionPaths?.length ? `\n\nRecovered recording location:\n${state.attentionPaths.join('\n')}` : '')
 });
 
@@ -69,9 +69,9 @@ const savingQuestion = (state: QuitState): QuitQuestion => {
     cancelId: 2,
     title: 'Your clip is still being saved',
     message: (recording || live
-      ? `HypeDrop is still saving a clip, and you are still ${live ? 'streaming' : 'recording'}. Quitting now would lose that clip. ` +
-        `The ${live ? 'stream ends and its recording' : 'current recording'} is not saved when HypeDrop quits.`
-      : 'HypeDrop is still saving your last clip. Quitting now would lose it.') + alsoUndecided(state)
+      ? `Bragbolt is still saving a clip, and you are still ${live ? 'streaming' : 'recording'}. Quitting now would lose that clip. ` +
+        `The ${live ? 'stream ends and its recording' : 'current recording'} is not saved when Bragbolt quits.`
+      : 'Bragbolt is still saving your last clip. Quitting now would lose it.') + alsoUndecided(state)
   };
 };
 
@@ -81,7 +81,7 @@ const waitingQuestion = (state: QuitState): QuitQuestion => ({
   defaultId: 0,
   cancelId: 0,
   title: 'Still saving your clip',
-  message: 'HypeDrop quits as soon as your clip is saved. Quitting now would lose it' +
+  message: 'Bragbolt quits as soon as your clip is saved. Quitting now would lose it' +
     `${state.recording || state.live ? `, and what you are ${state.live ? 'streaming' : 'recording'} is not saved` : ''}.` +
     alsoUndecided(state)
 });

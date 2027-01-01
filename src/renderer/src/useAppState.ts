@@ -27,7 +27,7 @@ export function useAppState() {
   const [showLiveModal, setShowLiveModal] = useState(false);
   const [hasDismissedModal, setHasDismissedModal] = useState(false);
 
-  const [activeView, setActiveView] = useState<'capture' | 'live' | 'discover' | 'library' | 'quests' | 'games' | 'challenges' | 'profile' | 'help' | 'settings' | 'creator' | 'hypereel'>('discover');
+  const [activeView, setActiveView] = useState<'capture' | 'live' | 'discover' | 'library' | 'quests' | 'games' | 'challenges' | 'profile' | 'help' | 'settings' | 'creator' | 'sparks'>('discover');
   const [session, setSession] = useState<any>(null);
   const [isModerator, setIsModerator] = useState(false);
   const [sources, setSources] = useState<any[]>([]);
@@ -59,7 +59,7 @@ export function useAppState() {
   const [isPro, setIsPro] = useState(false);
   const [profileProgress, setProfileProgress] = useState<ProfileProgress>(() => {
     const defaults: ProfileProgress = {
-      xp: 0, level: 1, hypePoints: 0, nameColor: '#06B6D4', nameGlow: false, nameFont: 'Inter',
+      xp: 0, level: 1, volts: 0, nameColor: '#06B6D4', nameGlow: false, nameFont: 'Inter',
       isPro: false, proExpiresAt: null, activeBadge: null, chatFlair: null,
       nameAuraEnabled: false, nameAuraColor: '#06B6D4', isBetaTester: false,
       isHeadMod: false, isDeveloper: false, isModerator: false, activeIcon: null,
@@ -180,7 +180,7 @@ export function useAppState() {
   });
 
   const [showWelcome, setShowWelcome] = useState<boolean>(() => {
-    return !localStorage.getItem('hypedrop_seen_welcome') && !localStorage.getItem('hd_guest');
+    return !localStorage.getItem('bragbolt_seen_welcome') && !localStorage.getItem('hd_guest');
   });
   const [showWhatsNew, setShowWhatsNew] = useState(false);
   const [showReleaseNotes, setShowReleaseNotes] = useState(false);
@@ -419,13 +419,13 @@ export interface AppActions {
   saveRecording(file: Awaited<ReturnType<typeof openCaptureFile>>, duration: number): Promise<void>;
   openInPublisher(video: { path: string; size?: number; libraryId?: string; publishedUrl?: string | null; durationSec?: number; source?: string; }, title: string): void;
   chooseSource(id: string): void;
-  clipActions(clip: any): { onOpen: () => void; onFavorite: () => undefined; onTrim: () => void; onHypeTrim: () => void; onDelete: () => undefined; onCopyLink: () => void; };
+  clipActions(clip: any): { onOpen: () => void; onFavorite: () => undefined; onTrim: () => void; onBoltCut: () => void; onDelete: () => undefined; onCopyLink: () => void; };
   selectCaptureQuality(quality: "1080p" | "1440p" | "4k"): void;
   updateQualitySettings(next: RecordingQualitySettings): void;
   toggleRecording(): void;
   stopRecording(): void;
   requireAccount(action: string): boolean;
-  handlePublish(postToHypeReel?: boolean): Promise<void>;
+  handlePublish(postToSparks?: boolean): Promise<void>;
   handleImport(): Promise<void>;
   /** Takes the open clip offline. The file on this PC stays. */
   unpublishClip(): Promise<void>;
@@ -433,8 +433,8 @@ export interface AppActions {
   toggleFavorite(id: string): Promise<void>;
   deleteClip(id: string): Promise<void>;
   quickRepair(): Promise<void>;
-  diagnosticReport(): { version: string; activeView: "capture" | "live" | "discover" | "library" | "quests" | "games" | "challenges" | "profile" | "help" | "settings" | "creator" | "hypereel"; detectedGame: any; sourceCount: number; clipCount: number; storageUsedMb: number; isPro: boolean; isRecording: boolean; replayEnabled: boolean; captureQuality: string; };
-  bugDiagnostics(): { os: string; gpu: string[]; encoder: "gpu" | "cpu"; gpuEncoder: string; fps: number; bitrateKbps: number; autoClips: boolean; isGuest: boolean; reportedAt: string; version: string; activeView: "capture" | "live" | "discover" | "library" | "quests" | "games" | "challenges" | "profile" | "help" | "settings" | "creator" | "hypereel"; detectedGame: any; sourceCount: number; clipCount: number; storageUsedMb: number; isPro: boolean; isRecording: boolean; replayEnabled: boolean; captureQuality: string; };
+  diagnosticReport(): { version: string; activeView: "capture" | "live" | "discover" | "library" | "quests" | "games" | "challenges" | "profile" | "help" | "settings" | "creator" | "sparks"; detectedGame: any; sourceCount: number; clipCount: number; storageUsedMb: number; isPro: boolean; isRecording: boolean; replayEnabled: boolean; captureQuality: string; };
+  bugDiagnostics(): { os: string; gpu: string[]; encoder: "gpu" | "cpu"; gpuEncoder: string; fps: number; bitrateKbps: number; autoClips: boolean; isGuest: boolean; reportedAt: string; version: string; activeView: "capture" | "live" | "discover" | "library" | "quests" | "games" | "challenges" | "profile" | "help" | "settings" | "creator" | "sparks"; detectedGame: any; sourceCount: number; clipCount: number; storageUsedMb: number; isPro: boolean; isRecording: boolean; replayEnabled: boolean; captureQuality: string; };
   openBugReport(): void;
   handleSettingsSearch(value: string): void;
   openSignIn(): void;

@@ -1,3 +1,4 @@
+import { WEBSITE } from '../../shared/serverNames';
 import { Bug, ExternalLink } from "lucide-react";
 import React from "react";
 import AnimatedIcon, { ANIMATED_ICON_KEYS, UserAnimatedBadge, iconLabel } from "./components/AnimatedIcon";
@@ -319,7 +320,7 @@ export function createAccountActions(getContext: () => AccountBindings) {
   function openSignIn() {
     const { setShowWelcome } = getContext();
     localStorage.removeItem('hd_guest');
-    localStorage.removeItem('hypedrop_seen_welcome');
+    localStorage.removeItem('bragbolt_seen_welcome');
     setShowWelcome(true);
   }
 
@@ -459,7 +460,7 @@ export function createAccountActions(getContext: () => AccountBindings) {
             <div className="w-full pt-3 border-t border-line grid grid-cols-2 gap-3">
               <div className="text-xs text-soft">
                 <span className="font-bold text-cyan-300">LVL {profileProgress.level}</span>
-                <p className="mt-1">{profileProgress.xp % 250} / 250 XP · {profileProgress.hypePoints} Volts</p>
+                <p className="mt-1">{profileProgress.xp % 250} / 250 XP · {profileProgress.volts} Volts</p>
                 <div className="mt-2 h-1.5 rounded-full bg-well overflow-hidden">
                   <div className="h-full bg-beam" style={{ width: `${((profileProgress.xp % 250) / 250) * 100}%` }} />
                 </div>
@@ -563,7 +564,7 @@ export function createAccountActions(getContext: () => AccountBindings) {
               />
             </div>
             <a
-              href="https://hyped-rob-run-tracker.pages.dev/clips/"
+              href={`${WEBSITE}/clips/`}
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-2 text-xs text-cyan-400 hover:text-cyan-300"

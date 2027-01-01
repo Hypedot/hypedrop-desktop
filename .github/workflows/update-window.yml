@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # v1.8.3 is the last version called HypeDrop, so this is the update its players get.
+        # v1.8.3 is the last version with the old name, so this is the update its players get.
         from: [this version, v1.8.3]
     steps:
       - uses: actions/checkout@v4

@@ -30,7 +30,7 @@ export default function HubViews({ ctx }: { ctx: any }) {
       data={ctx.questsShopData}
       loading={ctx.questsLoading}
       signedIn={!!ctx.session?.user}
-      hypePoints={ctx.profileProgress.hypePoints}
+      volts={ctx.profileProgress.volts}
       activeAction={ctx.questAction}
       onRefresh={() => void ctx.refreshQuests(true)}
       onClaim={quest => void ctx.handleClaimQuest(quest)}
