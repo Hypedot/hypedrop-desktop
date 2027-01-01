@@ -322,10 +322,18 @@ ManifestDPIAware true
     ${andIf} $hasPerMachineInstallation == "1"
       ; FIND_PROCESS filters by the current Windows user, which is the separate
       ; administrator here. Search every session and both executable names.
-      ${nsProcess::FindProcess} "${APP_EXECUTABLE_FILENAME}" $R0
-      ${if} $R0 != 0
-        ${nsProcess::FindProcess} "${OLD_EXECUTABLE}" $R0
-      ${endIf}
+      StrCpy $R1 0
+      ${do}
+        ${nsProcess::FindProcess} "${APP_EXECUTABLE_FILENAME}" $R0
+        ${if} $R0 != 0
+          ${nsProcess::FindProcess} "${OLD_EXECUTABLE}" $R0
+        ${endIf}
+        ${if} $R0 != 0
+          ${exitDo}
+        ${endIf}
+        Sleep 100
+        IntOp $R1 $R1 + 1
+      ${loopUntil} $R1 > 100
       ${if} $R0 == 0
         ; The initiating process already exited. Anything left belongs to another
         ; session/user; never kill it automatically during an all-users update.
