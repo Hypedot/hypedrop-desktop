@@ -61,8 +61,8 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm; sleep 1; ls -l /dev/kvm
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
-          sudo apt-get update -q; sudo apt-get install -yq qemu-system-x86 qemu-utils ovmf genisoimage imagemagick >/dev/null
-          pip install -q pywinrm
+          sudo apt-get update -q; sudo apt-get install -yq qemu-system-x86 qemu-utils ovmf genisoimage imagemagick ffmpeg >/dev/null
+          pip install -q pywinrm websocket-client
           df -h / /mnt; free -g; nproc
       - uses: actions/cache/restore@v4
         id: base
@@ -78,8 +78,8 @@ jobs:
           path: base.qcow2
           key: windows-base-v1
       - name: Tests
-        if: hashFiles('vm/tests.py') != ''
-        run: python3 -u vm/tests.py
+        if: hashFiles('vm/scenarios.py') != ''
+        run: python3 -u vm/scenarios.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
