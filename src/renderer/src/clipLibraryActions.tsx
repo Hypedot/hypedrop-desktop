@@ -136,6 +136,7 @@ export function createClipLibraryActions(getContext: () => ClipLibraryBindings) 
       setCompressedVideo((current: any) => current?.path === compressedVideo.path ? { ...current, publishedUrl: result.publicUrl } : current);
       setSuccessBanner(result.discord === 'sent' ? "Published to HypeDrop & Discord!" : "Published to HypeDrop!");
       if (result.discord === 'failed') setErrorBanner('The clip is online, but the Discord post failed. Check the webhook URL.');
+      if (result.discord === 'unknown') setErrorBanner('The clip is online, but Discord did not confirm the post. Look in the channel before you post it there yourself.');
       progression.track('publishes');
       refreshLibrary();
       // The clip is already online, so a problem with XP must not look like a failed upload.

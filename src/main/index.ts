@@ -16,6 +16,9 @@ import { spawn } from 'child_process';
 import { registerMediaLibraryIpc, hasActiveLiveFfmpeg, hasUndecidedLiveRecording, handleRendererGone } from './mediaLibraryIpc';
 import { unsavedClips } from './unsavedClips';
 import { createQuitGuard } from './quitGuard';
+import { createJobGuard, fileJobs } from './fileJobs';
+import { removeUnfinished } from './wholeFile';
+import { probeWith } from './importVideo';
 import { countdownPage } from './countdownPage';
 import { createHotkeys, type HotkeyAction } from './hotkeys';
 import { readyToastPage } from './readyToastPage';
@@ -550,6 +553,7 @@ function createWindow() {
     isLive = false;
     hotkeys.setLive(false);
     closeOverlayWindow();
+    fileJobs.windowGone();
     void handleRendererGone();
   });
   mainWindow.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
@@ -790,7 +794,7 @@ function createWindow() {
   const installUpdate = (automatic = false) => {
     if (!canInstallUpdate({
       automatic, userSessionStarted, recording: isRecording, live: isLive,
-      rendererBusy: rendererUpdateBusy, activeEncoder: hasActiveLiveFfmpeg() || unsavedClips.any() || hasUndecidedLiveRecording(),
+      rendererBusy: rendererUpdateBusy, activeEncoder: hasActiveLiveFfmpeg() || unsavedClips.any() || fileJobs.any() || hasUndecidedLiveRecording(),
       installing: isQuittingForUpdate, downloaded: lastUpdateStatus.state === 'downloaded',
       packaged: app.isPackaged
     })) return;
@@ -920,10 +924,10 @@ function createWindow() {
   const installWhenSaved = () => {
     if (isRecording || isLive || hasUndecidedLiveRecording() || unsavedClips.hasAttention()) return;
     const wait = pendingUpdateInstall = {};
-    void unsavedClips.whenSaved().then(saved => {
+    void Promise.all([unsavedClips.whenSaved(), fileJobs.idle()]).then(done => {
       if (pendingUpdateInstall !== wait) return;
       pendingUpdateInstall = null;
-      if (saved && !hasUndecidedLiveRecording() && !unsavedClips.hasAttention()) installUpdate();
+      if (done.every(Boolean) && !hasUndecidedLiveRecording() && !unsavedClips.hasAttention()) installUpdate();
     });
   };
   ipcMain.on('updater:install', installWhenSaved);
@@ -959,6 +963,7 @@ function createWindow() {
   app.whenReady().then(async () => {
     handleLocalMedia(getLibrary);
     if (!(await isPrimaryInstance)) return;
+    removeUnfinished(CLIPS_DIR);
     // An offline feed must never block app launch.
     if (app.isPackaged) {
       startupCheckRequested = true;
@@ -1141,7 +1146,31 @@ const quitGuard = createQuitGuard({
   }
 });
 
+const jobGuard = createJobGuard({
+  jobs: fileJobs,
+  ask: question => dialog.showMessageBoxSync(question),
+  quit: () => {
+    isQuitting = true;
+    app.quit();
+  },
+  // Until the work is done the window only hides when it is closed, or the export could not reach the library.
+  onWait: () => { isQuitting = false; },
+  onStay: () => {
+    isQuitting = false;
+    pendingUninstaller = null;
+  },
+  onFailed: () => {
+    restoreMainWindow();
+    void dialog.showMessageBox({
+      type: 'error',
+      title: 'HypeDrop did not quit',
+      message: 'Something HypeDrop was still working on did not finish, so it stayed open. Check the message in the app before you quit.'
+    });
+  }
+});
+
 app.on('will-quit', () => {
+  fileJobs.cancelAll();
   globalShortcut.unregisterAll();
   if (!pendingUninstaller) return;
   const uninstallerPath = pendingUninstaller;
@@ -1176,7 +1205,7 @@ app.on('will-quit', () => {
       return;
     }
     // Ask before closing anything: cancelling must leave the window, hotkeys and recording untouched.
-    if (!quitGuard.mayQuit()) {
+    if (!jobGuard.mayQuit() || !quitGuard.mayQuit()) {
       event.preventDefault();
       return;
     }
@@ -1276,6 +1305,8 @@ ipcMain.handle('get-disk-space', async () => {
 });
 
 registerMediaLibraryIpc({ getClipsDir: () => CLIPS_DIR, getLibrary, saveLibrary, supabase,
+  probeVideo: probeWith(ffprobeStatic.path.replace('app.asar', 'app.asar.unpacked')),
+  publishJournalFile: join(app.getPath('userData'), 'publishing.json'),
   authorClient: accessToken => createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
     auth: { persistSession: false, autoRefreshToken: false },
     global: { headers: { Authorization: `Bearer ${accessToken}` } }
