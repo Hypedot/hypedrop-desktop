@@ -43,7 +43,7 @@ def run_as(vm, user, exe, args='', name=None):
 Start-ScheduledTask '{name}'; [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()""")
 def watch(vm, user='Player'):
     vm.ps(f"irm {HOST}/watch.ps1 -OutFile C:\\Users\\Public\\watch.ps1; Remove-Item C:\\Users\\Public\\windows-{user}.txt -ea 0")
-    run_as(vm, user, 'powershell.exe', r'-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File C:\Users\Public\watch.ps1', 'watch-' + user); time.sleep(4)
+    run_as(vm, user, 'conhost.exe', r'--headless powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File C:\Users\Public\watch.ps1', 'watch-' + user); time.sleep(4)
 def windows(vm, user='Player'):
     lines = vm.ps(f'Get-Content C:\\Users\\Public\\windows-{user}.txt -ea 0').splitlines()
     return [(int(l.split('\t')[0]) / 1000, l.split('\t', 1)[1]) for l in lines if '\t' in l]
@@ -130,8 +130,24 @@ iwr {HOST}/library.json -OutFile "$f\\library.json" -UseBasicParsing
 icacls $f /grant 'Player:(OI)(CI)F' /T | Out-Null; gc "$d\\{name}-settings.json" """)
     run_as(vm, 'Player', exe, DEBUG); js = page(90); time.sleep(5); before = js(READ); note(disk, 'before the update ' + json.dumps(before)); vm.photo(disk + '-prepared')
     close_app(vm); vm.ps('Unregister-ScheduledTask start-Player -Confirm:$false'); vm.shutdown(); return before
+def pixels(vm, name='look'):
+    from PIL import Image
+    vm.photo(name, show=False); return Image.open(RESULTS / f'{name}.png').convert('RGB')
+def prompt_in_front(vm):
+    """Windows darkens everything, also the taskbar, while the permission prompt is in front."""
+    im = pixels(vm); w, h = im.size; strip = im.crop((0, h - 20, w, h - 4)).resize((1, 1)).getpixel((0, 0)); return sum(strip) / 3 < 150
+def double_click_icon(vm):
+    for _ in range(2): vm.click(45, 140)
 def start_update(vm, test, exe, version):
-    offer(version); watch(vm); run_as(vm, 'Player', exe); ok = prompt(vm); vm.photo(f'{test}-prompt'); note(test, f'permission prompt shown: {ok}'); return ok
+    offer(version); watch(vm); vm.key('meta_l', 'd'); time.sleep(2); double_click_icon(vm); time.sleep(4)
+    if not processes(vm): note(test, 'the double-click did not start the app, trying once more'); vm.photo(f'{test}-icon'); double_click_icon(vm)
+    ok = prompt(vm); front = ok and prompt_in_front(vm); vm.photo(f'{test}-prompt'); note(test, f'permission prompt shown: {ok}, in front: {front}')
+    if ok and not front:
+        im = pixels(vm); w, h = im.size
+        xs = [x for x in range(400, w - 300) for y in range(h - 36, h - 8, 2) if im.getpixel((x, y))[0] > 230 and 150 < im.getpixel((x, y))[1] < 215 and im.getpixel((x, y))[2] < 60]
+        if xs: vm.click(max(xs) - 3, h - 22); time.sleep(3)
+        note(test, f'clicked the blinking shield in the taskbar, in front now: {prompt_in_front(vm)}'); vm.photo(f'{test}-prompt-opened')
+    return ok
 def recovered(vm, since, seconds=120):
     """Seconds until the app's main window is visible again after `since`."""
     def check():

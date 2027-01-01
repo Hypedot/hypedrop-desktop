@@ -14,7 +14,7 @@ def attempt(name, disk, work):
     finally:
         if vm and vm.process.poll() is None: vm.kill()
 def say_no(vm, t, label):
-    t0 = guest_time(vm); vm.key('esc'); r = recovered(vm, t0); note(t, f'{label}: app visible again after {r if r is None else round(r, 1)} s'); time.sleep(4); vm.photo(f'{t}-after-no')
+    t0 = guest_time(vm); vm.key('esc'); closed = until(lambda: vm.ps('(Get-Process consent -ea 0 | measure).Count') == '0', 12); note(t, f'prompt closed by No: {bool(closed)}'); r = recovered(vm, t0); note(t, f'{label}: app visible again after {r if r is None else round(r, 1)} s'); time.sleep(4); vm.photo(f'{t}-after-no')
 def data_kept(vm, t, disk, exe):
     close_app(vm); offer(None); run_as(vm, 'Player', exe, DEBUG); js = page(120); time.sleep(6); now = js(READ); note(t, 'data now ' + json.dumps(now))
     was = before[disk]; keys = ['hotkeys', 'folder', 'quality', 'audio', 'countdown', 'name', 'clips', 'clipOpens']
@@ -35,8 +35,6 @@ def round_tests(letter, disk, exe, version):
         start_update(vm, f'T1{L}', exe, version); say_no(vm, f'T1{L}', 'No'); state(vm, f'T1{L}'); timeline(vm, f'T1{L}')
         data_kept(vm, f'T1{L}', disk, exe); close_app(vm)
         note(f'T1{L}', 'update offered again at the next start:'); start_update(vm, f'T1{L}-again', exe, version)
-        if L == 'A':
-            for i in range(6): vm.key('tab'); vm.photo(f'T1A-tab{i+1}')
     def t2(vm): start_update(vm, f'T2{L}', exe, version); approve(vm, f'T2{L}'); data_kept(vm, f'T2{L}', disk, NEW)
     def t3(vm): start_update(vm, 'T3', exe, version); time.sleep(72); vm.photo('T3-still-waiting'); note('T3', 'waited 72 s more'); approve(vm, 'T3'); data_kept(vm, 'T3', disk, NEW)
     def t5(vm):

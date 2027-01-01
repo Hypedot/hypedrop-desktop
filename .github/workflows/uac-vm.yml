@@ -66,7 +66,7 @@ jobs:
           sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm; sleep 1; ls -l /dev/kvm
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
           sudo apt-get update -q; sudo apt-get install -yq qemu-system-x86 qemu-utils ovmf genisoimage imagemagick ffmpeg >/dev/null
-          pip install -q pywinrm websocket-client
+          pip install -q pywinrm websocket-client pillow
           df -h / /mnt; free -g; nproc
       - uses: actions/cache/restore@v4
         id: base

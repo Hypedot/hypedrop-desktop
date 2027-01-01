@@ -39,6 +39,7 @@ class VM:
             elif c.isupper(): self.key('shift', c.lower())
             else: self.key(c)
     def click(self, x, y, width=1280, height=800):
+        x = max(0, min(x, width - 1))
         move = lambda axis, v, size: {'type': 'abs', 'data': {'axis': axis, 'value': int(v * 32767 / size)}}
         self.qmp('input-send-event', events=[move('x', x, width), move('y', y, height)]); time.sleep(0.15)
         for down in (True, False): self.qmp('input-send-event', events=[{'type': 'btn', 'data': {'button': 'left', 'down': down}}]); time.sleep(0.08)
