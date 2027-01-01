@@ -1,3 +1,4 @@
+import { strike } from './pulse';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { submitQuests } from './board';
 import type { ProfileProgress } from './profileProgress';
@@ -60,6 +61,7 @@ export function useProgression({ userId, clips, streak, isRecording, isBroadcast
   const current = useCallback(() => (store.current?.owner === owner ? store.current.career : loadCareer(owner)), [owner]);
 
   const track = useCallback((metric: Metric, amount = 1) => {
+    if (metric === 'clips') strike();
     const { career, rewards, timeXp } = advance(current(), metric, amount, !!userId);
     keep(career, rewards, timeXp);
   }, [current, keep, userId]);

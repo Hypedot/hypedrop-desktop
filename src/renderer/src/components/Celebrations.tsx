@@ -3,7 +3,7 @@ import { Check, Sparkles } from 'lucide-react';
 import { CareerMedal, LevelMedal } from './Medal';
 import { medalIcons } from './medalIcons';
 import { RANKS, TIERS, rankIndex } from '../lib/progression';
-import { pulse } from '../lib/pulse';
+import { pulse, strike } from '../lib/pulse';
 import type { Celebration } from '../lib/useProgression';
 import { useWindowFocused } from '../lib/useWindowFocused';
 import { playReward } from '../utils/gameSounds';
@@ -74,6 +74,7 @@ function LevelUp({ level, hypePoints, quiet, onDone }: { level: number; hypePoin
     // The hit lands when the last facet locks in.
     const hit = window.setTimeout(() => {
       pulse({ ...middle, power: 1.8, tone: 'gold', sparks: 150 });
+      strike();
       window.setTimeout(() => pulse({ ...middle, power: 1.2 }), 170);
     }, 720);
     const close = (event: KeyboardEvent) => { if (event.key === 'Escape') onDone(); };

@@ -59,7 +59,7 @@ export default function CommunityFeed({ session, isModerator }: { session: any; 
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-xl font-bold flex items-center gap-2"><Globe className="text-cyan-400" size={24} /> Community Feed</h2>
-          <p className="text-xs text-dim mt-1">Explore and watch recent gaming clips shared by the HypeDrop community.</p>
+          <p className="text-xs text-dim mt-1">Explore and watch recent gaming clips shared by the Bragbolt community.</p>
         </div>
         <button onClick={fetchCommunityClips} className="px-3 py-1.5 bg-surface hover:bg-raised border border-line rounded-lg text-xs font-medium transition-colors">
           Refresh Feed
@@ -98,7 +98,7 @@ export default function CommunityFeed({ session, isModerator }: { session: any; 
                   />
                   {isMp4 && (
                     <span className="absolute top-2 left-2 px-2 py-0.5 bg-black/70 backdrop-blur-md text-2xs font-semibold text-cyan-400 rounded border border-cyan-500/30">
-                      Captured with HypeDrop
+                      Captured with Bragbolt
                     </span>
                   )}
                 </div>
@@ -106,7 +106,7 @@ export default function CommunityFeed({ session, isModerator }: { session: any; 
                   <div>
                     <h3 className="font-semibold text-sm text-white truncate">{clip.title || 'Untitled Clip'}</h3>
                     <div className="flex items-center justify-between text-2xs text-dim mt-1">
-                      <span>{clip.discord_handle || clip.region || 'HypeDrop Player'}</span>
+                      <span>{clip.discord_handle || clip.region || 'Bragbolt Player'}</span>
                       <span>{new Date(clip.created_at || Date.now()).toLocaleDateString()}</span>
                     </div>
                   </div>

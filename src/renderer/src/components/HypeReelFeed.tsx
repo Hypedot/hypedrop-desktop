@@ -215,7 +215,7 @@ export default function HypeReelFeed({ session, onCreate, onClose }: { session: 
           const url = clipUrl(clip);
           const isActive = index === activeIndex;
           const profile = clip.profiles || {};
-          const username = clip.creator_handle || clip.discord_handle || profile.username || 'HypeDrop Creator';
+          const username = clip.creator_handle || clip.discord_handle || profile.username || 'Bragbolt Creator';
           const roles = ROLE_BADGES.filter(role => profile[role.key])
             .filter(role => role.key !== 'is_moderator' || (!profile.is_head_mod && !profile.is_developer));
           const hypes = Number(clip.hypes ?? clip.clip_hypes?.[0]?.count ?? 0) || 0;
@@ -260,13 +260,13 @@ export default function HypeReelFeed({ session, onCreate, onClose }: { session: 
                       <button onClick={handleHype} disabled={!session?.user || hypeBusy === String(clip.id)} title={session?.user ? undefined : 'Sign in to hype clips'} className={`grid h-12 w-12 place-items-center rounded-full border transition-all ${clip.hyped_by_me ? 'border-rose-300 bg-rose-500/80 text-white' : 'border-white/20 bg-black/35 text-white hover:bg-black/55'}`} aria-label="Hype clip">
                         <Heart size={21} fill={clip.hyped_by_me ? 'currentColor' : 'none'} />
                       </button>
-                      <span className="rounded-full bg-black/45 px-2.5 py-1 text-[10px] font-bold text-white/80">{hypes} hype{hypes === 1 ? '' : 's'}</span>
+                      <span className="rounded bg-black/45 px-2.5 py-1 text-[10px] font-bold text-white/80">{hypes} hype{hypes === 1 ? '' : 's'}</span>
                     </div>
                   </div>
                   <div className="pointer-events-auto mt-4 flex items-center gap-3">
                     <button onClick={() => setMuted(value => !value)} className="rounded-full bg-black/45 p-2.5 text-white transition-colors hover:bg-black/65" aria-label={muted ? 'Unmute' : 'Mute'}>{muted ? <VolumeX size={16} /> : <Volume2 size={16} />}</button>
                     <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/20"><div className="h-full rounded-full bg-ice transition-[width]" style={{ width: `${Math.min(100, progress * 100)}%` }} /></div>
-                    <span className="rounded-full bg-black/45 px-2.5 py-1 text-[10px] font-bold text-white/80">≤ {Math.ceil(duration)}s</span>
+                    <span className="rounded bg-black/45 px-2.5 py-1 text-[10px] font-bold text-white/80">≤ {Math.ceil(duration)}s</span>
                   </div>
                 </div>
               )}
@@ -289,8 +289,8 @@ export default function HypeReelFeed({ session, onCreate, onClose }: { session: 
       )}
 
       {playing && activeClip && (
-        <button onClick={() => { const video = videoRefs.current.get(String(activeClip.id)); if (video) { if (video.paused) void video.play(); else video.pause(); } }} className="absolute left-5 top-24 z-30 hidden items-center gap-2 rounded-full bg-black/40 px-3 py-2 text-xs font-semibold text-white/75 backdrop-blur transition-colors hover:text-white lg:flex" aria-label="Play or pause">
-          <Flame size={14} className="text-ice" /> HypeDrop LIVE
+        <button onClick={() => { const video = videoRefs.current.get(String(activeClip.id)); if (video) { if (video.paused) void video.play(); else video.pause(); } }} className="absolute left-5 top-24 z-30 hidden items-center gap-2 rounded bg-black/40 px-3 py-2 text-xs font-semibold text-white/75 backdrop-blur transition-colors hover:text-white lg:flex" aria-label="Play or pause">
+          <Flame size={14} className="text-ice" /> Bragbolt LIVE
         </button>
       )}
     </div>

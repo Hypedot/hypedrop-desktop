@@ -138,7 +138,7 @@ export default function QuestsShop({
                                     <div className="p-6">
                     <div className="flex items-start justify-between gap-2">
                       <h4 className="text-lg font-semibold">{reward.name}</h4>
-                      <span className={`shrink-0 rounded-full px-2 py-0.5 text-2xs font-bold ${reward.permanent ? 'bg-cyan-500/10 text-cyan-300' : 'bg-amber-500/10 text-amber-300'}`}>
+                      <span className={`shrink-0 rounded px-2 py-0.5 text-2xs font-bold ${reward.permanent ? 'bg-cyan-500/10 text-cyan-300' : 'bg-amber-500/10 text-amber-300'}`}>
                         {reward.permanent ? 'Yours to keep' : reward.durationLabel}
                       </span>
                     </div>

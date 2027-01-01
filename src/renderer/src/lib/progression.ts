@@ -25,7 +25,7 @@ export const QUEST_POOL: Record<Difficulty, DailyQuest[]> = {
     easy('record-5', 'record', 5 * MINUTE, 'Record 5 minutes'),
     easy('favorite-1', 'favorites', 1, 'Star a clip you love'),
     easy('clips-1', 'clips', 1, 'Save a clip'),
-    easy('app-20', 'app', 20 * MINUTE, 'Play for 20 minutes with HypeDrop')
+    easy('app-20', 'app', 20 * MINUTE, 'Play for 20 minutes with Bragbolt')
   ],
   medium: [
     medium('replay-on-30', 'replayOn', 30 * MINUTE, 'Keep instant replay on for 30 minutes'),
@@ -33,7 +33,7 @@ export const QUEST_POOL: Record<Difficulty, DailyQuest[]> = {
     medium('record-15', 'record', 15 * MINUTE, 'Record 15 minutes'),
     medium('trim-1', 'trims', 1, 'Trim a clip down to the good part'),
     medium('replays-3', 'replays', 3, 'Save 3 replays'),
-    medium('app-60', 'app', 60 * MINUTE, 'Play for an hour with HypeDrop'),
+    medium('app-60', 'app', 60 * MINUTE, 'Play for an hour with Bragbolt'),
     medium('trims-2', 'trims', 2, 'Trim 2 clips')
   ],
   hard: [

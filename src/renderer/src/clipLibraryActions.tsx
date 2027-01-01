@@ -134,7 +134,7 @@ export function createClipLibraryActions(getContext: () => ClipLibraryBindings) 
         aspectRatio: compressedVideo.source === 'hypereel' ? '9:16' : '16:9'
       });
       setCompressedVideo((current: any) => current?.path === compressedVideo.path ? { ...current, publishedUrl: result.publicUrl } : current);
-      setSuccessBanner(result.discord === 'sent' ? "Published to HypeDrop & Discord!" : "Published to HypeDrop!");
+      setSuccessBanner(result.discord === 'sent' ? "Published to Bragbolt & Discord!" : "Published to Bragbolt!");
       if (result.discord === 'failed') setErrorBanner('The clip is online, but the Discord post failed. Check the webhook URL.');
       progression.track('publishes');
       refreshLibrary();

@@ -18,7 +18,7 @@ export function createHotkeys({ shortcuts, run, save }: Options) {
   const keys = { ...DEFAULTS };
   const registered = new Set<HotkeyAction>();
   const taken = new Set<HotkeyAction>();
-  // The marker key only belongs to HypeDrop during a stream. The rest of the time other programs can use it.
+  // The marker key only belongs to Bragbolt during a stream. The rest of the time other programs can use it.
   let live = false;
   const wanted = (action: HotkeyAction) => action !== 'marker' || live;
 

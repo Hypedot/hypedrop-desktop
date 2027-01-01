@@ -17,9 +17,10 @@ const IGNORED_WINDOW_TITLES = [
   'windows input experience',
   'settings',
   'msctfime ui',
-  'default ime',
-  'hypedrop'
+  'default ime'
 ];
+/** Our own window. Compared as a whole: a chat or a browser tab about Bragbolt is fine to capture. */
+const OWN_TITLE = 'bragbolt';
 
 /** Windows shell icon for the detected game's executable, as a data URL for the ready-to-clip card. */
 async function fileIconDataUrl(filePath?: string | null) {
@@ -87,10 +88,10 @@ $process=Get-Process -Id $ownerId -ErrorAction SilentlyContinue
             const title = String(foreground.title || '').trim();
             const ignoredProcesses = new Set([
               'explorer', 'chrome', 'msedge', 'firefox', 'brave', 'opera', 'discord',
-              'code', 'devenv', 'hypedrop', 'electron', 'taskmgr', 'applicationframehost',
+              'code', 'devenv', 'hypedrop', 'bragbolt', 'electron', 'taskmgr', 'applicationframehost',
               'searchhost', 'shellexperiencehost', 'dwm', 'cmd', 'powershell', 'windowsterminal'
             ]);
-            const ignoredTitle = IGNORED_WINDOW_TITLES.some(value =>
+            const ignoredTitle = title.trim().toLowerCase() === OWN_TITLE || IGNORED_WINDOW_TITLES.some(value =>
               title.toLowerCase().includes(value)
             );
             const width = Number(foreground.width) || 0;
@@ -305,7 +306,7 @@ $process=Get-Process -Id $ownerId -ErrorAction SilentlyContinue
     const drawtextFor = (withCaption: boolean) => (withCaption ? captionFilter(captionText) : '');
 
     const useBlur = mode === 'blur';
-    // HypeDrop LIVE Studio handoff: when the clip carries a saved 9:16 scene
+    // Bragbolt LIVE Studio handoff: when the clip carries a saved 9:16 scene
     // composition, bias the crop/overlay toward where the creator placed their
     // content on BOTH axes instead of always centering. Vertical focus matters:
     // horizontal focusX alone cannot reproduce every vertical composition.

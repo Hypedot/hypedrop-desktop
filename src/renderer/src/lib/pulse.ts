@@ -31,6 +31,14 @@ export function pulse(options: Partial<Pulse> = {}) {
   listeners.forEach(listener => listener(next));
 }
 
+const strikes = new Set<() => void>();
+/** Lightning strikes the name when something real happens: a saved clip, a new level, a recording that begins. */
+export const onStrike = (listener: () => void) => {
+  strikes.add(listener);
+  return () => { strikes.delete(listener); };
+};
+export const strike = () => strikes.forEach(listener => listener());
+
 const TILES = 'article, .glass, li, [data-tile]';
 
 /** Builds the page outwards from the press, at the speed of the wave that is lighting it. */

@@ -21,7 +21,7 @@ export default function DiscoverView({ ctx }: { ctx: any }) {
   return (
     <div className="w-full space-y-12">
       <div className="grid gap-6 md:grid-cols-[minmax(0,1.6fr)_minmax(270px,1fr)] xl:grid-cols-[minmax(0,1.75fr)_minmax(300px,1fr)] 2xl:gap-10">
-        <section className="relative aspect-video overflow-hidden rounded-3xl bg-well">
+        <section className="cut relative aspect-video overflow-hidden bg-well" style={{ '--cut': '30px' } as React.CSSProperties}>
           {latest ? (
             <>
               <ClipThumbnail filePath={latest.filePath} />
@@ -107,7 +107,7 @@ export default function DiscoverView({ ctx }: { ctx: any }) {
         </div>
         <div className="flex flex-wrap gap-2">
           {GAMES.map(game => (
-            <button key={game} onClick={() => { setFeaturedGame(game); setActiveView('games'); }} className="rounded-xl bg-surface px-5 py-3 text-sm font-medium transition-colors hover:bg-raised">{game}</button>
+            <button key={game} onClick={() => { setFeaturedGame(game); setActiveView('games'); }} className="slant bg-surface px-7 py-3 text-sm font-medium transition-colors hover:bg-raised">{game}</button>
           ))}
         </div>
       </section>

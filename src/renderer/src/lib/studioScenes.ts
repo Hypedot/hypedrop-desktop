@@ -1,4 +1,4 @@
-// HypeDrop LIVE Studio - scene & source layout model.
+// Bragbolt LIVE Studio - scene & source layout model.
 // All layer rectangles are normalized (0..1) relative to the canvas, and every
 // scene stores independent 16:9 (landscape) and 9:16 (vertical / HypeReel)
 // compositions so a creator's broadcast and vertical layouts persist separately.

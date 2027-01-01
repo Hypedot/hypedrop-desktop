@@ -23,16 +23,16 @@ export default function ClipCard({ clip, onOpen, onFavorite, onTrim, onHypeTrim,
   return (
     <article className="group min-w-0">
       <div className="relative">
-        <button onClick={onOpen} aria-label={`Open ${title}`} className="block aspect-video w-full overflow-hidden rounded-2xl bg-well">
+        <button onClick={onOpen} aria-label={`Open ${title}`} className="cut block aspect-video w-full overflow-hidden bg-well">
           <ClipThumbnail filePath={clip.filePath} />
         </button>
-        <span className="pointer-events-none absolute bottom-3 right-3 rounded-lg bg-black/60 px-2 py-0.5 text-xs font-semibold">{clipLength(clip.durationSec)}</span>
-        {marks > 0 && <span className="pointer-events-none absolute bottom-3 left-3 rounded-lg bg-amber-300 px-2 py-0.5 text-xs font-bold text-ink">{marks} {marks === 1 ? 'moment' : 'moments'}</span>}
+        <span className="pointer-events-none slant absolute bottom-3 right-3 bg-black/65 px-4 py-0.5 text-xs font-semibold">{clipLength(clip.durationSec)}</span>
+        {marks > 0 && <span className="pointer-events-none slant absolute bottom-3 left-6 bg-amber-300 px-4 py-0.5 text-xs font-bold text-ink">{marks} {marks === 1 ? 'moment' : 'moments'}</span>}
         <button
           onClick={onFavorite}
           aria-pressed={!!clip.favorite}
           aria-label={clip.favorite ? 'Remove from favorites' : 'Add to favorites'}
-          className={`absolute right-2.5 top-2.5 rounded-lg bg-black/50 p-2 transition-opacity focus-visible:opacity-100 ${clip.favorite ? 'text-amber-300' : 'text-chalk opacity-0 group-hover:opacity-100'}`}
+          className={`absolute left-2.5 top-2.5 rounded-lg bg-black/50 p-2 transition-opacity focus-visible:opacity-100 ${clip.favorite ? 'text-amber-300' : 'text-chalk opacity-0 group-hover:opacity-100'}`}
         >
           <AnimatedIcon icon="star" size={15} interaction="click-replay" />
         </button>

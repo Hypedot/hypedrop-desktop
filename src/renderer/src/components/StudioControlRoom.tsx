@@ -638,7 +638,7 @@ export default function StudioControlRoom({ ctx, meters, audioTesting, audioErro
       <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-[#0b1120] px-3 py-1.5">
         <div className="flex items-center gap-2.5">
           <span className="flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-cyan-500/20 to-violet-500/20 px-2.5 py-1 text-2xs font-black uppercase tracking-widest text-cyan-300 ring-1 ring-cyan-400/40">
-            <Radio size={12} /> HypeDrop LIVE Studio
+            <Radio size={12} /> Bragbolt LIVE Studio
           </span>
           <span className="hidden rounded-md bg-well px-2 py-1 font-mono text-2xs font-bold text-soft sm:inline">
             {streamQuality}p · {spec.width}×{spec.height}
@@ -651,20 +651,20 @@ export default function StudioControlRoom({ ctx, meters, audioTesting, audioErro
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {isBroadcasting && (
             <>
-              <span className="flex items-center gap-1.5 rounded-full bg-red-500/15 px-2.5 py-1 text-2xs font-black text-red-300 ring-1 ring-red-400/50">
+              <span className="flex items-center gap-1.5 rounded bg-red-500/15 px-2.5 py-1 text-2xs font-black text-red-300 ring-1 ring-red-400/50">
                 <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-red-400" /> REC
               </span>
-              <span className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-2xs font-bold ring-1 ${broadcastHealth?.level === 'smooth' ? 'bg-emerald-500/10 text-emerald-300 ring-emerald-400/40' : broadcastHealth?.level === 'waiting' ? 'bg-cyan-500/10 text-cyan-300 ring-cyan-400/40' : 'bg-amber-500/10 text-amber-300 ring-amber-400/40'}`}>
+              <span className={`flex items-center gap-1.5 rounded px-2.5 py-1 text-2xs font-bold ring-1 ${broadcastHealth?.level === 'smooth' ? 'bg-emerald-500/10 text-emerald-300 ring-emerald-400/40' : broadcastHealth?.level === 'waiting' ? 'bg-cyan-500/10 text-cyan-300 ring-cyan-400/40' : 'bg-amber-500/10 text-amber-300 ring-amber-400/40'}`}>
                 <span className={`h-1.5 w-1.5 rounded-full ${healthLevelColor}`} />
                 {broadcastHealth?.label.replace('LIVE • ', '') ?? 'Connecting'}
               </span>
-              <span className="rounded-full bg-well px-2.5 py-1 text-2xs font-bold text-cyan-200">
+              <span className="rounded bg-well px-2.5 py-1 text-2xs font-bold text-cyan-200">
                 {broadcastHealth?.viewers ?? 0} {broadcastHealth?.viewers === 1 ? 'viewer' : 'viewers'}
               </span>
             </>
           )}
           {!isBroadcasting && (
-            <span className="rounded-full bg-well px-2.5 py-1 text-2xs font-bold text-soft">Offline</span>
+            <span className="rounded bg-well px-2.5 py-1 text-2xs font-bold text-soft">Offline</span>
           )}
           <button onClick={handleResetLayout} title="Reset Layout" className="btn-glass !px-3 !py-1.5 text-2xs font-bold">
             <RotateCcw size={13} className="inline -mt-0.5" /> Reset Layout

@@ -71,7 +71,7 @@ export default function BugTriage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <Bug size={14} className="text-rose-300" />
                   <p className="min-w-0 flex-1 truncate text-sm font-semibold">{report.title}</p>
-                  <span className={`rounded-full border px-2 py-0.5 text-2xs font-bold uppercase ${STATUS_STYLE[report.status] || STATUS_STYLE.pending}`}>
+                  <span className={`rounded border px-2 py-0.5 text-2xs font-bold uppercase ${STATUS_STYLE[report.status] || STATUS_STYLE.pending}`}>
                     {report.status}
                   </span>
                   <span className="text-2xs text-dim">{report.severity}</span>

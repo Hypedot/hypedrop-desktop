@@ -1,4 +1,4 @@
-// HypeDrop LIVE Studio - canvas compositor.
+// Bragbolt LIVE Studio - canvas compositor.
 // Renders the active scene's visible layers (screen / webcam / image / text)
 // in z-order onto an HTML5 canvas at the live quality spec, then exposes
 // canvas.captureStream() so the exact same pixels go to WebRTC viewers, the

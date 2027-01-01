@@ -148,7 +148,7 @@ export default function ViewerContextMenu({ username, videoRef, peerRef, onViewP
       <span ref={anchorRef} hidden />
       {showStats && <StreamStats videoRef={videoRef} peerRef={peerRef} />}
       {notice && (
-        <div role="status" className="absolute bottom-16 left-1/2 -translate-x-1/2 whitespace-nowrap px-3 py-1.5 rounded-full bg-black/80 text-xs font-bold text-emerald-300">
+        <div role="status" className="absolute bottom-16 left-1/2 -translate-x-1/2 whitespace-nowrap px-3 py-1.5 rounded bg-black/80 text-xs font-bold text-emerald-300">
           {notice}
         </div>
       )}
