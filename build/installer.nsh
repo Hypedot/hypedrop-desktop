@@ -97,7 +97,7 @@ ManifestDPIAware true
         StrCpy $R1 0
         ${do}
           System::Call 'kernel32::OpenProcess(i0x100000, i0, iR3)p.r0'
-          ${if} $0 P== 0
+          ${if} $0 == 0
             Return
           ${endIf}
           System::Call 'kernel32::WaitForSingleObject(pr0, i100)i.r4'
