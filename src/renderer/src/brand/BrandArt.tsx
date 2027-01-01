@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useMemo, useRef } from 'react';
 import { motionAllowed, onStrike } from '../lib/pulse';
 import { markSvg, wordmarkSvg } from './outlines';
-import type { Mood } from './livingName';
+import type { Mood } from './nameEngine';
 import './brand.css';
 
 type Props = { mark?: boolean; mood?: Mood; className?: string; label?: string };

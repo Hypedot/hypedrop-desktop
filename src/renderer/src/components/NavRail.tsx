@@ -1,6 +1,6 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import BrandArt from '../brand/BrandArt';
-import type { Mood } from '../brand/livingName';
+import type { Mood } from '../brand/nameEngine';
 import LevelBadge from './LevelBadge';
 import { motionAllowed } from '../lib/pulse';
 import UseAnimations from 'react-useanimations';

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { effectsEnabled, onStrike } from '../lib/pulse';
 import BrandArt from './BrandArt';
-import type { LivingNameHandle, Mood } from './livingName';
+import type { LivingNameHandle, Mood } from './nameEngine';
 
 /** Building the 3D name takes a moment, so a screen opens first and gets it right after. */
 const AFTER_OPENING_MS = 650;
@@ -22,7 +22,7 @@ function drop() {
 
 /** One 3D name for the whole app. It moves to whichever screen shows it. */
 async function borrow(host: HTMLElement, mood: Mood, wanted: () => boolean) {
-  const { createLivingName } = await import('./livingName');
+  const { createLivingName } = await import('./nameEngine');
   if (!wanted()) return null;
   window.clearTimeout(forget);
   if (shared && shared.still !== wantsStill()) drop();
