@@ -42,18 +42,140 @@ ManifestDPIAware true
   !ifndef BUILD_UNINSTALLER
     ; Tells the running app that it can close now, or quits when the app has called the update off.
     ; Whoever creates the file first decides. See src/main/updateHandover.ts.
+    Function signalUpdateCancelled
+      ; Successful elevation wins: never cancel after the elevated installer claimed handover.
+      ${ifNot} ${FileExists} "$EXEDIR\update-handover"
+        FileOpen $R9 "$EXEDIR\update-cancelled" w
+        FileWrite $R9 $R8
+        FileClose $R9
+      ${endIf}
+    FunctionEnd
+
     Function claimHandover
+      ${if} ${FileExists} "$EXEDIR\update-cancelled"
+        SetErrorLevel 0
+        Quit
+      ${endIf}
       System::Store S
       System::Call 'kernel32::CreateFile(t"$EXEDIR\update-handover", i0x40000000, i0, p0, i1, i0x80, p0)p.r0 ?e'
       Pop $1
       ${if} $0 P<> -1
         System::Call 'kernel32::CloseHandle(pr0)'
-      ${elseIf} $1 = 80 ; the file exists
+      ${elseIf} $1 = 80 ; ERROR_FILE_EXISTS: another installer already claimed handover
         System::Store L
         SetErrorLevel 0
         Quit
+      ${else}
+        ; Permission denied, sharing violation or another filesystem error: do not pretend
+        ; handover was claimed. Wake the app promptly with diagnostics instead of hiding it.
+        StrCpy $R8 "handover-claim-failed:$1"
+        System::Store L
+        Call signalUpdateCancelled
+        SetErrorLevel 1
+        Quit
       ${endIf}
       System::Store L
+    FunctionEnd
+
+    ; Opens the version that is still installed, for the player and not as administrator.
+    ; Coming from an old version it still has the old name and folder.
+    Function reopenInstalledApp
+      ${if} $oldFolder != ""
+      ${andIf} ${FileExists} "$oldFolder\${OLD_EXECUTABLE}"
+        ${StdUtils.ExecShellAsUser} $0 "$oldFolder\${OLD_EXECUTABLE}" "open" "--update-stopped"
+      ${elseIf} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+        ${StdUtils.ExecShellAsUser} $0 "$INSTDIR\${APP_EXECUTABLE_FILENAME}" "open" "--update-stopped"
+      ${endIf}
+    FunctionEnd
+
+    ; Another Windows user has the app open. Its files are in use, and it is never closed from here, so stop.
+    ; Called from customInit: electron-builder leaves out customCheckAppRunning in the copy of the installer that
+    ; Windows started with administrator rights.
+    Function stopForOtherUser
+      ; Finds the old folder, for reopenInstalledApp.
+      !insertmacro setInstallModePerAllUsers
+      System::Call 'kernel32::GetTickCount()i.R1'
+      ${do}
+        !insertmacro findProcessOfAnyUser "${APP_EXECUTABLE_FILENAME}" $R0
+        ${if} $R0 != 0
+          !insertmacro findProcessOfAnyUser "${OLD_EXECUTABLE}" $R0
+        ${endIf}
+        ${if} $R0 != 0
+          Return
+        ${endIf}
+        ; The player's own app may still be closing. By the clock, because one search can take half a second.
+        Sleep 100
+        System::Call 'kernel32::GetTickCount()i.R2'
+        IntOp $R2 $R2 - $R1
+      ${loopUntil} $R2 > 10000
+      MessageBox MB_OK|MB_ICONEXCLAMATION|MB_TOPMOST|MB_SETFOREGROUND "Bragbolt is still running for another Windows user. Ask that user to close it, then update again. Their process was not closed.$\r$\n$\r$\nYour current version opens now. If Windows asks for permission again, choose No to keep using it."
+      Call reopenInstalledApp
+      SetErrorLevel 1
+      Quit
+    FunctionEnd
+
+    ; The old uninstaller could not finish, usually because a file is in use. It has put its files back then.
+    ; This replaces the check of electron-builder 24, which ends here and leaves the player without the app.
+    Function checkOldUninstaller
+      ${if} ${errors}
+        DetailPrint `Uninstall was not successful. Not able to launch uninstaller!`
+        Return
+      ${endIf}
+      ${if} $R0 != 0
+        MessageBox MB_OK|MB_ICONEXCLAMATION "$(uninstallFailed): $R0"
+        ${if} ${isUpdated}
+          Call reopenInstalledApp
+        ${endIf}
+        SetErrorLevel 2
+        Quit
+      ${endIf}
+    FunctionEnd
+
+    Function .onInstFailed
+      ${if} ${isUpdated}
+        MessageBox MB_OK|MB_ICONEXCLAMATION "Bragbolt update failed. If the previous version is still installed, it will be reopened. If files were already replaced, reinstall Bragbolt to recover."
+        Call reopenInstalledApp
+      ${endIf}
+    FunctionEnd
+
+    Function waitForOldAppToExit
+      ; Prefer the initiating app's PID so another Windows user's Bragbolt session
+      ; does not make this update time out. Fall back to the global search only for
+      ; installers started without the app's PID file.
+      ${if} ${FileExists} "$EXEDIR\update-owner-pid"
+        FileOpen $R2 "$EXEDIR\update-owner-pid" r
+        FileRead $R2 $R3
+        FileClose $R2
+        StrCpy $R1 0
+        ${do}
+          System::Call 'kernel32::OpenProcess(i0x100000, i0, iR3)p.r0'
+          ${if} $0 == 0
+            Return
+          ${endIf}
+          System::Call 'kernel32::WaitForSingleObject(pr0, i100)i.r4'
+          System::Call 'kernel32::CloseHandle(pr0)'
+          ${if} $4 = 0
+            Return
+          ${endIf}
+          IntOp $R1 $R1 + 1
+        ${loopUntil} $R1 > 100
+        SetErrorLevel 1
+        Quit
+      ${endIf}
+      StrCpy $R1 0
+      ${do}
+        Sleep 100
+        !insertmacro FIND_PROCESS "${APP_EXECUTABLE_FILENAME}" $R0
+        ${if} $R0 != 0
+          !insertmacro FIND_PROCESS "${OLD_EXECUTABLE}" $R0
+        ${endIf}
+        ${if} $R0 != 0
+          Return
+        ${endIf}
+        IntOp $R1 $R1 + 1
+      ${loopUntil} $R1 > 100
+      SetErrorLevel 1
+      Quit
     FunctionEnd
 
     Function updateWindowInit
@@ -170,9 +292,45 @@ ManifestDPIAware true
     ${if} $hasPerMachineInstallation == "1"
       ; Needs administrator rights, and Windows asks for those in a window of its own.
       SetSilent silent
-      ; Windows starts a second copy with those rights. Only the first one talks to the app.
-      ${ifNot} ${UAC_IsInnerInstance}
+      ; Claim only with administrator privileges: the elevated inner instance after UAC consent,
+      ; or an already-elevated installer for which no inner instance is created.
+      ${if} ${UAC_IsAdmin}
         Call claimHandover
+        Call waitForOldAppToExit
+        Call stopForOtherUser
+      ${else}
+        StrCpy $R5 0
+        elevationRetry:
+        IntOp $R5 $R5 + 1
+        !insertmacro UAC_RunElevated
+        StrCpy $R6 $0
+        StrCpy $R7 $1
+        ${if} $R6 = 0
+        ${andIf} $R7 = 3
+        ${andIf} $R5 < 3
+          ; Non-administrator credentials were supplied; UAC plugin says retry.
+          Goto elevationRetry
+        ${endIf}
+        ${if} $R6 = 0
+        ${andIf} $R7 = 2
+          ; Already running at HighIL despite the earlier IsAdmin check.
+          Call claimHandover
+          Call waitForOldAppToExit
+          Call stopForOtherUser
+          Goto elevationDone
+        ${endIf}
+        ${if} $R6 = 1223
+          StrCpy $R8 "uac-cancelled:1223"
+        ${elseIf} $R6 != 0
+          StrCpy $R8 "uac-elevation-failed:$R6:$R7"
+        ${elseIf} $R7 = 3
+          StrCpy $R8 "uac-non-admin-credentials:$R7"
+        ${else}
+          StrCpy $R8 "uac-no-handover:$R6:$R7"
+        ${endIf}
+        Call signalUpdateCancelled
+        Quit
+        elevationDone:
       ${endIf}
     ${else}
       StrCpy $updateWindow "1"
@@ -191,6 +349,16 @@ ManifestDPIAware true
 
 !macro customPageAfterChangeDir
   !define MUI_PAGE_CUSTOMFUNCTION_SHOW updateWindowShow
+!macroend
+
+!macro customUnInstallCheck
+  Call checkOldUninstaller
+!macroend
+
+; 0 when the program runs for any Windows user. Needs administrator rights to see the others.
+!macro findProcessOfAnyUser FILE RESULT
+  nsExec::Exec `"$SYSDIR\cmd.exe" /c tasklist /FI "IMAGENAME eq ${FILE}" /FO csv | "$SYSDIR\find.exe" /I "${FILE}"`
+  Pop ${RESULT}
 !macroend
 
 !macro customCheckAppRunning
@@ -214,8 +382,15 @@ ManifestDPIAware true
       ${loopUntil} $R1 > 20
     ${endIf}
     !insertmacro askToCloseOldApp
+    ${if} ${isUpdated}
+    ${andIf} $hasPerMachineInstallation == "1"
+      ; Checked in customInit already, see stopForOtherUser.
+    ${else}
+      !insertmacro _CHECK_APP_RUNNING
+    ${endIf}
+  !else
+    !insertmacro _CHECK_APP_RUNNING
   !endif
-  !insertmacro _CHECK_APP_RUNNING
 !macroend
 
 !macro customInstall

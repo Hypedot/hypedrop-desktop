@@ -18,13 +18,21 @@ test('clips, settings and the sign-in move to the new folder', t => {
   const { old, now, write } = pc(t);
   write(path.join(old, 'clips/a.mp4'), 'video');
   write(path.join(old, 'hypedrop-settings.json'), '{"a":1}');
-  write(path.join(old, 'Local Storage/x'), 'signed in');
+  // Chromium keeps persistent web sign-in state in its profile databases.
+  // These representative LevelDB and cookie files must move with the folder.
+  write(path.join(old, 'Local Storage/leveldb/CURRENT'), 'MANIFEST-000001');
+  write(path.join(old, 'Local Storage/leveldb/LOG'), 'local storage log');
+  write(path.join(old, 'Local Storage/leveldb/000005.log'), 'supabase session record');
+  write(path.join(old, 'Local Storage/leveldb/MANIFEST-000001'), 'leveldb manifest');
+  write(path.join(old, 'Network/Cookies'), 'cookie database');
   // Chromium was faster and already made an empty one.
   write(path.join(now, 'Crashpad/metadata'), '');
   assert.equal(moveOldData(now, fast), now);
   assert.ok(!fs.existsSync(old));
   assert.equal(fs.readFileSync(path.join(now, 'clips/a.mp4'), 'utf8'), 'video');
-  assert.equal(fs.readFileSync(path.join(now, 'Local Storage/x'), 'utf8'), 'signed in');
+  assert.equal(fs.readFileSync(path.join(now, 'Local Storage/leveldb/000005.log'), 'utf8'), 'supabase session record');
+  assert.equal(fs.readFileSync(path.join(now, 'Local Storage/leveldb/CURRENT'), 'utf8'), 'MANIFEST-000001');
+  assert.equal(fs.readFileSync(path.join(now, 'Network/Cookies'), 'utf8'), 'cookie database');
   assert.equal(settingsFile(now), path.join(now, 'bragbolt-settings.json'));
   assert.equal(fs.readFileSync(settingsFile(now), 'utf8'), '{"a":1}');
   assert.equal(moveOldData(now, fast), now, 'a second start changes nothing');

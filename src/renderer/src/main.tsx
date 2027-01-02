@@ -3,11 +3,14 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
 import './index.css';
+import { hasGraphicsCard, STILL_NAME } from './lib/graphics';
 
 // Stops the small animations while a game is in front.
 const noteFocus = () => document.documentElement.classList.toggle('away', !document.hasFocus());
 window.addEventListener('focus', noteFocus);
 window.addEventListener('blur', noteFocus);
+noteFocus();
+if (!hasGraphicsCard()) document.documentElement.classList.add(STILL_NAME);
 
 class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { hasError: boolean; error: Error | null }> {
   constructor(props: { children: React.ReactNode }) {

@@ -185,6 +185,8 @@ const leftovers = [programs, process.env.APPDATA, newDir, newData].filter(dir =>
 if (leftovers.length || /hypedrop/i.test(entries.join())) problems.push(`The old name is still at ${[...leftovers, ...entries].join(', ')}`);
 close(after.exe);
 await wait(1500);
-execFileSync(path.join(newDir, `Uninstall ${after.exe}`), ['/S', scope, `_?=${newDir}`]);
+const uninstaller = path.join(newDir, `Uninstall ${after.exe}`);
+if (fs.existsSync(uninstaller)) execFileSync(uninstaller, ['/S', scope, `_?=${newDir}`]);
+else problems.push(`Cleanup uninstaller is missing: ${uninstaller}`);
 console.log(problems.length ? `FAILED\n- ${problems.join('\n- ')}` : `PASSED: the update ${allUsers ? 'for all users kept everything' : 'was seamless'}`);
 process.exit(problems.length ? 1 : process.exitCode);

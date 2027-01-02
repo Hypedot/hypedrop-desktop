@@ -8,6 +8,7 @@ on:
       - build/**
       - package.json
       - src/main/index.ts
+      - src/main/oldName.ts
       - src/main/splash.html
       - src/main/startupWindow.ts
       - src/main/update*.ts

@@ -816,8 +816,7 @@ function createWindow() {
     const cover = startupWindow ?? openStartupWindow();
     await cover.show({ state: 'installing' });
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.hide();
-    // The new version must be able to start as soon as the installer opens it.
-    app.releaseSingleInstanceLock();
+    // Keep the single-instance lock while UAC is pending; process exit releases it on ready.
     const updater = autoUpdater as unknown as { installerPath: string | null; install(isSilent: boolean, isForceRunAfter: boolean): boolean };
     let result: Awaited<ReturnType<typeof handOverToInstaller>> = 'cancelled';
     try {
@@ -835,7 +834,6 @@ function createWindow() {
     }
     // The current version is untouched, so carry on with it.
     isQuittingForUpdate = false;
-    app.requestSingleInstanceLock();
     if (lastUpdateStatus.state !== 'error') sendUpdateStatus({ state: 'error', message: 'The installer did not start' });
     if (userSessionStarted) restoreMainWindow();
     else openWithoutWaiting();
@@ -996,7 +994,9 @@ function createWindow() {
     // Later, because the installer that brought this version may still be closing.
     setTimeout(() => removeOldDownloads(process.env.LOCALAPPDATA), 60000);
     // An offline feed must never block app launch.
-    if (app.isPackaged) {
+    // The installer opened this version again because the update could not go on. Do not start it a second time
+    // right away. The app still shows that there is an update.
+    if (app.isPackaged && !process.argv.includes('--update-stopped')) {
       startupCheckRequested = true;
       startupGate = true;
       startupCheckTimer = setTimeout(finishStartupCheck, 2500);
