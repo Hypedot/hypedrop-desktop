@@ -14,3 +14,5 @@
 @keyframes bb-struck { 0% { filter: brightness(1); scale: 1; } 14% { filter: brightness(2.6) drop-shadow(0 0 10px #8FA6FF); scale: 1.09; } 30% { filter: brightness(1.2); scale: .98; } 44% { filter: brightness(1.9) drop-shadow(0 0 6px #8FA6FF); } 100% { filter: brightness(1); scale: 1; } }
 /* Nothing moves while the game is in front. */
 .away .bb-letter, .away .bb-run { animation-play-state: paused; }
+/* Nor on a PC without a graphics card, where the processor would draw every frame. */
+.still-name .bb-letter, .still-name .bb-run { animation: none; }
