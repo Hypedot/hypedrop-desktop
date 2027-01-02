@@ -3,16 +3,17 @@ import base64, json, os, pathlib, socket, subprocess, time
 import winrm
 RESULTS = pathlib.Path('results'); RESULTS.mkdir(exist_ok=True)
 PASSWORD = 'Test-1234'
+SIZE = ('4', '8G')
 t0 = time.time()
 def log(*a): print(f'[{time.time()-t0:7.1f}]', *a, flush=True)
 
 class VM:
-    def __init__(self, disk, cds=(), memory='8G', network='user,id=n,hostfwd=tcp:127.0.0.1:5985-:5985'):
+    def __init__(self, disk, cds=(), network='user,id=n,hostfwd=tcp:127.0.0.1:5985-:5985'):
         for f in ('qmp.sock',): pathlib.Path(f).unlink(missing_ok=True)
         vars_ = disk + '.vars'
         if not os.path.exists(vars_): subprocess.check_call(['cp', '/usr/share/OVMF/OVMF_VARS_4M.fd', vars_])
         cmd = ['qemu-system-x86_64', '-enable-kvm', '-machine', 'q35', '-cpu', 'host,hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_time',
-               '-smp', '4', '-m', memory, '-rtc', 'base=utc',
+               '-smp', SIZE[0], '-m', SIZE[1], '-rtc', 'base=utc',
                '-drive', 'if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd', '-drive', f'if=pflash,format=raw,file={vars_}',
                '-drive', f'file={disk},if=none,id=d0,cache=unsafe,discard=unmap', '-device', 'ide-hd,drive=d0,bus=ide.0,bootindex=1',
                '-netdev', network, '-device', 'e1000e,netdev=n', '-device', 'qemu-xhci', '-device', 'usb-tablet', '-device', 'usb-kbd',

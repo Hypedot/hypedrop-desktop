@@ -8,17 +8,20 @@ concurrency:
   group: uac-vm-parallel
   cancel-in-progress: true
 env:
-  COMMIT: 481bdbeccc39283092f23f94a6bfba9b7c2cf503
+  COMMIT: b33326edf8c6d706e0178d97c3955595d5d58ee2
 jobs:
   installers:
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
+      - uses: actions/checkout@v4
+        with:
+          path: test
       - uses: actions/cache@v4
         id: cache
         with:
           path: installers
-          key: installers-481bdbe-v1
+          key: installers-final-b33326e-v1
           enableCrossOsArchive: true
       - uses: actions/checkout@v4
         if: steps.cache.outputs.cache-hit != 'true'
@@ -29,20 +32,40 @@ jobs:
         if: steps.cache.outputs.cache-hit != 'true'
         with:
           node-version: 24
-      - name: Build 1.8.4 and 1.8.5 from the same code
+      - name: Build the final 1.8.4 installer, exactly as the code says
         if: steps.cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
           cd app
           test "$(git rev-parse HEAD)" = "$COMMIT"
+          node -e '
+            const p = require("./package.json"), a = require("assert"), b = p.build;
+            a.equal(p.version, "1.8.4"); a.equal(b.productName, "Bragbolt"); a.equal(b.win.executableName, "Bragbolt");
+            a.equal(b.appId, "com.bragbolt.desktop"); a.equal(b.nsis.guid, "baf07bec-f248-5126-a5c7-539406530ad5");
+            console.log("checked", p.version, b.productName, b.win.executableName, b.appId, b.nsis.guid);'
           npm ci
           npm run build
+          npx electron-builder --win nsis --x64 --publish never
+          test -z "$(git status --porcelain)"
+          pwsh -Command '(Get-Item dist/win-unpacked/Bragbolt.exe).VersionInfo | Format-List ProductName,ProductVersion,FileVersion,FileDescription,OriginalFilename; Get-AuthenticodeSignature dist/Bragbolt-Setup.exe | Format-List Status'
+          cat dist/latest.yml
           mkdir ../installers
-          for v in 1.8.4 1.8.5; do
-            npx electron-builder --win nsis --x64 --publish never -c.extraMetadata.version=$v -c.directories.output=dist-$v
-            cp dist-$v/Bragbolt-Setup.exe ../installers/Bragbolt-$v-test.exe
-          done
-          cd ../installers && sha256sum *.exe | tee SHA256.txt
+          cp dist/Bragbolt-Setup.exe ../installers/Bragbolt-1.8.4-test.exe
+          cd ../installers && sha256sum *.exe | tee SHA256.txt; stat -c '%n %s bytes' *.exe
+      - name: Lock the installer, because this project is public
+        shell: bash
+        run: |
+          cat installers/SHA256.txt
+          mkdir locked && cp installers/Bragbolt-1.8.4-test.exe locked/Bragbolt-Setup.exe
+          password=$(openssl rand -hex 12); echo "::add-mask::$password"
+          printf %s "$password" | openssl pkeyutl -encrypt -pubin -inkey test/vm/delivery.pub.pem -pkeyopt rsa_padding_mode:oaep -out locked/password.bin
+          cd locked && 7z a -mx0 -mhe=on "-p$password" Bragbolt-Setup.7z Bragbolt-Setup.exe > /dev/null && rm Bragbolt-Setup.exe && ls -l
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Bragbolt-1.8.4-locked
+          path: locked
+          compression-level: 0
+          retention-days: 30
   vm:
     needs: installers
     runs-on: ubuntu-latest
@@ -50,13 +73,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        round: [A2, A7, B3, B7]
+        round: [A1, A2, B183, B184]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
         with:
           path: installers
-          key: installers-481bdbe-v1
+          key: installers-final-b33326e-v1
           enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: Prepare
@@ -83,7 +106,7 @@ jobs:
           key: windows-base-v1
       - name: Tests
         if: hashFiles('vm/scenarios.py') != ''
-        run: python3 -u vm/scenarios.py ${{ matrix.round }}
+        run: python3 -u vm/final.py ${{ matrix.round }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
