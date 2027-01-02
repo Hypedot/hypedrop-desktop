@@ -79,3 +79,44 @@ test('the clip list follows, other folders stay', t => {
   assert.deepEqual(next[1], clips[1], 'a title the player typed is not touched');
   assert.equal(currentLibrary(next, now), null, 'nothing is written the second time');
 });
+
+const KEY = 'hd_profile_progress';
+// It has no exports and runs once when the app starts, so every case runs its code anew.
+const start = new Function('localStorage', fs.readFileSync(new URL('../src/renderer/src/lib/oldName.ts', import.meta.url), 'utf8'));
+function update(saved) {
+  const entries = new Map(Object.entries(saved));
+  let writes = 0;
+  start({
+    getItem: key => entries.get(key) ?? null,
+    setItem: (key, value) => { writes++; entries.set(key, String(value)); },
+    removeItem: key => { entries.delete(key); }
+  });
+  return { entries, writes, progress: entries.get(KEY) ?? null };
+}
+
+test('the points of a player without an account survive the update from 1.8.3', () => {
+  const old = { xp: 1310, level: 6, hypePoints: 500, nameColor: '#06B6D4', isPro: false };
+  const first = update({ [KEY]: JSON.stringify(old), hd_guest: '1' });
+  assert.deepEqual(JSON.parse(first.progress), { xp: 1310, level: 6, nameColor: '#06B6D4', isPro: false, volts: 500 });
+  const second = update(Object.fromEntries(first.entries));
+  assert.equal(second.progress, first.progress);
+  assert.equal(second.writes, 0, 'a second start writes nothing');
+});
+
+test('points earned under both names are added once', () => {
+  const { progress } = update({ [KEY]: JSON.stringify({ xp: 300, volts: 100, hypePoints: 900 }) });
+  assert.deepEqual(JSON.parse(progress), { xp: 300, volts: 1000 });
+});
+
+test('a new player, a current one and a damaged entry are left alone', () => {
+  for (const saved of [{}, { [KEY]: JSON.stringify({ xp: 10, volts: 100 }) }, { [KEY]: '{broken' }, { [KEY]: 'null' }]) {
+    const { progress, writes } = update(saved);
+    assert.equal(progress, saved[KEY] ?? null);
+    assert.equal(writes, 0);
+  }
+});
+
+test('the old welcome and version marks still move too', () => {
+  const { entries } = update({ hypedrop_seen_welcome: 'true', hypedrop_last_seen_version: '1.8.3' });
+  assert.deepEqual(Object.fromEntries(entries), { bragbolt_seen_welcome: 'true', bragbolt_last_seen_version: '1.8.3' });
+});
