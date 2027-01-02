@@ -1,5 +1,6 @@
 """The two checks before 1.8.4 is published. A1: update for one user, A2: for all users, B: processor use without a graphics card."""
-import json, shutil, sys, time, traceback, subprocess, base64
+import json, shutil, sys, time, traceback, subprocess, base64, urllib.request
+import websocket
 import vmlib
 from tests import *
 import tests
@@ -22,6 +23,24 @@ def entries(vm, t):
 'Programs: ' + ((gi C:\Users\Player\AppData\Local\Programs\*, 'C:\Program Files\HypeDrop', 'C:\Program Files\Bragbolt' -ea 0 | ? Name -match 'hype|brag' | % FullName) -join ', ')
 'Data: ' + ((gi C:\Users\Player\AppData\Roaming\hypedrop-desktop, C:\Users\Player\AppData\Roaming\bragbolt -ea 0 | % FullName) -join ', ')
 'Shortcuts: ' + ((gci C:\Users\Public\Desktop, C:\Users\Player\Desktop, 'C:\ProgramData\Microsoft\Windows\Start Menu\Programs', 'C:\Users\Player\AppData\Roaming\Microsoft\Windows\Start Menu\Programs' -Filter *.lnk -ea 0 | ? Name -match 'hype|brag' | % FullName) -join ', ')""").replace('\r', '').replace('\n', '\n    '))
+def frozen(vm, t):
+    """What the VM itself is doing when Windows stops answering."""
+    ticks = lambda: sum(int(x) for x in open(f'/proc/{vm.process.pid}/stat').read().rsplit(')', 1)[1].split()[11:13])
+    try:
+        a = ticks(); time.sleep(10); note(t, f"VM status {vm.qmp('query-status')}, VM processor use {(ticks() - a) / 1000:.2f} cores")
+        regs = lambda: [l.split()[0] for l in vm.qmp('human-monitor-command', **{'command-line': 'info registers -a'}).splitlines() if l.startswith('RIP')]
+        note(t, f'processor positions {regs()} then {(time.sleep(2), regs())[1]}'); subprocess.call('free -m; df -h /; sudo dmesg | tail -15', shell=True)
+        time.sleep(120); vm.photo(f'{t}-two-minutes-later')
+        try: note(t, 'answers again: ' + vm.ps('Get-Date', timeout=20))
+        except Exception as e: note(t, 'still no answer: ' + repr(e)[:120])
+    except Exception as e: note(t, 'no details: ' + repr(e)[:200])
+def close_nicely(vm):
+    """Closes the app like the player does, so that it saves everything."""
+    try:
+        tab = next(x for x in json.load(urllib.request.urlopen('http://127.0.0.1:9333/json', timeout=5)) if x['type'] == 'page' and 'index.html' in x['url'])
+        ws = websocket.create_connection(tab['webSocketDebuggerUrl'].replace('127.0.0.1/', '127.0.0.1:9333/'), timeout=10, suppress_origin=True); ws.send(json.dumps({'id': 1, 'method': 'Browser.close'})); time.sleep(1)
+    except Exception as e: log('close:', repr(e)[:100])
+    if not until(lambda: not processes(vm), 20, 2): log('had to end the app'); close_app(vm)
 def start_windows(disk, base):
     overlay(disk, base); offer(None); return boot(disk)
 def as_player(vm, disk):
@@ -61,15 +80,26 @@ def check_a(everyone):
  localStorage.setItem('hd_audio_settings', JSON.stringify({...JSON.parse(localStorage.getItem('hd_audio_settings')||'{}'), pushToTalk:true, testMark:'microphone'}));
  localStorage.setItem('hd_countdown','false'); localStorage.setItem('hd_clipping_active','false'); localStorage.setItem('hd_profile_accent','violet'); localStorage.setItem('hd_auto_clips','false'); localStorage.setItem('discordHandle','vm-test-player');
  await electronAPI.setHotkey('record','Control+Shift+F7'); })()""")
-        time.sleep(20); close_app(vm)
+        time.sleep(20); close_nicely(vm)
         (FEED / 'library.json').write_text(json.dumps([{'id': '1', 'title': 'My recognizable clip', 'filePath': 'C:\\Users\\Player\\Videos\\My test clips\\mine.mp4', 'durationSec': 5, 'createdAt': '2027-01-01T00:00:00.000Z', 'favorite': True}]))
         vm.ps(f"""$d='C:\\Users\\Player\\AppData\\Roaming\\hypedrop-desktop'; $f='C:\\Users\\Player\\Videos\\My test clips'; mkdir $f -Force | Out-Null; iwr {HOST}/clip.mp4 -OutFile "$f\\mine.mp4" -UseBasicParsing
 $s = gc "$d\\hypedrop-settings.json" -Raw | ConvertFrom-Json; $s | Add-Member clipsLocation $f -Force; [IO.File]::WriteAllText("$d\\hypedrop-settings.json", ($s | ConvertTo-Json -Depth 9))
 iwr {HOST}/library.json -OutFile "$f\\library.json" -UseBasicParsing; icacls $f /grant 'Player:(OI)(CI)F' /T | Out-Null""")
         GET = "JSON.stringify(Object.fromEntries(Object.entries(localStorage)))"
         run_as(vm, 'Player', exe, DEBUG); js = page(120); time.sleep(12); was = js(READ); store = json.loads(js(GET)); look = json.loads(js(LOOK)); vm.photo(f'{t}-before')
-        note(t, 'before ' + json.dumps(was)); note(t, f"signed in before: session {bool(look['session'])}, name shown {look['nameShown']}, text {look['text']!r}"); entries(vm, t); close_app(vm)
-        vm.ps('Unregister-ScheduledTask start-Player -Confirm:$false')
+        note(t, 'before ' + json.dumps(was)); note(t, f"signed in before: session {bool(look['session'])}, name shown {look['nameShown']}, text {look['text']!r}"); entries(vm, t); close_nicely(vm)
+        assert look['session'] and was['quality'], 'the settings for the test were not saved'
+        vm.ps('Unregister-ScheduledTask start-Player -Confirm:$false'); vm.shutdown()
+    except Exception as e: note(t, 'SCRIPT PROBLEM while preparing ' + repr(e)[:600]); vm.photo(f'{t}-problem'); raise
+    finally:
+        if vm.process.poll() is None: vm.kill()
+    for attempt in (1, 2, 3):
+        if update(f'{t}-{attempt}', disk, exe, everyone, was, store, GET): return
+    sys.exit(1)
+def update(t, disk, exe, everyone, was, store, GET):
+    overlay('x.qcow2', disk); offer(None); vm = boot('x.qcow2')
+    try:
+        until(lambda: 'explorer' in vm.ps('Get-Process explorer -ea 0 | % ProcessName'), 120, 3); time.sleep(40); vm.key('esc')
         # The real updater of 1.8.3 finds, downloads and starts the final installer.
         if everyone: ok = start_update(vm, t, exe, '1.8.4'); assert ok, 'no permission prompt'; approve(vm, t)
         else:
@@ -86,13 +116,15 @@ iwr {HOST}/library.json -OutFile "$f\\library.json" -UseBasicParsing; icacls $f 
             note(t, f"{round_}: sign-in data {'same' if after.get(KEY) and json.loads(after[KEY])['access_token'] == SESSION['access_token'] else 'DIFFERENT'}, name shown {look['nameShown']}, guest {look['guest']}, text {look['text']!r}")
             note(t, f'{round_}: saved values that changed or are gone: ' + str([k for k in store if after.get(k) != store[k]]) + ', new: ' + str([k for k in after if k not in store]))
             if round_ != 'first look': record(vm, t, js, ('ctrl', 'shift', 'f7'))
-            close_app(vm)
-    except Exception as e: note(t, 'SCRIPT PROBLEM ' + repr(e)[:600]); traceback.print_exc(); vm.photo(f'{t}-problem'); entries(vm, t); raise
+            close_nicely(vm)
+        return True
+    except Exception as e: note(t, 'SCRIPT PROBLEM ' + repr(e)[:600]); vm.photo(f'{t}-problem'); frozen(vm, t); return False
     finally:
         if vm.process.poll() is None: vm.kill()
 
-USE = r"""$f = { $r=@{}; Get-Process -ea 0 | % { $g = if ($_.ProcessName -match '^(Bragbolt|HypeDrop)$') {'app'} elseif ($_.ProcessName -eq 'dwm') {'dwm'} elseif ($_.ProcessName -in 'Idle') {'idle'} else {'rest'}; $r[$g] += [double]$_.CPU }; $r }
-$a = & $f; $w=[Diagnostics.Stopwatch]::StartNew(); Start-Sleep SECONDS; $b = & $f; $s=$w.Elapsed.TotalSeconds
+USE = r"""$f = { $r=@{}; Get-Process -ea 0 | ? ProcessName -ne Idle | % { $r[$_.Id] = @($_.ProcessName, [double]$_.CPU) }; $r }
+$x = & $f; $w=[Diagnostics.Stopwatch]::StartNew(); Start-Sleep SECONDS; $y = & $f; $s=$w.Elapsed.TotalSeconds; $a=@{app=0;dwm=0;rest=0}; $b=@{app=0;dwm=0;rest=0}
+foreach ($i in $y.Keys) { $n=$y[$i][0]; $g = if ($n -match '^(Bragbolt|HypeDrop)$') {'app'} elseif ($n -eq 'dwm') {'dwm'} else {'rest'}; $b[$g] += $y[$i][1] - $(if ($x[$i]) { $x[$i][1] } else { 0 }) }
 'app {0:N2}, Windows drawing {1:N2}, other programs {2:N2} cores; app memory {3:N0} MB' -f (($b.app-$a.app)/$s), (($b.dwm-$a.dwm)/$s), (($b.rest-$a.rest)/$s), ((Get-Process Bragbolt,HypeDrop -ea 0 | measure PrivateMemorySize64 -Sum).Sum/1MB)"""
 def check_b(version, file, name):
     t = f'B-{version}'; disk = f'{t}.qcow2'; vm = as_player(start_windows(disk, 'base.qcow2'), disk)
@@ -104,17 +136,16 @@ def check_b(version, file, name):
         run_as(vm, 'Player', exe, DEBUG); js = page(120); time.sleep(5)
         js("localStorage.setItem('hypedrop_seen_welcome','true');localStorage.setItem('bragbolt_seen_welcome','true');localStorage.setItem('hd_guest','1');localStorage.setItem('hd_countdown','false')"); time.sleep(15); close_app(vm)
         time.sleep(90); use('app closed')
-        run_as(vm, 'Player', exe, DEBUG); js = page(120); time.sleep(60); vm.click(700, 790); time.sleep(5)
+        run_as(vm, 'Player', exe, DEBUG); js = page(120); time.sleep(60)
         HOW = "JSON.stringify({version: document.title, page: document.documentElement.className, focus: document.hasFocus(), moving: document.getAnimations().filter(a=>a.playState==='running').length, capture: localStorage.getItem('hd_clipping_active'), webgl: (()=>{try{const g=document.createElement('canvas').getContext('webgl');const i=g&&g.getExtension('WEBGL_debug_renderer_info');return g?g.getParameter(i?i.UNMASKED_RENDERER_WEBGL:g.RENDERER):'none'}catch(e){return String(e)}})()})"
         note(t, 'page: ' + js(HOW)); vm.photo(f'{t}-front'); use('open in front, idle'); use('open in front, idle, again')
         if version == '1.8.4':
             js("document.documentElement.classList.remove('still-name')"); time.sleep(3); note(t, 'name moving: ' + js(HOW)); use('same with the name moving (as before PR 27)'); js("document.documentElement.classList.add('still-name')")
-        run_as(vm, 'Player', 'notepad.exe', name='notes'); time.sleep(10); note(t, 'other window: ' + js(HOW)); vm.photo(f'{t}-behind'); use('behind another window')
+        run_as(vm, 'Player', 'notepad.exe', name='notes'); time.sleep(10); vm.click(300, 420); time.sleep(5); note(t, 'other window: ' + js(HOW)); vm.photo(f'{t}-behind'); use('behind another window')
         vm.ps('Get-Process notepad -ea 0 | Stop-Process -Force'); js('electronAPI.minimizeWindow()'); time.sleep(5); vm.photo(f'{t}-minimized'); use('minimised')
         js('electronAPI.closeWindow()'); time.sleep(6); note(t, 'after closing to the tray: ' + str(processes(vm))); vm.photo(f'{t}-tray'); use('in the tray')
         close_app(vm); run_as(vm, 'Player', exe, DEBUG); js = page(120); time.sleep(45)
-        vm.key('f8'); time.sleep(8); vm.photo(f'{t}-recording-shown'); note(t, 'recording: ' + str(js("(document.body.innerText.match(/Stop[^\\n]*|Recording[^\\n]*/gi)||[]).slice(0,5).join(' | ')"))); use('while recording the 1280x800 screen', 30); vm.key('f8'); time.sleep(30)
-        clips = json.loads(js("(async()=>JSON.stringify((await electronAPI.listLibrary()).clips))()")); note(t, 'recordings: ' + json.dumps(clips)[:600])
+        vm.key('f8'); time.sleep(8); vm.photo(f'{t}-recording-shown'); note(t, 'recording: ' + str(js("(document.body.innerText.match(/Stop[^\\n]*|Recording[^\\n]*/gi)||[]).slice(0,5).join(' | ')"))); use('while recording the 1280x800 screen', 30); vm.key('f8'); t0 = time.time(); clips = until(lambda: json.loads(js("(async()=>JSON.stringify((await electronAPI.listLibrary()).clips))()")), 150, 3) or []; note(t, f'saved {time.time() - t0:.0f} s after stopping'); note(t, 'recordings: ' + json.dumps(clips)[:600])
         if clips: note(t, 'it plays: ' + str(js(READ)['clipOpens']))
         vm.photo(f'{t}-recorded')
         if version == '1.8.4':
@@ -127,8 +158,10 @@ subprocess.check_call('ffmpeg -loglevel error -y -f lavfi -i testsrc=size=640x36
 subprocess.check_call('curl -fsSL -o hd183.exe https://github.com/Hypedot/hypedrop-desktop/releases/download/v1.8.3/HypeDrop-Setup.exe', shell=True)
 assert sha512('hd183.exe') == SHA_183
 log(open('installers/SHA256.txt').read())
+vmlib.SIZE = ('2', '6G')
 if KIND == 'A1': check_a(False)
 elif KIND == 'A2': check_a(True)
 else:
     vmlib.SIZE = ('2', '4G')
-    check_b('1.8.3', EXE183, 'HypeDrop') if KIND == 'B183' else check_b('1.8.4', EXE184, 'Bragbolt')
+    check_b('1.8.3', EXE183, 'HypeDrop')
+    check_b('1.8.4', EXE184, 'Bragbolt')

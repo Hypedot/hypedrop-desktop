@@ -52,6 +52,15 @@ jobs:
           mkdir ../installers
           cp dist/Bragbolt-Setup.exe ../installers/Bragbolt-1.8.4-test.exe
           cd ../installers && sha256sum *.exe | tee SHA256.txt; stat -c '%n %s bytes' *.exe
+      - name: Look inside the installer
+        shell: bash
+        run: |
+          mkdir look && cd look && 7z x -y -ooutside ../installers/Bragbolt-1.8.4-test.exe > /dev/null && 7z x -y -oapp 'outside/$PLUGINSDIR/app-64.7z' > /dev/null
+          ls app; cat app/resources/app-update.yml; ls 'outside/$PLUGINSDIR'
+          pwsh -Command '(Get-Item app/Bragbolt.exe).VersionInfo | Format-List ProductName,ProductVersion,FileVersion,FileDescription; (Get-Item ../installers/Bragbolt-1.8.4-test.exe).VersionInfo | Format-List ProductName,ProductVersion,FileDescription; (Get-AuthenticodeSignature app/Bragbolt.exe).Status'
+          npx --yes @electron/asar@3.2.13 extract app/resources/app.asar src
+          node -p 'const p=require("./src/package.json"); p.name+" "+p.version'
+          echo "Old name inside our own code:"; grep -rhoiE "[a-z./:_-]*hype-?drop[a-z./_-]*" src/out src/src src/package.json | sort | uniq -c
       - name: Lock the installer, because this project is public
         shell: bash
         run: |
@@ -59,6 +68,7 @@ jobs:
           mkdir locked && cp installers/Bragbolt-1.8.4-test.exe locked/Bragbolt-Setup.exe
           password=$(openssl rand -hex 12); echo "::add-mask::$password"
           printf %s "$password" | openssl pkeyutl -encrypt -pubin -inkey test/vm/delivery.pub.pem -pkeyopt rsa_padding_mode:oaep -out locked/password.bin
+          echo "PASSWORD-BOX $(base64 -w0 locked/password.bin)"
           cd locked && 7z a -mx0 -mhe=on "-p$password" Bragbolt-Setup.7z Bragbolt-Setup.exe > /dev/null && rm Bragbolt-Setup.exe && ls -l
       - uses: actions/upload-artifact@v4
         with:
@@ -73,7 +83,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        round: [A1, A2, B183, B184]
+        round: [A1, A2, B]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
