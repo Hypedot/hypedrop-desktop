@@ -2,6 +2,7 @@ name: Windows permission tests (temporary)
 on:
   push:
     branches: [test/uac-vm]
+    paths: ['vm/**']
 permissions:
   contents: read
 concurrency:
