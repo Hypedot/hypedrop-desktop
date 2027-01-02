@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { effectsEnabled, onStrike } from '../lib/pulse';
+import { STILL_NAME } from '../lib/graphics';
 import BrandArt from './BrandArt';
 import type { LivingNameHandle, Mood } from './nameEngine';
 
@@ -12,7 +13,7 @@ type Shared = { canvas: HTMLCanvasElement; name: LivingNameHandle; still: boolea
 let shared: Shared | null = null;
 let forget = 0;
 
-const wantsStill = () => !effectsEnabled() || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const wantsStill = () => document.documentElement.classList.contains(STILL_NAME) || !effectsEnabled() || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function drop() {
   shared?.name.dispose();
