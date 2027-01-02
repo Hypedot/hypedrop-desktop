@@ -78,7 +78,7 @@ def check_a(everyone):
         js("""(async()=>{ localStorage.setItem('hypedrop_seen_welcome','true'); localStorage.removeItem('hd_guest'); localStorage.setItem('""" + KEY + "'," + json.dumps(json.dumps(SESSION)) + """);
  localStorage.setItem('hd_recording_quality', JSON.stringify({...JSON.parse(localStorage.getItem('hd_recording_quality')||'{}'), fps:30, testMark:'quality'}));
  localStorage.setItem('hd_audio_settings', JSON.stringify({...JSON.parse(localStorage.getItem('hd_audio_settings')||'{}'), pushToTalk:true, testMark:'microphone'}));
- localStorage.setItem('hd_countdown','false'); localStorage.setItem('hd_clipping_active','false'); localStorage.setItem('hd_profile_accent','violet'); localStorage.setItem('hd_auto_clips','false'); localStorage.setItem('discordHandle','vm-test-player');
+ localStorage.setItem('hd_countdown','false'); localStorage.setItem('hd_profile_accent','violet'); localStorage.setItem('hd_auto_clips','false'); localStorage.setItem('discordHandle','vm-test-player');
  await electronAPI.setHotkey('record','Control+Shift+F7'); })()""")
         time.sleep(20); close_nicely(vm)
         (FEED / 'library.json').write_text(json.dumps([{'id': '1', 'title': 'My recognizable clip', 'filePath': 'C:\\Users\\Player\\Videos\\My test clips\\mine.mp4', 'durationSec': 5, 'createdAt': '2027-01-01T00:00:00.000Z', 'favorite': True}]))
@@ -108,6 +108,7 @@ def update(t, disk, exe, everyone, was, store, GET):
             shown = until(lambda: next((tt - t0 for tt, x in windows(vm) if 'Bragbolt ' in x and big(x)), None), 300); note(t, f'Bragbolt open {shown and round(shown, 1)} s after opening HypeDrop'); time.sleep(8); vm.photo(f'{t}-updated'); timeline(vm, t)
         time.sleep(75); new = find(vm); note(t, f'programs after the update: {new}'); entries(vm, t)
         note(t, 'old download folder still there: ' + vm.ps('Test-Path C:\\Users\\Player\\AppData\\Local\\hypedrop-desktop-updater'))
+        note(t, 'left in the old folder: ' + vm.ps("$d='C:\\Program Files\\HypeDrop','C:\\Users\\Player\\AppData\\Local\\Programs\\HypeDrop' | ? { Test-Path $_ }; if ($d) { \"$d, $((gci $d -Recurse -Force | measure).Count) files or folders inside\" } else { 'the folder is gone' }"))
         offer(None); close_app(vm)
         for round_ in ('first look', 'after closing and opening again'):
             run_as(vm, 'Player', new[0], DEBUG); js = page(120); time.sleep(12); now = js(READ); after = json.loads(js(GET)); look = json.loads(js(LOOK)); vm.photo(f"{t}-{round_.replace(' ', '-')}")
