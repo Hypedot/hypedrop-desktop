@@ -5,10 +5,10 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: uac-vm-final-a
+  group: uac-vm-final-b
   cancel-in-progress: true
 env:
-  COMMIT: b33326edf8c6d706e0178d97c3955595d5d58ee2
+  COMMIT: a5ba7d35edd55fffd0cae09dd5462e280bf5ca30
 jobs:
   installers:
     runs-on: windows-latest
@@ -21,7 +21,7 @@ jobs:
         id: cache
         with:
           path: installers
-          key: installers-final-b33326e-v1
+          key: installers-final-a5ba7d3-v1
           enableCrossOsArchive: true
       - uses: actions/checkout@v4
         if: steps.cache.outputs.cache-hit != 'true'
@@ -83,13 +83,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        round: [A1, A2]
+        round: [A1, A2, G1, F1]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
         with:
           path: installers
-          key: installers-final-b33326e-v1
+          key: installers-final-a5ba7d3-v1
           enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: Prepare

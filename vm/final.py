@@ -5,7 +5,7 @@ import vmlib
 from tests import *
 import tests
 from scenarios import approve, switch_to
-KIND = sys.argv[1]
+KIND = sys.argv[1]; GUEST = KIND == 'G1'
 KEY = 'sb-tleofeyinfkwdlcfwhtx-auth-token'
 EXE183 = 'hd183.exe'; EXE184 = 'installers/Bragbolt-1.8.4-test.exe'
 b64 = lambda d: base64.urlsafe_b64encode(json.dumps(d).encode()).decode().rstrip('=')
@@ -13,13 +13,12 @@ b64 = lambda d: base64.urlsafe_b64encode(json.dumps(d).encode()).decode().rstrip
 USER = {'id': '00000000-0000-4000-8000-000000000184', 'aud': 'authenticated', 'role': 'authenticated', 'email': 'vm-test@example.invalid', 'user_metadata': {'full_name': 'VmTester', 'name': 'VmTester'}, 'app_metadata': {'provider': 'discord'}, 'created_at': '2027-01-01T00:00:00Z', 'updated_at': '2027-01-01T00:00:00Z'}
 END = int(time.time()) + 30 * 86400
 SESSION = {'access_token': b64({'alg': 'HS256', 'typ': 'JWT'}) + '.' + b64({'sub': USER['id'], 'exp': END, 'role': 'authenticated', 'aud': 'authenticated'}) + '.bm90LXJlYWw', 'token_type': 'bearer', 'expires_in': 30 * 86400, 'expires_at': END, 'refresh_token': 'not-real', 'user': USER}
-LOOK = "JSON.stringify({session: localStorage.getItem('" + KEY + "'), guest: localStorage.getItem('hd_guest'), keys: Object.keys(localStorage).sort(), signInShown: /sign in|log in/i.test(document.body.innerText), nameShown: document.body.innerText.includes('VmTester'), text: document.body.innerText.slice(0,500)})"
+LOOK = "JSON.stringify({session: localStorage.getItem('" + KEY + "'), guest: localStorage.getItem('hd_guest'), keys: Object.keys(localStorage).sort(), signInShown: /sign in|log in/i.test(document.body.innerText), nameShown: document.body.innerText.includes('VmTester'), points: (document.body.innerText.match(/.*(Volts|HypePoints).*/g)||[]), text: document.body.innerText.slice(0,500)})"
 
 def find(vm):
     return vm.ps(r"gci 'C:\Users\Player\AppData\Local\Programs\*\HypeDrop.exe','C:\Users\Player\AppData\Local\Programs\*\Bragbolt.exe','C:\Program Files\HypeDrop\HypeDrop.exe','C:\Program Files\Bragbolt\Bragbolt.exe' -ea 0 | % FullName").splitlines()
 def entries(vm, t):
-    note(t, 'apps on this PC\n    ' + vm.ps(r"""New-PSDrive HKU Registry HKEY_USERS -ea 0 | Out-Null
-'Entries: ' + ((gci HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall, HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall, HKU:\*\Software\Microsoft\Windows\CurrentVersion\Uninstall -ea 0 | ? { (gp $_.PSPath).DisplayName -match '^(Bragbolt|HypeDrop)' } | % { "$((gp $_.PSPath).DisplayName) [$((gp $_.PSPath).DisplayVersion)] key $($_.PSChildName)" }) -join ', ')
+    note(t, 'apps on this PC\n    ' + vm.ps(r"""'Entries: ' + ((gci HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall, HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall, Registry::HKEY_USERS\*\Software\Microsoft\Windows\CurrentVersion\Uninstall -ea 0 | ? { (gp $_.PSPath).DisplayName -match '^(Bragbolt|HypeDrop)' } | % { "$((gp $_.PSPath).DisplayName) [$((gp $_.PSPath).DisplayVersion)] key $($_.PSChildName)" }) -join ', ')
 'Programs: ' + ((gi C:\Users\Player\AppData\Local\Programs\*, 'C:\Program Files\HypeDrop', 'C:\Program Files\Bragbolt' -ea 0 | ? Name -match 'hype|brag' | % FullName) -join ', ')
 'Data: ' + ((gi C:\Users\Player\AppData\Roaming\hypedrop-desktop, C:\Users\Player\AppData\Roaming\bragbolt -ea 0 | % FullName) -join ', ')
 'Shortcuts: ' + ((gci C:\Users\Public\Desktop, C:\Users\Player\Desktop, 'C:\ProgramData\Microsoft\Windows\Start Menu\Programs', 'C:\Users\Player\AppData\Roaming\Microsoft\Windows\Start Menu\Programs' -Filter *.lnk -ea 0 | ? Name -match 'hype|brag' | % FullName) -join ', ')""").replace('\r', '').replace('\n', '\n    '))
@@ -68,7 +67,7 @@ def record(vm, t, js, keys, seconds=12):
     note(t, f"new recording {c['filePath']} plays: {plays}"); vm.photo(f'{t}-recorded')
 
 def check_a(everyone):
-    t = 'A2' if everyone else 'A1'; disk = f'{t}.qcow2'
+    t = KIND; disk = f'{t}.qcow2'
     vm = as_player(start_windows(disk, 'base.qcow2'), disk)
     try:
         vm.ps("Add-Content C:\\Windows\\System32\\drivers\\etc\\hosts \"`n0.0.0.0 tleofeyinfkwdlcfwhtx.supabase.co\"; ipconfig /flushdns | Out-Null")
@@ -80,6 +79,10 @@ def check_a(everyone):
  localStorage.setItem('hd_audio_settings', JSON.stringify({...JSON.parse(localStorage.getItem('hd_audio_settings')||'{}'), pushToTalk:true, testMark:'microphone'}));
  localStorage.setItem('hd_countdown','false'); localStorage.setItem('hd_profile_accent','violet'); localStorage.setItem('hd_auto_clips','false'); localStorage.setItem('discordHandle','vm-test-player');
  await electronAPI.setHotkey('record','Control+Shift+F7'); })()""")
+        if GUEST:
+            # Version 1.8.3 itself turns this XP into level 6 and 500 points.
+            js("localStorage.removeItem('" + KEY + "'); localStorage.setItem('hd_guest','1'); localStorage.setItem('hd_xp_pending_guest','1300')"); close_nicely(vm)
+            run_as(vm, 'Player', exe, DEBUG); js = page(120)
         time.sleep(20); close_nicely(vm)
         (FEED / 'library.json').write_text(json.dumps([{'id': '1', 'title': 'My recognizable clip', 'filePath': 'C:\\Users\\Player\\Videos\\My test clips\\mine.mp4', 'durationSec': 5, 'createdAt': '2027-01-01T00:00:00.000Z', 'favorite': True}]))
         vm.ps(f"""$d='C:\\Users\\Player\\AppData\\Roaming\\hypedrop-desktop'; $f='C:\\Users\\Player\\Videos\\My test clips'; mkdir $f -Force | Out-Null; iwr {HOST}/clip.mp4 -OutFile "$f\\mine.mp4" -UseBasicParsing
@@ -88,7 +91,8 @@ iwr {HOST}/library.json -OutFile "$f\\library.json" -UseBasicParsing; icacls $f 
         GET = "JSON.stringify(Object.fromEntries(Object.entries(localStorage)))"
         run_as(vm, 'Player', exe, DEBUG); js = page(120); time.sleep(12); was = js(READ); store = json.loads(js(GET)); look = json.loads(js(LOOK)); vm.photo(f'{t}-before')
         note(t, 'before ' + json.dumps(was)); note(t, f"signed in before: session {bool(look['session'])}, name shown {look['nameShown']}, text {look['text']!r}"); entries(vm, t); close_nicely(vm)
-        assert look['session'] and was['quality'], 'the settings for the test were not saved'
+        points = json.loads(store.get('hd_profile_progress') or '{}'); note(t, f"points before: {points}, shown {look['points']}")
+        assert (points.get('hypePoints') == 500 if GUEST else look['session']) and was['quality'], 'the settings for the test were not saved'
         vm.ps('Unregister-ScheduledTask start-Player -Confirm:$false'); vm.shutdown()
     except Exception as e: note(t, 'SCRIPT PROBLEM while preparing ' + repr(e)[:600]); vm.photo(f'{t}-problem'); raise
     finally:
@@ -114,7 +118,7 @@ def update(t, disk, exe, everyone, was, store, GET):
             run_as(vm, 'Player', new[0], DEBUG); js = page(120); time.sleep(12); now = js(READ); after = json.loads(js(GET)); look = json.loads(js(LOOK)); vm.photo(f"{t}-{round_.replace(' ', '-')}")
             note(t, f'{round_}: ' + json.dumps(now))
             note(t, f'{round_}: ' + ', '.join(f"{k} {'same' if now.get(k) == was.get(k) else 'DIFFERENT'}" for k in ['hotkeys', 'folder', 'quality', 'audio', 'countdown', 'name', 'clips', 'clipOpens']))
-            note(t, f"{round_}: sign-in data {'same' if after.get(KEY) and json.loads(after[KEY])['access_token'] == SESSION['access_token'] else 'DIFFERENT'}, name shown {look['nameShown']}, guest {look['guest']}, text {look['text']!r}")
+            note(t, f"{round_}: sign-in data {'none, this is a guest' if GUEST else 'same' if after.get(KEY) and json.loads(after[KEY])['access_token'] == SESSION['access_token'] else 'DIFFERENT'}, points {after.get('hd_profile_progress')} shown {look['points']}, name shown {look['nameShown']}, guest {look['guest']}, text {look['text']!r}")
             note(t, f'{round_}: saved values that changed or are gone: ' + str([k for k in store if after.get(k) != store[k]]) + ', new: ' + str([k for k in after if k not in store]))
             if round_ != 'first look': record(vm, t, js, ('ctrl', 'shift', 'f7'))
             close_nicely(vm)
@@ -160,7 +164,8 @@ subprocess.check_call('curl -fsSL -o hd183.exe https://github.com/Hypedot/hypedr
 assert sha512('hd183.exe') == SHA_183
 log(open('installers/SHA256.txt').read())
 vmlib.SIZE = ('2', '6G')
-if KIND == 'A1': check_a(False)
+if KIND == 'F1': vmlib.SIZE = ('4', '8G')
+if KIND in ('A1', 'G1', 'F1'): check_a(False)
 elif KIND == 'A2': check_a(True)
 else:
     vmlib.SIZE = ('2', '4G')
